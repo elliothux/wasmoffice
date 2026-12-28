@@ -3,7 +3,7 @@ import {
   EditorCommandButton,
   EditorFontControls,
 } from "@wasmoffice/ui";
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useEffect, useRef, useState } from "react";
 import type { DocumentEditor } from "@wasmoffice/docx/web";
 import type {
@@ -415,7 +415,7 @@ export function DocxFormatCommands({
         <EditorFontControls
           commands={controller.commands}
           locale={state.locale}
-          profile={editorFontProfile(controller)}
+          families={editorFontFamilies(controller)}
           family={
             character?.family.kind === "value" ? character.family.value : null
           }

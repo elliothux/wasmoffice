@@ -1,6 +1,7 @@
 import {
   cancelledResponse,
   errorResponse,
+  isFontControlBypassOp,
   type Response,
   type WorkerControl,
   type WorkerMessage,
@@ -9,7 +10,19 @@ import {
   type RecoveryRequest,
   type RecoveryReceipt,
 } from "./protocol.js";
-import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type CancelFontOperationControlResult,
+  type FontCatalogControlRequest,
+  type FontCatalogControlResult,
+  type FontPendingResult,
+  type FontPolicyControlRequest,
+  type FontSnapshotControlResult,
+  type SupplyFontResourceControlRequest,
+  type SupplyFontResourceControlResult,
+} from "@wasmoffice/wasm/abi/session";
+import { completeFrame } from "./frame.js";
 import { WorkerQueue, workerYield } from "./worker-queue.js";
 import { OutlineDelta } from "@wasmoffice/wasm/abi/outline-delta";
 import { SceneStrings, visitScenes } from "@wasmoffice/wasm/abi/flat-scene";
@@ -32,6 +45,14 @@ export async function backgroundCheckpoint(signal: AbortSignal): Promise<void> {
 type SessionLifecycle = {
   inputLimits(): unknown;
   addFont(bytes: Uint8Array, identity: string): void;
+  setFontCatalog(request: FontCatalogControlRequest): FontCatalogControlResult;
+  setFontPolicy(request: FontPolicyControlRequest): FontSnapshotControlResult;
+  getFontSnapshot(): FontSnapshotControlResult;
+  supplyFontResource(
+    request: SupplyFontResourceControlRequest,
+  ): SupplyFontResourceControlResult;
+  resumeFontOperation(operationId: number): unknown;
+  cancelFontOperation(operationId: number): CancelFontOperationControlResult;
   close(): void;
   recoveryClock: string | undefined;
   recoveryStep(
@@ -76,8 +97,123 @@ function isWorkerControl<Command extends { operation: string }>(
   return (
     request.operation === "initialize" ||
     request.operation === "font" ||
-    request.operation === "recoveryPoint"
+    request.operation === "recoveryPoint" ||
+    request.operation === "setFontCatalog" ||
+    request.operation === "setFontPolicy" ||
+    request.operation === "getFontSnapshot" ||
+    request.operation === "supplyFontResource" ||
+    request.operation === "resumeFontOperation" ||
+    request.operation === "cancelFontOperation"
   );
+}
+
+function executeControl<Session extends SessionLifecycle>(
+  document: WorkerDocument<Session>,
+  request: Exclude<WorkerControl, { operation: "resumeFontOperation" }>,
+): unknown {
+  switch (request.operation) {
+    case "initialize":
+      return document.initialize(request.module);
+    case "recoveryPoint":
+      return document.session().recoveryStep("recoveryPoint");
+    case "font":
+      document.session().addFont(request.bytes, request.identity);
+      return null;
+    case "setFontCatalog":
+      return document.session().setFontCatalog(request);
+    case "setFontPolicy":
+      return document.session().setFontPolicy(request);
+    case "getFontSnapshot":
+      return document.session().getFontSnapshot();
+    case "supplyFontResource":
+      return document.session().supplyFontResource(request);
+    case "cancelFontOperation":
+      return document.session().cancelFontOperation(request.operationId);
+  }
+}
+
+type FontPendingReplay = (operationId: number) => Promise<unknown>;
+
+const pendingReplayMap = new WeakMap<FontPendingResult, FontPendingReplay>();
+
+/** Attach a composite worker replay continuation to a suspended font Pull result. */
+export function withFontPendingReplay(
+  result: FontPendingResult,
+  replay: FontPendingReplay,
+): FontPendingResult {
+  pendingReplayMap.set(result, replay);
+  return result;
+}
+
+/** Re-tag a suspended Pull envelope as post-commit-view when an edit already committed. */
+export function asPostCommitPending(
+  result: FontPendingResult,
+): FontPendingResult {
+  return {
+    pending: {
+      ...result.pending,
+      commitPhase: "post-commit-view",
+    },
+  };
+}
+
+/** Replay a non-mutating composite worker operation after requested fonts are supplied. */
+export async function runWithFontReplay(
+  run: () => Promise<unknown>,
+  cancelOperation: (operationId: number) => unknown,
+): Promise<unknown> {
+  const value = await run();
+  if (!isFontPendingResult(value)) return value;
+  return withFontPendingReplay(value, async (operationId) => {
+    cancelOperation(operationId);
+    return runWithFontReplay(run, cancelOperation);
+  });
+}
+
+/** Run an edit+present composite frame while preserving pre-commit and post-commit-view Pull invariants. */
+export async function runCompositeDispatchFrame<State, Scene>(
+  runCommand: () => Promise<unknown>,
+  resumeCommand: (operationId: number) => Promise<unknown>,
+  present: (state: State) => Promise<Scene | FontPendingResult>,
+  cancelOperation: (operationId: number) => unknown,
+  unwrapFrame?: (
+    state: State,
+    scene: Exclude<Scene, FontPendingResult>,
+  ) => { readonly state: State; readonly scene: unknown },
+): Promise<unknown> {
+  const finish = async (state: State): Promise<unknown> => {
+    const frame = await completeFrame(state, async () => present(state));
+    if (frame.presentation.ok) {
+      const scene = frame.presentation.scene;
+      if (isFontPendingResult(scene)) {
+        const post = asPostCommitPending(scene);
+        return withFontPendingReplay(post, async (operationId) => {
+          cancelOperation(operationId);
+          return finish(state);
+        });
+      }
+      if (unwrapFrame) {
+        const unwrapped = unwrapFrame(
+          state,
+          scene as Exclude<Scene, FontPendingResult>,
+        );
+        return {
+          state: unwrapped.state,
+          presentation: { ok: true, scene: unwrapped.scene },
+        };
+      }
+    }
+    return frame;
+  };
+  const step = async (raw: unknown): Promise<unknown> => {
+    if (isFontPendingResult(raw)) {
+      return withFontPendingReplay(raw, async (operationId) =>
+        step(await resumeCommand(operationId)),
+      );
+    }
+    return finish(raw as State);
+  };
+  return step(await runCommand());
 }
 
 export function serveDocument<
@@ -88,24 +224,74 @@ export function serveDocument<
   execute: (session: Session, command: Command, signal: AbortSignal) => unknown,
 ): void {
   const document = new WorkerDocument(instantiate);
+  const pendingReplays = new Map<number, FontPendingReplay>();
   serveWorker<WorkerOperation<Command>>(
     async (request, signal, recovery, confirm) => {
-      if (isWorkerControl(request)) {
-        if (request.operation === "initialize")
-          return document.initialize(request.module);
-        if (request.operation === "recoveryPoint")
-          return document.session().recoveryStep("recoveryPoint");
-        document.session().addFont(request.bytes, request.identity);
-        return null;
+      if (
+        isWorkerControl(request) &&
+        request.operation !== "resumeFontOperation"
+      ) {
+        if (request.operation === "cancelFontOperation") {
+          pendingReplays.delete(request.operationId);
+        }
+        return executeControl(document, request);
       }
       const session = document.session();
-      if (!recovery) return execute(session, request, signal);
+      const runOp = async () => {
+        const result =
+          isWorkerControl(request) &&
+          request.operation === "resumeFontOperation"
+            ? (() => {
+                const replay = pendingReplays.get(request.operationId);
+                if (replay) {
+                  pendingReplays.delete(request.operationId);
+                  return replay(request.operationId);
+                }
+                return session.resumeFontOperation(request.operationId);
+              })()
+            : execute(session, request as Command, signal);
+        const resolved = await result;
+        if (isFontPendingResult(resolved)) {
+          const replay = pendingReplayMap.get(resolved);
+          if (replay) {
+            pendingReplays.set(resolved.pending.operationId, replay);
+          }
+        }
+        return resolved;
+      };
+      if (!recovery) return runOp();
       const { before, expected, clock } = recovery;
       const next = { sequence: before.sequence + 1, revision: before.revision };
       session.recoveryStep("recoveryCheck", next);
       session.recoveryClock = clock;
       try {
-        const value = await execute(session, request, signal);
+        const value = await runOp();
+        if (isFontPendingResult(value)) {
+          if (value.pending.commitPhase === "pre-commit") {
+            return value;
+          }
+          const { revision } = session.recoveryStep("recoveryPoint");
+          if (
+            expected &&
+            (expected.sequence !== next.sequence ||
+              expected.revision !== revision)
+          ) {
+            throw new DocumentError(
+              "worker",
+              "Recovery result diverged",
+              "",
+              -1,
+            );
+          }
+          const point = session.recoveryStep("recoveryAdvance", {
+            ...next,
+            revision,
+          });
+          if (!expected) {
+            confirm?.(point);
+          }
+          return value;
+        }
         const { revision } = session.recoveryStep("recoveryPoint");
         if (
           expected &&
@@ -139,7 +325,10 @@ export function serveDocument<
         session.recoveryClock = undefined;
       }
     },
-    () => document.release(),
+    () => {
+      pendingReplays.clear();
+      document.release();
+    },
   );
 }
 
@@ -208,6 +397,9 @@ export function serveWorker<Operation extends { operation: string }>(
   const rasters = new WorkerRasters();
   const queue = new WorkerQueue<Operation | RasterCommand>(
     async (request, signal) => {
+      const bypass =
+        request.lane === "control" ||
+        isFontControlBypassOp(request.command.operation);
       let retained:
         Map<ArrayBuffer, RasterFrame["outlines"] | null> | undefined;
       const send = (value: unknown) =>
@@ -281,6 +473,22 @@ export function serveWorker<Operation extends { operation: string }>(
                 },
               );
           if (!committed) signal.throwIfAborted();
+          if (isFontPendingResult(value)) {
+            globalThis.postMessage({
+              id: request.id,
+              ok: false,
+              pending: value.pending,
+            } satisfies Response);
+            return;
+          }
+          if (bypass) {
+            globalThis.postMessage({
+              id: request.id,
+              ok: true,
+              value,
+            } satisfies Response);
+            return;
+          }
           visitScenes(value, ({ flatScene, outlines }) => {
             if (
               !(flatScene instanceof ArrayBuffer) ||
@@ -314,8 +522,21 @@ export function serveWorker<Operation extends { operation: string }>(
     event: MessageEvent<WorkerMessage<Operation | RasterCommand>>,
   ) => {
     const message = event.data;
-    if ("command" in message) queue.push(message);
-    else if (message.operation === "heartbeat") globalThis.postMessage(message);
-    else queue.cancel(message.targetId);
+    if ("command" in message) {
+      if (
+        message.lane === "control" ||
+        isFontControlBypassOp(message.command.operation)
+      ) {
+        queue.runControl(message);
+      } else if (message.command.operation === "resumeFontOperation") {
+        queue.pushFront(message);
+      } else {
+        queue.push(message);
+      }
+    } else if (message.operation === "heartbeat") {
+      globalThis.postMessage(message);
+    } else {
+      queue.cancel(message.targetId);
+    }
   };
 }

@@ -20,11 +20,6 @@ fn python_type_of(
     TyString => b("str")
     TyUnit => "None"
     TyJson => "JsonValue"
-    TyProfile => {
-      let d = b("dict")
-      let s = b("str")
-      "\{d}[\{s}, \{s}]"
-    }
     TyAttachmentSlot => b("bytes")
     TyNullableAttachmentSlot => {
       let by = b("bytes")

@@ -7,7 +7,6 @@ export async function pdfPageImages(
   client: PdfClient,
   revision: number,
   pages: readonly string[],
-  profile: Record<string, string>,
   format: "png" | "jpeg",
   scale: number,
   outputBytes: number,
@@ -36,7 +35,6 @@ export async function pdfPageImages(
       operation: "renderPdfPage",
       revision,
       page,
-      profile,
       activate: false,
       reuse: true,
     });

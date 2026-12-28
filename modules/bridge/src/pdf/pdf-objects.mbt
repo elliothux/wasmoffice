@@ -22,7 +22,7 @@ let object_handlers : Map[
       command.revision.value,
       command.page,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     ToJson::to_json(result).stringify()
   },
@@ -35,7 +35,7 @@ let object_handlers : Map[
       check_pdf_pages(command.pages),
       text_spec_value(command.spec),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },
@@ -48,7 +48,7 @@ let object_handlers : Map[
       check_pdf_pages(command.pages),
       text_spec_value(command.spec),
       context.probe,
-      command.profile.value,
+      Map([]),
       replace_numbers=true,
     )
     .stringify()
@@ -62,7 +62,7 @@ let object_handlers : Map[
       command.object,
       text_spec_value(command.spec),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },
@@ -82,7 +82,7 @@ let object_handlers : Map[
       command.pixelHeight.value,
       context.inputs.read(command.bytes.slot, @layout.ImageBytes),
       context.probe,
-      command.profile.value,
+      Map([]),
       replace=command.replace.unwrap_or(""),
     )
     .stringify()
@@ -96,7 +96,7 @@ let object_handlers : Map[
       command.object,
       placement_value(command.placement),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },
@@ -109,7 +109,7 @@ let object_handlers : Map[
       command.object,
       crop_value(command.crop),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },
@@ -121,7 +121,7 @@ let object_handlers : Map[
       command.page,
       command.object,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },

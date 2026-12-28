@@ -236,6 +236,7 @@ fn closed_inspect_report(
 pub fn Session::inspect_full(
   self : Session,
   profile~ : Map[String, String] = Map([]),
+  probe? : @layout.TextProbe,
   quick_only~ : Bool = false,
   max_metadata_inflate_bytes? : Int32,
   max_read_bytes? : Int32,
@@ -658,13 +659,30 @@ pub fn Session::inspect_full(
         }
       }
       let required_fonts = collect_flow_fonts(flow)
-      for font_key in required_fonts {
-        match @layout.font_profile_identity(profile, font_key) {
-          None => missing_fonts.push(font_key)
-          Some(_) =>
-            if profile.get(font_key) is None {
-              substituted_fonts.push(font_key)
+      if probe is Some(active_probe) {
+        for font_key in required_fonts {
+          match active_probe.resolve_font_identity(font_key) {
+            None => missing_fonts.push(font_key)
+            Some(resolved) => {
+              let loaded_family = match
+                (Some(active_probe.font_index(resolved)) catch { _ => None }) {
+                Some(idx) => active_probe.font_family(idx) catch { _ => "" }
+                None => ""
+              }
+              let base_family = font_key
+                .split("|")
+                .next()
+                .map(v => v.to_owned())
+                .unwrap_or(font_key)
+              if resolved != font_key &&
+                (
+                  loaded_family.is_empty() ||
+                  loaded_family.to_lower() != base_family.to_lower()
+                ) {
+                substituted_fonts.push(font_key)
+              }
             }
+          }
         }
       }
       if !missing_fonts.is_empty() {

@@ -2,7 +2,6 @@
 #derive(@json.FromJson)
 priv struct MathEditCommandRequest {
   revision : @common.RequestInt
-  profile : @common.RequestProfile
   math : Json?
   script : Json?
   fraction : Json?
@@ -127,7 +126,7 @@ fn Context::edit_math_command(
       id,
       latex,
       probe=self.probe,
-      profile=input.profile.value,
+      profile=Map([]),
       images=self.images,
       format?,
       display~,
@@ -147,7 +146,7 @@ fn Context::edit_math_command(
       subscript,
       superscript,
       probe=self.probe,
-      profile=input.profile.value,
+      profile=Map([]),
       images=self.images,
       format?,
     )
@@ -165,7 +164,7 @@ fn Context::edit_math_command(
       numerator,
       denominator,
       probe=self.probe,
-      profile=input.profile.value,
+      profile=Map([]),
       images=self.images,
       format?,
     )

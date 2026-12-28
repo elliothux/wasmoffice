@@ -5,7 +5,6 @@ import type { DocxPasteMode } from "../core/foundation.js";
 /** Rich text uses the existing edit queue and core-owned resource transaction. */
 export function createDocumentClipboard(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: DocumentHost & { paste(text: string): Promise<void> },
 ) {
   return {
@@ -29,7 +28,6 @@ export function createDocumentClipboard(
           revision: state.revision,
           selection: host.selection(),
           html: html,
-          profile: profile,
           mode: mode,
         });
       });
@@ -45,7 +43,6 @@ export function createDocumentClipboard(
           revision: state.revision,
           selection: host.selection(),
           markdown: markdown,
-          profile: profile,
           mode: mode,
         });
       });
@@ -58,7 +55,6 @@ export function createDocumentClipboard(
           revision: state.revision,
           selection: host.selection(),
           fragment: fragment,
-          profile: profile,
         });
       });
     },

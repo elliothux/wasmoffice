@@ -2,27 +2,37 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import struct
 import threading
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, Protocol
+from typing import Final, Literal, Protocol
 
 from .errors import (
     BudgetExceededError,
     InputError,
+    InternalError,
     InvalidArgumentError,
+    InvalidUtf8Error,
     NotFoundError,
     OutputError,
 )
 
 MAX_SINGLE_RANGE_BYTES: Final[int] = 64 * 1024 * 1024
 MAX_RANGE_STEPS: Final[int] = 4096
-MAX_FONT_FILE_BYTES: Final[int] = 32 * 1024 * 1024
-MAX_FONT_COUNT: Final[int] = 64
-MAX_TOTAL_FONT_BYTES: Final[int] = 64 * 1024 * 1024
+MAX_FONT_FILE_BYTES: Final[int] = 64 * 1024 * 1024
+MAX_FONT_COUNT: Final[int] = 256
+MAX_TOTAL_FONT_BYTES: Final[int] = 256 * 1024 * 1024
+MAX_FONT_MANIFEST_BYTES: Final[int] = 4 * 1024 * 1024
+DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE: Final[int] = 4
 
+_MAX_MANIFEST_PATH_LEN: Final[int] = 512
+_WOFF2_MAGIC: Final[bytes] = b"wOF2"
+_FONT_FILE_FORMATS: Final[frozenset[str]] = frozenset({"ttf", "otf", "ttc", "otc", "woff2"})
 _ZIP_EOCD_SIG: Final[bytes] = b"PK\x05\x06"
 _ZIP_EOCD_MIN_LEN: Final[int] = 22
 _ZIP_EOCD_SEARCH_TAIL: Final[int] = 65_557
@@ -34,49 +44,43 @@ _TEMP_SEQ = 0
 _SEED_SEQ = 0
 
 
-_BUNDLED_FONT_PROFILES: Final[dict[str, tuple[str, dict[str, str]]]] = {
-    "LiberationSans-Regular.ttf": (
-        "preview-sans",
-        {
-            "*": "preview-sans",
-            "Liberation Sans": "preview-sans",
-            "default": "preview-sans",
-            "sans": "preview-sans",
-            "regular": "preview-sans",
-        },
-    ),
-    "LiberationSans-Bold.ttf": (
-        "preview-bold",
-        {"*|bold": "preview-bold", "Liberation Sans|bold": "preview-bold", "bold": "preview-bold"},
-    ),
-    "LiberationSans-Italic.ttf": (
-        "preview-italic",
-        {"*|italic": "preview-italic", "Liberation Sans|italic": "preview-italic", "italic": "preview-italic"},
-    ),
-    "LiberationSans-BoldItalic.ttf": (
-        "preview-bold-italic",
-        {
-            "*|bold|italic": "preview-bold-italic",
-            "Liberation Sans|bold|italic": "preview-bold-italic",
-            "boldItalic": "preview-bold-italic",
-        },
-    ),
-    "NotoSansSC-Regular.ttf": (
-        "preview-cjk",
-        {"Noto Sans SC": "preview-cjk", "cjk": "preview-cjk"},
-    ),
-    "DejaVuMathTeXGyre.ttf": (
-        "preview-math",
-        {
-            "Cambria Math": "preview-math",
-            "Cambria Math|bold": "preview-math",
-            "Cambria Math|italic": "preview-math",
-            "Cambria Math|bold|italic": "preview-math",
-            "DejaVu Math TeX Gyre": "preview-math",
-            "math": "preview-math",
-        },
-    ),
-}
+FontCommitPhase = Literal["pre-commit", "post-commit-view"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class FontManifestFile:
+    """Validated file entry from a v1 `fonts.manifest.json`."""
+
+    file_id: str
+    file: str
+    bytes: int
+    format: str
+    file_sha256: str
+    sfnt_sha256: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class FontPendingRequestItem:
+    """Individual resource request item inside an ABI 20 Pull `pending` envelope."""
+
+    request_id: int
+    operation_id: int
+    source_key: str
+    file_id: str
+    sfnt_key: str | None
+    offset: int | None
+    length: int | None
+    stage: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class FontPendingEnvelope:
+    """ABI 20 Pull suspension envelope returned as `{\"ok\":false,\"pending\":{...}}`."""
+
+    operation_id: int
+    commit_phase: FontCommitPhase
+    catalog_epoch: int
+    requests: tuple[FontPendingRequestItem, ...]
 
 
 class RangeReader(Protocol):
@@ -371,77 +375,448 @@ def atomic_write_bytes(
                 pass
 
 
-def load_font_dir(font_dir: str | os.PathLike[str]) -> tuple[list[tuple[str, bytes]], dict[str, str]]:
-    """Load supported font files in deterministic filename order and synthesize a profile map."""
+def _is_lower_hex_64(raw: str) -> bool:
+    return len(raw) == 64 and all(ch in "0123456789abcdef" for ch in raw)
+
+
+def _has_url_scheme(raw: str) -> bool:
+    if "://" in raw:
+        return True
+    if not raw or not raw[0].isascii() or not raw[0].isalpha():
+        return False
+    for ch in raw[1:]:
+        if ch == ":":
+            return True
+        if ch == "/":
+            return False
+        if not (ch.isascii() and (ch.isalnum() or ch in "+-.")):
+            return False
+    return False
+
+
+def validate_manifest_rel_path(raw: str, field: str = "file") -> str:
+    """Validate a manifest-relative font path against traversal, schemes, and encodings."""
+    if not raw or len(raw) > _MAX_MANIFEST_PATH_LEN:
+        raise InputError(f"Invalid path length for {field}", code="manifest-invalid-path")
+    if raw.startswith(("/", "\\")):
+        raise InputError(f"Absolute path forbidden in {field}", code="manifest-invalid-path")
+    if _has_url_scheme(raw):
+        raise InputError(f"URL scheme forbidden in {field}", code="manifest-invalid-path")
+    for ch in raw:
+        code = ord(ch)
+        if code < 0x20 or code == 0x7F or ch in ("\\", "?", "#"):
+            raise InputError(f"Forbidden character in path {field}", code="manifest-invalid-path")
+    lower = raw.lower()
+    if any(token in lower for token in ("%2e", "%2f", "%5c", "%00")):
+        raise InputError(
+            f"Encoded path traversal or separator forbidden in {field}",
+            code="manifest-invalid-path",
+        )
+    parts = raw.split("/")
+    for seg in parts:
+        if not seg or seg in (".", ".."):
+            raise InputError(f"Invalid path segment in {field}", code="manifest-invalid-path")
+    return "/".join(parts)
+
+
+def has_woff2_magic(data: bytes) -> bool:
+    """Return True when raw bytes start with the WOFF2 magic signature."""
+    return len(data) >= 4 and data[:4] == _WOFF2_MAGIC
+
+
+def _resolve_contained_regular_file(root: Path, rel_path: str) -> Path:
+    current = root
+    for seg in rel_path.split("/"):
+        current = current / seg
+        try:
+            st = os.lstat(current)
+        except FileNotFoundError as exc:
+            raise NotFoundError(f"Font pack file not found: {rel_path}") from exc
+        except OSError as exc:
+            raise InputError(f"Failed to stat font pack entry {rel_path}: {exc}", code="font-read") from exc
+        if os.path.islink(current):
+            raise InputError(
+                f"Symlink forbidden inside font pack path: {rel_path}",
+                code="manifest-invalid-path",
+            )
+        _ = st
+    resolved = current.resolve(strict=True)
+    if resolved != root and root not in resolved.parents:
+        raise InputError(
+            f"Font pack entry escapes root directory: {rel_path}",
+            code="manifest-invalid-path",
+        )
+    if not resolved.is_file():
+        raise InputError(
+            f"Font pack entry is not a regular file: {rel_path}",
+            code="manifest-invalid-path",
+        )
+    return resolved
+
+
+def _read_bounded_file(path: Path, max_bytes: int, label: str) -> bytes:
+    st = path.stat()
+    if st.st_size > max_bytes:
+        raise BudgetExceededError(f"{label} ({st.st_size} bytes) exceeds {max_bytes}-byte limit")
+    with path.open("rb") as fh:
+        data = fh.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise BudgetExceededError(f"{label} exceeds {max_bytes}-byte limit")
+    return data
+
+
+def _forbid_trust_field(obj: Mapping[str, object], ctx: str) -> None:
+    if "trust" in obj or "trustLevel" in obj:
+        raise InputError(
+            f"Manifest field {ctx} must not declare trust level",
+            code="manifest-forbidden-field",
+        )
+
+
+def _expect_non_empty_str(obj: Mapping[str, object], key: str) -> str:
+    val = obj.get(key)
+    if not isinstance(val, str) or not val:
+        raise InputError(f'Expected non-empty string for "{key}"', code="manifest-missing-field")
+    return val
+
+
+def _is_safe_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+class FontPackSource:
+    """Verified local font pack backed by a v1 `fonts.manifest.json`."""
+
+    def __init__(
+        self,
+        *,
+        source_key: str,
+        kind: str,
+        trust: str | None,
+        root: Path,
+        manifest_json: str,
+        manifest_sha256: str,
+        files: Mapping[str, FontManifestFile],
+        face_count: int,
+    ) -> None:
+        self.source_key = source_key
+        self.kind = kind
+        self.trust = trust
+        self.dir = root
+        self.manifest_json = manifest_json
+        self.manifest_sha256 = manifest_sha256
+        self.files: dict[str, FontManifestFile] = dict(files)
+        self.face_count = face_count
+
+    def read_file(self, file_id: str) -> bytes:
+        entry = self.files.get(file_id)
+        if entry is None:
+            raise NotFoundError(f'Font fileId "{file_id}" not in pack "{self.source_key}"')
+        if entry.format == "woff2":
+            raise InputError(
+                f'WOFF2 decoder unavailable for "{file_id}"',
+                code="woff2-decoder-unavailable",
+            )
+        path = _resolve_contained_regular_file(self.dir, entry.file)
+        data = _read_bounded_file(path, MAX_FONT_FILE_BYTES, entry.file)
+        if len(data) != entry.bytes:
+            raise InputError(
+                f'Font "{file_id}" byte length mismatch: expected {entry.bytes}, got {len(data)}',
+                code="font-size-mismatch",
+            )
+        if hashlib.sha256(data).hexdigest() != entry.file_sha256:
+            raise InputError(f'Font "{file_id}" SHA-256 mismatch', code="font-sha256-mismatch")
+        if has_woff2_magic(data):
+            raise InputError(
+                f'WOFF2 decoder unavailable for "{file_id}"',
+                code="woff2-decoder-unavailable",
+            )
+        return data
+
+    def read_range(self, file_id: str, offset: int, length: int) -> bytes:
+        entry = self.files.get(file_id)
+        if entry is None:
+            raise NotFoundError(f'Font fileId "{file_id}" not in pack "{self.source_key}"')
+        if entry.format == "woff2":
+            raise InputError(
+                f'WOFF2 decoder unavailable for "{file_id}"',
+                code="woff2-decoder-unavailable",
+            )
+        if offset < 0 or length < 0:
+            raise InvalidArgumentError(f'Negative font range for "{file_id}"')
+        if offset > entry.bytes or length > entry.bytes - offset:
+            raise InputError(
+                f'Font range {offset}+{length} exceeds {entry.bytes} bytes for "{file_id}"',
+                code="font-range-oob",
+            )
+        if length > MAX_FONT_FILE_BYTES:
+            raise BudgetExceededError(f'Font range {length} exceeds 64 MiB limit for "{file_id}"')
+        path = _resolve_contained_regular_file(self.dir, entry.file)
+        with path.open("rb") as fh:
+            fh.seek(offset)
+            data = fh.read(length)
+        if len(data) != length:
+            raise InputError(f'Unexpected EOF reading font range in "{file_id}"', code="font-read")
+        if has_woff2_magic(data):
+            raise InputError(
+                f'WOFF2 decoder unavailable for "{file_id}"',
+                code="woff2-decoder-unavailable",
+            )
+        return data
+
+    def fingerprint(self) -> str:
+        hasher = hashlib.sha256()
+        hasher.update(f"{self.source_key}:{self.manifest_sha256}\n".encode("utf-8"))
+        for file_id in sorted(self.files):
+            hasher.update(f"{file_id}:{self.files[file_id].file_sha256}\n".encode("utf-8"))
+        return hasher.hexdigest()
+
+
+def load_font_pack(
+    font_dir: str | os.PathLike[str],
+    *,
+    source_key: str | None = None,
+    kind: str = "local-pack",
+    trust: str | None = None,
+) -> FontPackSource:
+    """Parse and validate a v1 `fonts.manifest.json` without eagerly reading font files."""
     dir_path = Path(font_dir)
     if not dir_path.exists():
-        raise NotFoundError(f"Font directory not found: {dir_path}")
+        raise NotFoundError(f"Font pack directory not found: {dir_path}")
     if not dir_path.is_dir():
-        raise InputError(f"Font path is not a directory: {dir_path}", code="font-dir-read")
+        raise InputError(f"Font pack path is not a directory: {dir_path}", code="font-pack-read")
+    root = dir_path.resolve(strict=True)
+    manifest_path = _resolve_contained_regular_file(root, "fonts.manifest.json")
+    raw_manifest = _read_bounded_file(manifest_path, MAX_FONT_MANIFEST_BYTES, "fonts.manifest.json")
+    try:
+        manifest_json = raw_manifest.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InvalidUtf8Error(f"fonts.manifest.json is not valid UTF-8: {exc}") from exc
+    manifest_sha256 = hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
+    try:
+        parsed: object = json.loads(manifest_json)
+    except json.JSONDecodeError as exc:
+        raise InputError(
+            f"Failed to parse fonts.manifest.json: {exc}",
+            code="manifest-invalid-json",
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise InputError(
+            "fonts.manifest.json root must be an object",
+            code="manifest-invalid-type",
+        )
+    _forbid_trust_field(parsed, "root")
+    schema_version = parsed.get("schemaVersion")
+    if not _is_safe_int(schema_version) or schema_version != 1:
+        raise InputError(
+            f"Unsupported fonts.manifest.json schemaVersion: {schema_version!r}",
+            code="manifest-unsupported-version",
+        )
+    pack_id = _expect_non_empty_str(parsed, "packId")
+    _expect_non_empty_str(parsed, "version")
+    notice_file = parsed.get("noticeFile")
+    if isinstance(notice_file, str) and notice_file:
+        validate_manifest_rel_path(notice_file, "noticeFile")
 
-    entries: list[Path] = []
-    for item in sorted(dir_path.iterdir(), key=lambda p: p.name):
-        if item.is_file() and item.suffix.lower() in {".ttf", ".otf", ".ttc", ".woff", ".woff2"}:
-            entries.append(item)
-
-    if len(entries) > MAX_FONT_COUNT:
-        raise BudgetExceededError(f"Font directory exceeds maximum count ({MAX_FONT_COUNT})")
-
-    fonts: list[tuple[str, bytes]] = []
-    profile: dict[str, str] = {}
-    total = 0
-    for path in entries:
-        size = path.stat().st_size
+    raw_files = parsed.get("files")
+    if not isinstance(raw_files, list):
+        raise InputError("Expected array for files", code="manifest-missing-field")
+    if len(raw_files) > MAX_FONT_COUNT:
+        raise BudgetExceededError(
+            f"Font pack declares {len(raw_files)} files (max {MAX_FONT_COUNT})",
+            code="manifest-oversized",
+        )
+    files: dict[str, FontManifestFile] = {}
+    seen_paths: set[str] = set()
+    total_bytes = 0
+    for item in raw_files:
+        if not isinstance(item, dict):
+            raise InputError("Expected object entry in files[]", code="manifest-invalid-type")
+        _forbid_trust_field(item, "files[]")
+        file_id = _expect_non_empty_str(item, "fileId")
+        if file_id in files:
+            raise InputError(f"Duplicate fileId: {file_id}", code="manifest-duplicate-file-id")
+        rel = validate_manifest_rel_path(_expect_non_empty_str(item, "file"), "file")
+        if rel in seen_paths:
+            raise InputError(f"Duplicate file path: {rel}", code="manifest-duplicate-path")
+        seen_paths.add(rel)
+        size = item.get("bytes")
+        if not _is_safe_int(size) or size <= 0:
+            raise InputError(
+                f"File bytes must be > 0 for {file_id}",
+                code="manifest-invalid-bytes",
+            )
         if size > MAX_FONT_FILE_BYTES:
-            raise BudgetExceededError(f"Font file {path.name} exceeds 32 MiB limit")
-        if size > MAX_TOTAL_FONT_BYTES - total:
-            raise BudgetExceededError("Cumulative font bytes exceed 64 MiB limit")
-        data = path.read_bytes()
-        total += len(data)
-        bundled = _BUNDLED_FONT_PROFILES.get(path.name)
-        if bundled is not None:
-            identity, mapping = bundled
-            profile.update(mapping)
-        else:
-            stem = path.stem
-            identity = stem
-            profile.setdefault(stem, identity)
-            if "-" in stem:
-                family, style = stem.rsplit("-", 1)
-                if family:
-                    if style == "Regular":
-                        profile.setdefault(family, identity)
-                        profile.setdefault("*", identity)
-                        profile.setdefault("default", identity)
-                        profile.setdefault("regular", identity)
-                    elif style == "Bold":
-                        profile.setdefault(f"{family}|bold", identity)
-                        profile.setdefault("*|bold", identity)
-                        profile.setdefault("bold", identity)
-                    elif style == "Italic":
-                        profile.setdefault(f"{family}|italic", identity)
-                        profile.setdefault("*|italic", identity)
-                        profile.setdefault("italic", identity)
-                    elif style == "BoldItalic":
-                        profile.setdefault(f"{family}|bold|italic", identity)
-                        profile.setdefault("*|bold|italic", identity)
-                        profile.setdefault("boldItalic", identity)
-        fonts.append((identity, data))
-    return fonts, profile
+            raise BudgetExceededError(f"File {file_id} ({size} bytes) exceeds 64 MiB limit")
+        if size > MAX_TOTAL_FONT_BYTES - total_bytes:
+            raise BudgetExceededError(
+                f"Font pack declared bytes exceed {MAX_TOTAL_FONT_BYTES}-byte limit"
+            )
+        total_bytes += size
+        fmt = _expect_non_empty_str(item, "format").lower()
+        if fmt not in _FONT_FILE_FORMATS:
+            raise InputError(
+                f'Unsupported font file format "{fmt}" for {file_id}',
+                code="manifest-invalid-format",
+            )
+        file_sha = _expect_non_empty_str(item, "fileSha256")
+        if not _is_lower_hex_64(file_sha):
+            raise InputError(f"Invalid fileSha256 for {file_id}", code="manifest-invalid-sha256")
+        raw_sfnt = item.get("sfntSha256")
+        sfnt_sha: str | None = None
+        if isinstance(raw_sfnt, str) and raw_sfnt:
+            if not _is_lower_hex_64(raw_sfnt):
+                raise InputError(f"Invalid sfntSha256 for {file_id}", code="manifest-invalid-sha256")
+            sfnt_sha = raw_sfnt
+        files[file_id] = FontManifestFile(
+            file_id=file_id,
+            file=rel,
+            bytes=size,
+            format=fmt,
+            file_sha256=file_sha,
+            sfnt_sha256=sfnt_sha,
+        )
 
+    raw_faces = parsed.get("faces")
+    if not isinstance(raw_faces, list):
+        raise InputError("Expected array for faces", code="manifest-missing-field")
+    if len(raw_faces) > MAX_FONT_COUNT:
+        raise BudgetExceededError(
+            f"Font pack declares {len(raw_faces)} faces (max {MAX_FONT_COUNT})",
+            code="manifest-too-many-faces",
+        )
+    seen_face_ids: set[str] = set()
+    for item in raw_faces:
+        if not isinstance(item, dict):
+            raise InputError("Expected object entry in faces[]", code="manifest-invalid-type")
+        _forbid_trust_field(item, "faces[]")
+        face_id = _expect_non_empty_str(item, "faceId")
+        if face_id in seen_face_ids:
+            raise InputError(f"Duplicate faceId: {face_id}", code="manifest-duplicate-face-id")
+        seen_face_ids.add(face_id)
+        file_id = _expect_non_empty_str(item, "fileId")
+        if file_id not in files:
+            raise InputError(
+                f"Face {face_id} references unknown fileId: {file_id}",
+                code="manifest-unknown-file-id",
+            )
+
+    resolved_key = (source_key if source_key is not None else pack_id).strip()
+    if not resolved_key:
+        raise InvalidArgumentError("Font sourceKey must be non-empty")
+
+    return FontPackSource(
+        source_key=resolved_key,
+        kind=kind,
+        trust=trust,
+        root=root,
+        manifest_json=manifest_json,
+        manifest_sha256=manifest_sha256,
+        files=files,
+        face_count=len(raw_faces),
+    )
+
+
+def parse_pending_envelope(parsed: Mapping[str, object]) -> FontPendingEnvelope | None:
+    """Parse an ABI 20 Pull `{\"ok\":false,\"pending\":{...}}` envelope when present."""
+    if parsed.get("ok") is not False or "pending" not in parsed:
+        return None
+    raw_pending = parsed.get("pending")
+    if not isinstance(raw_pending, dict):
+        raise InternalError("Invalid ABI 20 pending envelope", code="invalid-pending-envelope")
+    op_id = raw_pending.get("operationId")
+    phase = raw_pending.get("commitPhase")
+    epoch = raw_pending.get("catalogEpoch")
+    raw_reqs = raw_pending.get("requests")
+    if (
+        not _is_safe_int(op_id)
+        or phase not in ("pre-commit", "post-commit-view")
+        or not _is_safe_int(epoch)
+        or not isinstance(raw_reqs, list)
+    ):
+        raise InternalError("Invalid ABI 20 pending envelope", code="invalid-pending-envelope")
+    assert isinstance(op_id, int) and isinstance(epoch, int)
+    commit_phase: FontCommitPhase = "pre-commit" if phase == "pre-commit" else "post-commit-view"
+    items: list[FontPendingRequestItem] = []
+    for raw in raw_reqs:
+        if not isinstance(raw, dict):
+            raise InternalError("Invalid pending request item", code="invalid-pending-envelope")
+        req_id = raw.get("requestId")
+        item_op_id = raw.get("operationId")
+        source_key = raw.get("sourceKey")
+        file_id = raw.get("fileId")
+        sfnt_key = raw.get("sfntKey")
+        offset = raw.get("offset")
+        length = raw.get("length")
+        stage = raw.get("stage")
+        if (
+            not _is_safe_int(req_id)
+            or not _is_safe_int(item_op_id)
+            or not isinstance(source_key, str)
+            or not isinstance(file_id, str)
+            or (sfnt_key is not None and not isinstance(sfnt_key, str))
+            or (offset is not None and (not _is_safe_int(offset) or offset < 0))
+            or (length is not None and (not _is_safe_int(length) or length < 0))
+            or not isinstance(stage, str)
+        ):
+            raise InternalError("Invalid pending request item", code="invalid-pending-envelope")
+        assert isinstance(req_id, int) and isinstance(item_op_id, int)
+        items.append(
+            FontPendingRequestItem(
+                request_id=req_id,
+                operation_id=item_op_id,
+                source_key=source_key,
+                file_id=file_id,
+                sfnt_key=sfnt_key,
+                offset=offset if isinstance(offset, int) else None,
+                length=length if isinstance(length, int) else None,
+                stage=stage,
+            )
+        )
+    return FontPendingEnvelope(
+        operation_id=op_id,
+        commit_phase=commit_phase,
+        catalog_epoch=epoch,
+        requests=tuple(items),
+    )
+
+
+def is_font_pending_envelope(value: object) -> bool:
+    """Return True when `value` is a `{\"pending\": {...}}` continuation payload."""
+    if not isinstance(value, dict) or set(value.keys()) != {"pending"}:
+        return False
+    raw = value.get("pending")
+    return (
+        isinstance(raw, dict)
+        and _is_safe_int(raw.get("operationId"))
+        and raw.get("commitPhase") in ("pre-commit", "post-commit-view")
+        and _is_safe_int(raw.get("catalogEpoch"))
+        and isinstance(raw.get("requests"), list)
+    )
 
 
 __all__ = [
     "BytesRangeReader",
+    "DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE",
     "FileRangeReader",
+    "FontCommitPhase",
+    "FontManifestFile",
+    "FontPackSource",
+    "FontPendingEnvelope",
+    "FontPendingRequestItem",
     "MAX_FONT_COUNT",
     "MAX_FONT_FILE_BYTES",
+    "MAX_FONT_MANIFEST_BYTES",
     "MAX_RANGE_STEPS",
     "MAX_SINGLE_RANGE_BYTES",
     "MAX_TOTAL_FONT_BYTES",
     "RangeReader",
     "atomic_write_bytes",
-    "load_font_dir",
+    "has_woff2_magic",
+    "is_font_pending_envelope",
+    "load_font_pack",
+    "parse_pending_envelope",
     "parse_range_required",
+    "validate_manifest_rel_path",
     "verify_output_bytes",
 ]

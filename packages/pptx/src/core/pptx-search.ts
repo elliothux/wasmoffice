@@ -39,7 +39,6 @@ export type PptxSearchCommand =
       options: PptxFindOptions;
       replacement: string;
       index?: number;
-      profile: Record<string, string>;
     };
 
 export function pptxFindOptions(

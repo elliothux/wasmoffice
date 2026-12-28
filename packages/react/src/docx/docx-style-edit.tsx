@@ -1,4 +1,4 @@
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useEffect, useState } from "react";
 import type { DocumentEditor } from "@wasmoffice/docx/web";
 import type {
@@ -87,9 +87,7 @@ export function DocxStyleEdit({
     [true, t.styleOn],
     [false, t.styleOff],
   ] as const;
-  const families = Object.keys(editorFontProfile(controller)).filter(
-    (key) => !key.includes("|"),
-  );
+  const families = editorFontFamilies(controller);
   return (
     <form
       onSubmit={(event) => {

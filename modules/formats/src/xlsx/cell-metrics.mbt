@@ -20,8 +20,8 @@ fn Session::normal_row_height(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  guard @layout.font_profile_identity(profile, self.normal_font)
-    is Some(identity) else {
+  ignore(profile)
+  guard probe.resolve_font_identity(self.normal_font) is Some(identity) else {
     @failure.reject(
       "missing-font",
       "Missing font profile mapping: " + self.normal_font,

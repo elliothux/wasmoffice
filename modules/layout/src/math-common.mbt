@@ -25,7 +25,9 @@ fn TextProbe::math_font_index(
   style : TextStyle,
   profile : Map[String, String],
 ) -> Int32 raise @failure.Failure {
-  guard font_profile_identity(profile, style.font) is Some(identity) else {
+  ignore(profile)
+  guard self.resolve_font_identity(style.font, language=style.language)
+    is Some(identity) else {
     @failure.reject(
       "missing-font",
       "Missing mathematical font profile mapping: " + style.font,

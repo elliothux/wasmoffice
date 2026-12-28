@@ -1,3 +1,8 @@
+import {
+  OFFICIAL_FONT_ORIGIN,
+  OFFICIAL_FONT_PACK_VERSION,
+  officialFontPacks,
+} from "@wasmoffice/fonts";
 import { staticAssets } from "@wasmoffice/wasm/assets";
 import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { useEffect, useRef, useState } from "react";
@@ -16,15 +21,6 @@ export type DemoSource =
   | { readonly kind: "url"; readonly name: string; readonly url: string }
   | { readonly kind: "blank"; readonly name: string }
   | { readonly kind: "file"; readonly file: File };
-
-const XLSX_SAMPLE_FONT_IDENTITIES = ["preview-sans"] as const;
-
-const LATIN_SAMPLE_FONT_IDENTITIES = [
-  "preview-sans",
-  "preview-bold",
-  "preview-italic",
-  "preview-bold-italic",
-] as const;
 
 interface LiveEditorInstance {
   setTheme(theme: Theme): void;
@@ -298,16 +294,21 @@ export function LiveEditorStage({
       const initialTheme = themeRef.current;
       const initialMode = modeRef.current;
       const assetDirectory = `/wasmoffice/${sdkVersion}/`;
-      const resources =
-        source.kind === "url" && source.url.startsWith("/samples/")
-          ? staticAssets({
-              directory: assetDirectory,
-              fontIdentities:
-                format === "xlsx"
-                  ? XLSX_SAMPLE_FONT_IDENTITIES
-                  : LATIN_SAMPLE_FONT_IDENTITIES,
-            })
-          : staticAssets({ directory: assetDirectory });
+      const resources = staticAssets({
+        directory: assetDirectory,
+        fontSources: [
+          officialFontPacks({
+            origin: OFFICIAL_FONT_ORIGIN,
+            version: OFFICIAL_FONT_PACK_VERSION,
+            packs: [
+              "office-latin-metrics",
+              "cjk-sc",
+              "emoji-color",
+              "math-extended",
+            ],
+          }),
+        ],
+      });
 
       const commonOpts: CommonOptions = {
         resources,

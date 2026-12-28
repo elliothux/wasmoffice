@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use wasmoffice_host::{
-    atomic_write_bytes, check_output_path, font_fingerprint, load_font_dir, paths_overlap,
+    atomic_write_bytes, check_output_path, font_pack_fingerprint, load_font_pack, paths_overlap,
     sha256_file_hex, sha256_hex, Engine, Format, HostError, OpenSessionOptions,
     TransactionJournal, WriteOptions, JOURNAL_SCHEMA,
 };
@@ -98,12 +98,12 @@ struct BatchSpec {
     raw_value: Value,
 }
 
-fn format_limits(format: Format) -> Result<(&'static str, &'static str, usize, bool, &'static [&'static str]), CliError> {
+fn format_limits(format: Format) -> Result<(&'static str, &'static str, usize, &'static [&'static str]), CliError> {
     match format {
-        Format::Docx => Ok(("op", "executeBatchDocx", 64, true, DOCX_ALLOWLIST)),
-        Format::Xlsx => Ok(("operation", "executeBatchXlsx", 64, false, XLSX_ALLOWLIST)),
-        Format::Pptx => Ok(("operation", "executeBatchPptx", 1024, true, PPTX_ALLOWLIST)),
-        Format::Pdf => Ok(("operation", "executeBatchPdf", 64, false, PDF_ALLOWLIST)),
+        Format::Docx => Ok(("op", "executeBatchDocx", 64, DOCX_ALLOWLIST)),
+        Format::Xlsx => Ok(("operation", "executeBatchXlsx", 64, XLSX_ALLOWLIST)),
+        Format::Pptx => Ok(("operation", "executeBatchPptx", 1024, PPTX_ALLOWLIST)),
+        Format::Pdf => Ok(("operation", "executeBatchPdf", 64, PDF_ALLOWLIST)),
         Format::Inspect | Format::Importer => Err(CliError::usage(
             "unsupported-format",
             format!("Cannot execute batch commands on {} format", format.as_str()),
@@ -165,7 +165,7 @@ fn read_batch_json(source: &BatchSource) -> Result<Value, CliError> {
 }
 
 fn validate_batch(format: Format, raw: Value) -> Result<BatchSpec, CliError> {
-    let (op_key, _wire_op, max_commands, _supports_profile, allowlist) = format_limits(format)?;
+    let (op_key, _wire_op, max_commands, allowlist) = format_limits(format)?;
     let (label, commands, tracking_author, tracking_date) = match &raw {
         Value::Array(arr) => ("cli-batch".to_string(), arr.clone(), None, None),
         Value::Object(obj) => {
@@ -440,15 +440,15 @@ fn exec_one(
         engine,
         path,
         args.password.as_deref(),
-        args.font_dir.as_deref(),
+        args.font_pack.as_deref(),
     )?;
-    let (_op_key, wire_op, _max_commands, supports_profile, _allowlist) = format_limits(format)?;
+    let (_op_key, wire_op, _max_commands, _allowlist) = format_limits(format)?;
 
-    let (fonts, profile) = match &args.font_dir {
-        Some(dir) => load_font_dir(dir).map_err(CliError::from)?,
-        None => (Vec::new(), std::collections::BTreeMap::new()),
+    let font_pack = match &args.font_pack {
+        Some(dir) => Some(load_font_pack(dir, None, "local-pack", None).map_err(CliError::from)?),
+        None => None,
     };
-    let font_fp = font_fingerprint(&fonts);
+    let font_fp = font_pack_fingerprint(font_pack.as_ref());
     let need_source_hash = args.journal.is_some() || args.replay_journal.is_some();
     let source_sha = if need_source_hash {
         sha256_file_hex(path).map_err(CliError::from)?
@@ -482,19 +482,13 @@ fn exec_one(
     let spec = validate_batch(format, raw_batch)?;
 
     let session = engine.open_session(format).map_err(CliError::from)?;
-    for font in &fonts {
-        session
-            .add_font(&font.bytes, &font.identity)
-            .map_err(CliError::from)?;
-    }
-    if !profile.is_empty() {
-        session.set_profile(profile.clone()).map_err(CliError::from)?;
+    if let Some(pack) = font_pack {
+        session.register_font_pack(pack).map_err(CliError::from)?;
     }
 
     let open_opts = OpenSessionOptions {
         password: args.password.clone(),
         filename: path.file_name().and_then(|s| s.to_str()).map(ToOwned::to_owned),
-        profile: session.profile(),
         cancel: None,
     };
     let open_state = session.open_file(path, &open_opts).map_err(CliError::from)?;
@@ -507,9 +501,6 @@ fn exec_one(
         "commands": spec.commands,
         "dryRun": args.dry_run,
     });
-    if supports_profile && !profile.is_empty() {
-        req["profile"] = serde_json::to_value(&profile).unwrap_or_else(|_| json!({}));
-    }
     if format == Format::Docx {
         if let Some(ref author) = spec.tracking_author {
             req["trackingAuthor"] = Value::String(author.clone());
@@ -691,7 +682,7 @@ mod tests {
             journal: None,
             replay_journal: None,
             password: None,
-            font_dir: None,
+            font_pack: None,
         }
     }
 

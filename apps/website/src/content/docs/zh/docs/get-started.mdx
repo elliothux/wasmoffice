@@ -58,7 +58,7 @@ bun run pack:sdk
 
 ## 3. 复制浏览器端静态资产
 
-浏览器入口默认从同源 `/wasmoffice/asset-manifest.json` 读取引擎、Worker 与随包字体：
+浏览器入口默认从同源 `/wasmoffice/assets.manifest.json` 读取引擎、Worker 与单个离线兜底字体清单摘要锚点（也可传入 `--no-fonts` 并配合 `fontSources: [officialFontPacks(...)]` 将字体托管至 `https://fonts.wasmoffice.dev` 等独立 CDN）：
 
 ```sh
 npx wasmoffice-assets copy --out public/wasmoffice

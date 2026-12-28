@@ -155,7 +155,6 @@ pub fn PptxCore::replace_all_text(
   slide? : String,
   match_case~ : Bool = true,
   whole_word~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> (Int32, Json) raise @failure.Failure {
   guard !text.is_empty() else {
@@ -194,7 +193,7 @@ pub fn PptxCore::replace_all_text(
     replacement,
     None,
     self.probe,
-    profile,
+    Map([]),
   )
   (replacements, state)
 }
@@ -242,7 +241,6 @@ pub fn PptxCore::export_pdf(
   self : PptxCore,
   all~ : Bool = true,
   hidden~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   output_bytes~ : Int32 = @common.DefaultExportPdfBytes,
   revision? : Int32,
   paper? : @model.PrintPaper,
@@ -262,7 +260,7 @@ pub fn PptxCore::export_pdf(
     all,
     hidden,
     self.probe,
-    profile,
+    Map([]),
     paper?,
   )
   let image_keys = @pdf.collect_document_images(

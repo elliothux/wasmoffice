@@ -116,7 +116,6 @@ export async function prepareXlsxMedia(
             operation: "picturesXlsx",
             revision,
             sheet,
-            profile: command.profile,
           }),
         );
         for (const { key, width, height, crop } of pictures.items) {
@@ -174,5 +173,63 @@ export async function prepareXlsxMedia(
   } catch (error) {
     closeSurfaceBitmaps(result.bitmaps);
     throw error;
+  }
+}
+
+export async function hydrateXlsxBitmapGlyphs(
+  session: XlsxSession,
+  revision: number,
+  images: readonly string[],
+  known: readonly [string, string][],
+  target: XlsxBitmaps,
+  signal: AbortSignal,
+): Promise<void> {
+  const have = new Set([
+    ...known.map(([, id]) => id),
+    ...target.identities.map(([, id]) => id),
+  ]);
+  const missing = images.filter(
+    (key) => key.startsWith("bmp:") && !have.has(key),
+  );
+  if (missing.length === 0) return;
+  const source = openedXlsx(session)?.source;
+  const read = <T>(run: () => T) =>
+    source
+      ? readDocumentRanges(
+          source,
+          run,
+          (bytes) => session.supplyRange(bytes),
+          signal,
+        )
+      : run();
+  for (const key of missing) {
+    signal.throwIfAborted();
+    try {
+      const image = await read(() =>
+        session.execute({
+          operation: "prepareImageXlsx",
+          revision,
+          key,
+          encodedImages: true,
+        }),
+      );
+      if (image.kind === "encoded") {
+        const bitmap = await decodeBitmap(image.bytes, image.header, signal);
+        target.bitmaps.push({ key, bitmap });
+        target.identities.push([key, key]);
+      } else {
+        const bitmap = await imageBitmapFromPixels(
+          image.width,
+          image.height,
+          image.bytes,
+        );
+        target.bitmaps.push({ key, bitmap });
+        target.identities.push([key, key]);
+      }
+    } catch (error) {
+      if (error instanceof DocumentError && error.code === "invalid-source")
+        throw error;
+      (target.diagnostics ??= []).push(imageDiagnostic(signal, key, error));
+    }
   }
 }

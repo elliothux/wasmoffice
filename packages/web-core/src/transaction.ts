@@ -115,7 +115,6 @@ export interface TransactionPreview {
   readonly error: TransactionBatchError | undefined;
   readonly commands: readonly BatchCommand[];
   readonly attachments: readonly Uint8Array[];
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly trackingAuthor?: string | undefined;
   readonly trackingDate?: string | undefined;
 }
@@ -125,7 +124,6 @@ export interface TransactionWireCommand {
   readonly revision: number;
   readonly label: string;
   readonly commands: readonly BatchCommand[];
-  readonly profile?: Readonly<Record<string, string>>;
   readonly attachments?: Uint8Array;
   readonly dryRun?: boolean;
   readonly candidateId?: string;
@@ -135,7 +133,6 @@ export interface TransactionWireCommand {
 
 export interface SessionTransactionOptions {
   readonly revision?: number;
-  readonly profile?: Readonly<Record<string, string>>;
   readonly requestOptions?: RequestOptions;
   readonly trackingAuthor?: string | undefined;
   readonly trackingDate?: string | undefined;
@@ -149,7 +146,6 @@ export interface TransactionCommitMeta {
 export interface TransactionOptions {
   readonly format: TransactionFormat;
   readonly revision: number | (() => number | Promise<number>);
-  readonly profile?: Readonly<Record<string, string>>;
   readonly execute: (
     command: TransactionWireCommand,
     requestOptions?: RequestOptions,
@@ -173,7 +169,6 @@ export interface BatchFormatLimits {
   readonly maxAttachments: number;
   readonly operationKey: "op" | "operation";
   readonly wireOperation: TransactionWireOperation;
-  readonly supportsProfile: boolean;
 }
 
 /** Matches per-format allowlists in `modules/formats/src/{docx,xlsx,pptx,pdf}/batch*.mbt`. */
@@ -241,7 +236,6 @@ export const BATCH_LIMITS: Readonly<
     maxAttachments: maxPackedAttachments,
     operationKey: "op",
     wireOperation: "executeBatchDocx",
-    supportsProfile: true,
   }),
   xlsx: Object.freeze({
     maxCommands: 64,
@@ -249,7 +243,6 @@ export const BATCH_LIMITS: Readonly<
     maxAttachments: maxPackedAttachments,
     operationKey: "operation",
     wireOperation: "executeBatchXlsx",
-    supportsProfile: false,
   }),
   pptx: Object.freeze({
     maxCommands: 1024,
@@ -257,7 +250,6 @@ export const BATCH_LIMITS: Readonly<
     maxAttachments: maxPackedAttachments,
     operationKey: "operation",
     wireOperation: "executeBatchPptx",
-    supportsProfile: true,
   }),
   pdf: Object.freeze({
     maxCommands: 64,
@@ -265,7 +257,6 @@ export const BATCH_LIMITS: Readonly<
     maxAttachments: 16,
     operationKey: "operation",
     wireOperation: "executeBatchPdf",
-    supportsProfile: false,
   }),
 });
 
@@ -546,28 +537,6 @@ export function assertValidBatchWireCommand(
       0,
     );
   }
-  let profile: Readonly<Record<string, string>> | undefined;
-  if (value["profile"] !== undefined) {
-    if (!isRecord(value["profile"]))
-      throw fail(
-        "invalid-operation",
-        "Batch profile must be a string record",
-        "profile",
-        0,
-      );
-    const copy: Record<string, string> = {};
-    for (const [k, v] of Object.entries(value["profile"])) {
-      if (typeof v !== "string")
-        throw fail(
-          "invalid-operation",
-          `Batch profile value for "${k}" must be a string`,
-          "profile",
-          0,
-        );
-      copy[k] = v;
-    }
-    profile = Object.freeze(copy);
-  }
   const trackingAuthor = value["trackingAuthor"];
   if (
     trackingAuthor !== undefined &&
@@ -597,7 +566,6 @@ export function assertValidBatchWireCommand(
     revision,
     label,
     commands,
-    ...(limits.supportsProfile && profile !== undefined ? { profile } : {}),
     ...(attachments !== undefined ? { attachments } : {}),
     ...(dryRun !== undefined ? { dryRun } : {}),
     ...(candidateId !== undefined ? { candidateId } : {}),
@@ -732,7 +700,6 @@ function buildWireCommand(
   candidateId?: string,
   trackingAuthor?: string,
   trackingDate?: string,
-  profile: Readonly<Record<string, string>> | undefined = options.profile,
 ): TransactionWireCommand {
   const limits = BATCH_LIMITS[options.format];
   const packed = packIndexedAttachments(attachments, limits.maxAttachments);
@@ -743,9 +710,6 @@ function buildWireCommand(
     revision,
     label,
     commands,
-    ...(limits.supportsProfile && profile !== undefined
-      ? { profile: { ...profile } }
-      : {}),
     ...(packed.byteLength > 0 ? { attachments: packed } : {}),
     dryRun,
     ...(candidateId !== undefined ? { candidateId } : {}),
@@ -877,7 +841,6 @@ export async function previewTransaction(
   const { result, candidateId } = normalizeBatchResult(
     await options.execute(effective, options.requestOptions),
   );
-  const limits = BATCH_LIMITS[options.format];
   return {
     format: options.format,
     label: effective.label,
@@ -890,9 +853,6 @@ export async function previewTransaction(
     error: result.error,
     commands: effective.commands,
     attachments: effectiveAttachments,
-    ...(limits.supportsProfile && effective.profile !== undefined
-      ? { profile: Object.freeze({ ...effective.profile }) }
-      : {}),
     ...(effective.trackingAuthor !== undefined
       ? { trackingAuthor: effective.trackingAuthor }
       : {}),
@@ -956,7 +916,6 @@ export async function commitPreview(
     preview.candidateId,
     preview.trackingAuthor,
     preview.trackingDate,
-    preview.profile,
   );
   const { result } = normalizeBatchResult(
     await options.execute(effective, options.requestOptions),

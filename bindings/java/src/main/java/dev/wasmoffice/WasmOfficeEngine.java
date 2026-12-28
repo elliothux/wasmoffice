@@ -21,11 +21,11 @@ import java.util.HexFormat;
 import java.util.Locale;
 
 /**
- * Java 22+ Foreign Function &amp; Memory loader enforcing ABI 19 and SDK version 0.0.5.
+ * Java 22+ Foreign Function &amp; Memory loader enforcing ABI 20 and SDK version 0.0.5.
  * Requires {@code --enable-native-access=ALL-UNNAMED} at runtime; no {@code --enable-preview}.
  */
 public final class WasmOfficeEngine {
-    public static final int EXPECTED_ABI_VERSION = 19;
+    public static final int EXPECTED_ABI_VERSION = 20;
     public static final String EXPECTED_SDK_VERSION = "0.0.5";
     public static final long INPUT_BYTE_BUDGET = 268_435_456L;
 

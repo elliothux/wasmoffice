@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import { DocumentError } from "@wasmoffice/wasm";
+import type {
+  FontBudgetConfig,
+  FontSource,
+  Woff2Decoder,
+} from "@wasmoffice/fonts";
+import type { SystemFontsOptions } from "@wasmoffice/fonts/node";
+import { DocumentError, type FontPolicyControlRequest } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
   abortedError,
@@ -15,6 +21,7 @@ import {
 } from "./io.js";
 import {
   NodePluginHost,
+  singleChunkPuller,
   type CorePlugin,
   type NodePluginOptions,
   type PluginErrorHandler,
@@ -37,7 +44,11 @@ export interface NodeImportMarkupOptions
   readonly maxImages?: number | undefined;
   readonly maxImageBytes?: number | undefined;
   readonly fonts?: readonly NodeFontSource[] | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
+  readonly fontSources?: readonly FontSource[] | undefined;
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
+  readonly systemFonts?: boolean | SystemFontsOptions | undefined;
+  readonly fontBudget?: Partial<FontBudgetConfig> | undefined;
+  readonly woff2Decoder?: Woff2Decoder | undefined;
 }
 
 export interface ExclusiveSession {
@@ -46,7 +57,6 @@ export interface ExclusiveSession {
   executeRaw<T>(
     command: unknown,
     options?: NodeCallOptions & {
-      ensureBundledFonts?: boolean;
       runPlugins?: boolean;
     },
   ): Promise<T>;
@@ -54,15 +64,6 @@ export interface ExclusiveSession {
 
 export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-export function hasProfileOverride(command: unknown): boolean {
-  return (
-    typeof command === "object" &&
-    command !== null &&
-    "profile" in command &&
-    (command as { readonly profile?: unknown }).profile !== undefined
-  );
 }
 
 export function waitForQueueTurn(
@@ -190,7 +191,6 @@ export function buildImportMarkupPayload(
         ? { maxImageBytes: options.maxImageBytes }
         : {}),
       ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
-      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
     },
   };
 }
@@ -326,4 +326,67 @@ export async function openStreamCallbacks(
     cancel: () =>
       rpc(slot, { action: "cancelStream", sessionId }).then(() => undefined),
   };
+}
+
+export async function readTransformedSaveBytes(
+  pullBytes: (maxBytes: number, signal?: AbortSignal) => Promise<Uint8Array>,
+  pluginHost: NodePluginHost,
+  revision: number,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const bytes = await pullBytes(maxBytes, signal);
+  const transformed = await pluginHost.runBeforeSave(bytes, revision);
+  if (transformed.byteLength > maxBytes) {
+    throw new DocumentError(
+      "limit-exceeded",
+      `Saved document exceeds saveBytes limit (${maxBytes} bytes)`,
+      "",
+      -1,
+      "save",
+    );
+  }
+  return transformed;
+}
+
+export async function openEffectiveSaveStream(
+  slot: WorkerSlot,
+  sessionId: number,
+  revision: number,
+  maxBytes: number,
+  pluginHost: NodePluginHost | undefined,
+  assertReaderVersion: () => void,
+  signal?: AbortSignal,
+): Promise<{
+  pull: () => Promise<NodeStreamChunk>;
+  cancel: () => Promise<void>;
+}> {
+  if (pluginHost?.hasBeforeSave) {
+    const transformed = await readTransformedSaveBytes(
+      (max, sig) =>
+        pullStreamBytes(
+          slot,
+          sessionId,
+          revision,
+          max,
+          assertReaderVersion,
+          sig,
+        ),
+      pluginHost,
+      revision,
+      maxBytes,
+      signal,
+    );
+    return {
+      pull: singleChunkPuller(transformed),
+      cancel: () => Promise.resolve(),
+    };
+  }
+  return openStreamCallbacks(
+    slot,
+    sessionId,
+    revision,
+    assertReaderVersion,
+    signal,
+  );
 }

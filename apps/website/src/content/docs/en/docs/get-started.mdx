@@ -58,7 +58,7 @@ Point your `@wasmoffice/*` dependencies and `overrides` in `package.json` to the
 
 ## 3. Copy browser static assets
 
-Browser entrypoints fetch engines, Workers, and bundled fonts from same-origin `/wasmoffice/asset-manifest.json` by default:
+Browser entrypoints fetch engines, Workers, and the single offline fallback font manifest anchor from same-origin `/wasmoffice/assets.manifest.json` by default (pass `--no-fonts` with `fontSources: [officialFontPacks(...)]` to host fonts on a dedicated CDN such as `https://fonts.wasmoffice.dev`):
 
 ```sh
 npx wasmoffice-assets copy --out public/wasmoffice

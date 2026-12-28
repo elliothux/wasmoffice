@@ -3,7 +3,6 @@
 priv struct NoteEditRequest[T] {
   revision : @common.RequestInt
   note : T
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -56,7 +55,7 @@ let note_handlers : Map[
       ),
       command.numbering.restart,
       probe=self.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -68,7 +67,7 @@ let note_handlers : Map[
       revision,
       command.position,
       probe=self.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -83,7 +82,7 @@ let note_handlers : Map[
       command.note.kind,
       command.note.text,
       probe=self.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -98,7 +97,7 @@ let note_handlers : Map[
       command.note.kind,
       command.note.id,
       probe=self.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -114,7 +113,7 @@ let note_handlers : Map[
       command.note.id,
       command.note.text,
       probe=self.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)

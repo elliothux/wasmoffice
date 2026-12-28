@@ -299,7 +299,8 @@ fn drawing_batch(
       resources.push(identity)
     }
   }
-  let regions = document.drawing(images, glyph_raster=FractionalGlyphs)
+  let regions = document.drawing(images, glyph_raster=FractionalGlyphs, probe~)
+  @layout.append_bitmap_glyph_images(resources, regions)
   let result : Map[String, Json] = {
     "revision": revision,
     "outlines": probe.drawing_outlines(regions),

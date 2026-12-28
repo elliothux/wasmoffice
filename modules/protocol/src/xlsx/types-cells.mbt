@@ -100,7 +100,6 @@ pub(all) struct ViewportXlsxRequest {
   scrollY : @common.RequestNumber
   width : @common.RequestNumber
   height : @common.RequestNumber
-  profile : @common.RequestProfile
   reveal : Bool
   screenScale : @common.RequestNumber?
   compactCells : Bool?
@@ -233,7 +232,6 @@ pub(all) struct AutoFitXlsxRequest {
   axis : String
   first : @common.RequestInt
   last : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -292,7 +290,6 @@ pub(all) struct PrintXlsxRequest {
   revision : @common.RequestInt
   sheet : String
   options : @common.RequiredNullable[Json]
-  profile : @common.RequestProfile
 }
 
 ///|

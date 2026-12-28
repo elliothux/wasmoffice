@@ -1,6 +1,6 @@
 # wasmoffice (Ruby)
 
-Zero-dependency Ruby bindings for the WasmOffice native C ABI (`libwasmoffice_native`, ABI 19) using Ruby's standard library `fiddle`.
+Zero-dependency Ruby bindings for the WasmOffice native C ABI (`libwasmoffice_native`, ABI 20) using Ruby's standard library `fiddle`.
 
 ## Usage
 

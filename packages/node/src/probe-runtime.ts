@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import * as fsPromises from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { DocumentError, loadEngine } from "@wasmoffice/wasm";
-import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
   clearRuntimeProbeCache,
@@ -18,7 +17,11 @@ import {
   type ServerProbeHook,
   type ServerProbeResult,
 } from "@wasmoffice/wasm/probe-runtime";
-import { loadNodeEngineBytes, loadNodeInspectBytes } from "./assets.js";
+import {
+  loadBundledFontsManifest,
+  loadNodeEngineBytes,
+  loadNodeInspectBytes,
+} from "./assets.js";
 
 export type {
   RuntimeAssetStatus,
@@ -186,21 +189,21 @@ function probeFileIo(): boolean {
 }
 
 async function verifyBundledFontsOnDisk(signal?: AbortSignal): Promise<void> {
-  for (const font of assetManifest.fonts) {
+  const { dir, manifest } = await loadBundledFontsManifest();
+  for (const font of manifest.files) {
     signal?.throwIfAborted();
-    const specifier = `@wasmoffice/wasm/${font.file}`;
-    const path = fileURLToPath(import.meta.resolve(specifier));
+    const path = join(dir, ...font.file.split("/"));
     const buffer = await fsPromises.readFile(path);
     signal?.throwIfAborted();
     const actual = createHash("sha256").update(buffer).digest("hex");
-    if (actual !== font.sha256) {
+    if (actual !== font.fileSha256) {
       throw new DocumentError(
         "engine-load",
-        `Bundled font integrity mismatch (${font.file}): expected ${font.sha256}, got ${actual}`,
+        `Bundled font integrity mismatch (${font.file}): expected ${font.fileSha256}, got ${actual}`,
         "font",
         -1,
         "font",
-        { resource: specifier },
+        { resource: `@wasmoffice/wasm/fonts/${font.file}` },
       );
     }
   }

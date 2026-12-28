@@ -2,25 +2,53 @@ import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { DocumentError } from "./abi/session.js";
 import type { EngineHandle } from "./loader.js";
 
-export const maxFontBytes = 32 * 1024 * 1024;
-export const maxFontCount = 64;
-export const maxTotalFontBytes = 64 * 1024 * 1024;
+/** Aligned with `DEFAULT_BROWSER_FONT_BUDGET` in `@wasmoffice/fonts`. */
+export const maxFontBytes = 48 * 1024 * 1024;
+export const maxFontCount = 48;
+export const maxTotalFontBytes = 96 * 1024 * 1024;
+
+export type FontSourceKindLike =
+  | "embedded"
+  | "system"
+  | "official-pack"
+  | "http-pack"
+  | "local-pack"
+  | "dsh-host"
+  | "browser-local";
+
+/** Structural equivalent of `FontSource` from `@wasmoffice/fonts` so `@wasmoffice/wasm` stays zero-dependency. */
+export interface FontSourceLike {
+  readonly id: string;
+  readonly kind: FontSourceKindLike;
+  loadManifest(signal?: AbortSignal): Promise<string>;
+  fetchFile(fileId: string, signal?: AbortSignal): Promise<Uint8Array>;
+  fetchRange?(
+    fileId: string,
+    offset: number,
+    length: number,
+    etagOrVersion: string,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array>;
+}
 
 export interface BrowserEditorResources {
   readonly engine: EngineHandle;
   readonly workerUrl: URL;
-  readonly fonts: readonly {
-    readonly identity: string;
-    readonly bytes: Uint8Array;
-  }[];
-  readonly profile: Readonly<Record<string, string>>;
+  readonly fontsManifestUrl?: URL | undefined;
+  readonly bundledFontsManifestSha256?: string | undefined;
+  readonly fontSources?: readonly FontSourceLike[] | undefined;
+  readonly fonts?:
+    | readonly {
+        readonly identity: string;
+        readonly bytes: Uint8Array;
+      }[]
+    | undefined;
 }
 
 export interface StaticAssetsOptions {
   readonly directory: string | URL;
+  readonly fontSources?: readonly FontSourceLike[] | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
-  readonly fontIdentities?: readonly string[];
-  readonly profile?: Readonly<Record<string, string>>;
 }
 
 export interface CdnAssetsOptions {
@@ -29,17 +57,15 @@ export interface CdnAssetsOptions {
   readonly pathPrefix?: string;
   /** Optional same-origin Worker script URL when loading engines/fonts from a cross-origin CDN. */
   readonly workerUrl?: string | URL;
+  readonly fontSources?: readonly FontSourceLike[] | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
-  readonly fontIdentities?: readonly string[];
-  readonly profile?: Readonly<Record<string, string>>;
 }
 
 export interface StaticAssetsConfig {
   readonly kind: "static";
   readonly directory: string | URL;
+  readonly fontSources?: readonly FontSourceLike[] | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
-  readonly fontIdentities?: readonly string[];
-  readonly profile?: Readonly<Record<string, string>>;
 }
 
 export interface CdnAssetsConfig {
@@ -50,9 +76,8 @@ export interface CdnAssetsConfig {
   readonly directory: URL;
   /** Optional validated same-origin Worker script URL override for cross-origin CDN setups. */
   readonly workerUrl?: URL;
+  readonly fontSources?: readonly FontSourceLike[] | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
-  readonly fontIdentities?: readonly string[];
-  readonly profile?: Readonly<Record<string, string>>;
 }
 
 export type EditorResourceInput =
@@ -191,74 +216,51 @@ export function validateOverrideFonts(
   }
 }
 
-export function validateOverrideProfile(
-  profile: Readonly<Record<string, string>> | undefined,
-): void {
-  if (profile === undefined) return;
-  if (!isPlainObject(profile)) {
-    throw new DocumentError(
-      "engine-load",
-      "Invalid font profile override: expected object.",
-      "font",
-      -1,
-      "font",
-    );
-  }
-  for (const [key, value] of Object.entries(profile)) {
-    if (typeof value !== "string" || value.length === 0) {
-      throw new DocumentError(
-        "engine-load",
-        `Invalid font profile override entry "${key}".`,
-        "font",
-        -1,
-        "font",
-      );
-    }
-  }
-}
+const VALID_FONT_SOURCE_KINDS: ReadonlySet<string> =
+  new Set<FontSourceKindLike>([
+    "embedded",
+    "system",
+    "official-pack",
+    "http-pack",
+    "local-pack",
+    "dsh-host",
+    "browser-local",
+  ]);
 
-export function validateFontIdentities(
-  identities: readonly string[] | undefined,
-): readonly string[] | undefined {
-  if (identities === undefined) return undefined;
-  if (
-    !Array.isArray(identities) ||
-    identities.length === 0 ||
-    identities.length > maxFontCount
-  ) {
+export function validateFontSources(
+  sources: readonly FontSourceLike[] | undefined,
+): void {
+  if (sources === undefined) return;
+  if (!Array.isArray(sources) || sources.length > maxFontCount) {
     throw new DocumentError(
       "engine-load",
-      `fontIdentities must be a non-empty array with at most ${maxFontCount} entries.`,
+      `fontSources exceeds ${maxFontCount}-source limit.`,
       "font",
       -1,
       "font",
     );
   }
-  const seen = new Set<string>();
-  const copy: string[] = [];
-  for (const identity of identities) {
-    if (typeof identity !== "string" || identity.length === 0) {
+  for (const source of sources) {
+    if (
+      !isPlainObject(source) ||
+      typeof source.id !== "string" ||
+      source.id.length === 0 ||
+      typeof source.kind !== "string" ||
+      !VALID_FONT_SOURCE_KINDS.has(source.kind) ||
+      typeof source.loadManifest !== "function" ||
+      typeof source.fetchFile !== "function" ||
+      (source.fetchRange !== undefined &&
+        typeof source.fetchRange !== "function")
+    ) {
       throw new DocumentError(
         "engine-load",
-        "fontIdentities entries must be non-empty strings.",
+        "Invalid fontSources entry.",
         "font",
         -1,
         "font",
       );
     }
-    if (seen.has(identity)) {
-      throw new DocumentError(
-        "engine-load",
-        `Duplicate font identity "${identity}" in fontIdentities.`,
-        "font",
-        -1,
-        "font",
-      );
-    }
-    seen.add(identity);
-    copy.push(identity);
   }
-  return Object.freeze(copy);
 }
 
 /** Configure explicit local/same-origin static SDK assets without contacting any remote CDN. */
@@ -273,24 +275,15 @@ export function staticAssets(options: StaticAssetsOptions): StaticAssetsConfig {
       "engine",
     );
   }
-  if (options.fonts !== undefined && options.fontIdentities !== undefined) {
-    throw new DocumentError(
-      "engine-load",
-      "Cannot specify both fonts and fontIdentities.",
-      "font",
-      -1,
-      "font",
-    );
-  }
+  validateFontSources(options.fontSources);
   validateOverrideFonts(options.fonts);
-  const fontIdentities = validateFontIdentities(options.fontIdentities);
-  validateOverrideProfile(options.profile);
   return Object.freeze({
     kind: "static",
     directory: dir,
+    ...(options.fontSources !== undefined
+      ? { fontSources: options.fontSources }
+      : {}),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
-    ...(fontIdentities !== undefined ? { fontIdentities } : {}),
-    ...(options.profile !== undefined ? { profile: options.profile } : {}),
   });
 }
 
@@ -384,18 +377,8 @@ export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
     options.workerUrl !== undefined
       ? validateSameOriginWorkerUrl(options.workerUrl, "CDN workerUrl")
       : undefined;
-  if (options.fonts !== undefined && options.fontIdentities !== undefined) {
-    throw new DocumentError(
-      "engine-load",
-      "Cannot specify both fonts and fontIdentities.",
-      "font",
-      -1,
-      "font",
-    );
-  }
+  validateFontSources(options.fontSources);
   validateOverrideFonts(options.fonts);
-  const fontIdentities = validateFontIdentities(options.fontIdentities);
-  validateOverrideProfile(options.profile);
   return Object.freeze({
     kind: "cdn",
     origin: new URL(originUrl.origin),
@@ -403,8 +386,9 @@ export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
     pathPrefix: prefix,
     directory,
     ...(workerUrl !== undefined ? { workerUrl } : {}),
+    ...(options.fontSources !== undefined
+      ? { fontSources: options.fontSources }
+      : {}),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
-    ...(fontIdentities !== undefined ? { fontIdentities } : {}),
-    ...(options.profile !== undefined ? { profile: options.profile } : {}),
   });
 }

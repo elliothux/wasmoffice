@@ -8,7 +8,24 @@ export {
   type InspectExports,
   type WasmExports,
 } from "./loader.js";
-export { DocumentError, type DocumentStage } from "./abi/session.js";
+export {
+  DocumentError,
+  isFontPendingResult,
+  type CancelFontOperationControlResult,
+  type DocumentStage,
+  type FontCatalogControlRequest,
+  type FontCatalogControlResult,
+  type FontCommitPhase,
+  type FontPendingEnvelope,
+  type FontPendingRequestItem,
+  type FontPendingResult,
+  type FontPolicyBudgetOverrides,
+  type FontPolicyControlRequest,
+  type FontSnapshotControlResult,
+  type FontSnapshotFaceRecord,
+  type SupplyFontResourceControlRequest,
+  type SupplyFontResourceControlResult,
+} from "./abi/session.js";
 export {
   cdnAssets,
   documentAssets,
@@ -22,12 +39,23 @@ export {
   type CdnAssetsConfig,
   type CdnAssetsOptions,
   type EditorResourceInput,
+  type FontSourceKindLike,
+  type FontSourceLike,
   type InspectResourceInput,
   type OfficeFormat,
   type StaticAssetsConfig,
   type StaticAssetsOptions,
 } from "./assets.js";
-export type { ImporterFamily } from "@wasmoffice/wasm/asset-manifest";
+export type { ImporterFamily } from "@wasmoffice/wasm/assets.manifest";
+export {
+  parseAssetsManifestV1,
+  parseWorkerPackagesManifest,
+  resolveRuntimeAssetUrl,
+  type AssetsManifestFileEntry,
+  type AssetsManifestFormat,
+  type AssetsManifestV1,
+  type WorkerPackageEntry,
+} from "./parse-assets-manifest.js";
 export {
   InspectSession,
   inspectBytes,

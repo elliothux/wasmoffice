@@ -20,7 +20,7 @@ let p36_handlers : Map[
       .map(v => v.value)
       .unwrap_or(262144)
     let cursor = pag.bind(p => p.cursor)
-    let profile = command.profile.map(p => p.value).unwrap_or(Map([]))
+    let profile : Map[String, String] = Map([])
     session.read_scope(
       command.revision.value,
       sheet_selector=command.sheet,

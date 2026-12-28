@@ -100,7 +100,6 @@ export type PptxShowCommand =
       operation: "layoutShowPptx";
       time: number;
       revision: number;
-      profile: Record<string, string>;
     };
 
 export function checkPptxShow(

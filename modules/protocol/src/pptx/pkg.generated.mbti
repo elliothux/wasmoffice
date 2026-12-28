@@ -16,7 +16,6 @@ pub fn operations() -> Array[@common.OperationSpec]
 pub(all) struct AuditPptxRequest {
   revision : @common.RequestInt
   slide : String?
-  profile : @common.RequestProfile?
   budget : @common.AuditBudget?
 }
 pub fn AuditPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -79,7 +78,6 @@ pub(all) struct CommitPptxDragRequest {
   shift : Bool?
   center : Bool?
   tolerance : @common.RequestNumber?
-  profile : @common.RequestProfile
 }
 pub fn CommitPptxDragRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -90,7 +88,6 @@ pub(all) struct CommitPptxFrameRequest {
   y : @common.RequestNumber
   width : @common.RequestNumber
   height : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 pub fn CommitPptxFrameRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -158,7 +155,6 @@ pub fn CreatePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub(all) struct DateTimePptxRequest {
   revision : @common.RequestInt
   dateTime : String
-  profile : @common.RequestProfile
 }
 pub fn DateTimePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -180,7 +176,6 @@ pub(all) struct DecodePptxImageResult {
 pub(all) struct DeletePptxRequest {
   revision : @common.RequestInt
   backward : Bool
-  profile : @common.RequestProfile
 }
 pub fn DeletePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -204,7 +199,6 @@ pub fn DragPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub(all) struct EditPptxObjectsRequest {
   revision : @common.RequestInt
   change : @json.Json
-  profile : @common.RequestProfile
 }
 pub fn EditPptxObjectsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -213,7 +207,6 @@ pub(all) struct EditPptxSlidesRequest {
   revision : @common.RequestInt
   slide : String
   change : @json.Json
-  profile : @common.RequestProfile
 }
 pub fn EditPptxSlidesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -222,7 +215,6 @@ pub(all) struct ExecuteBatchPptxRequest {
   revision : @common.RequestInt
   label : String
   commands : Array[@json.Json]
-  profile : @common.RequestProfile?
   attachments : @common.AttachmentSlot?
   dryRun : Bool?
   candidateId : String?
@@ -249,7 +241,6 @@ pub(all) struct ExportPptxPdfRequest {
   revision : @common.RequestInt
   all : Bool
   hidden : Bool
-  profile : @common.RequestProfile
   paper : PptxPrintPaperInput?
   outputBytes : @common.RequestInt?
 }
@@ -264,7 +255,6 @@ pub(all) struct ExtractPptxBlocksRequest {
   includeNotes : Bool?
   includeMaster : Bool?
   measureRange : PptxMeasureTextRange?
-  profile : @common.RequestProfile?
 }
 pub fn ExtractPptxBlocksRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -291,7 +281,6 @@ pub fn FindPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub(all) struct FinishPptxRequest {
   revision : @common.RequestInt
   candidateId : @common.RequestInt
-  profile : @common.RequestProfile
 }
 pub fn FinishPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -356,7 +345,6 @@ pub(all) struct ImportPptxSlidesRequest {
   bytes : @common.AttachmentSlot
   indices : Array[@common.RequestInt]
   after : String
-  profile : @common.RequestProfile
 }
 pub fn ImportPptxSlidesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -390,7 +378,6 @@ pub fn InspectPptxSlidesRequest::from_json(@json.Json, @json.DecodeContext) -> S
 
 #derive(@json.FromJson)
 pub(all) struct LayoutPptxRequest {
-  profile : @common.RequestProfile
   encodedImages : Bool?
 }
 pub fn LayoutPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -399,7 +386,6 @@ pub fn LayoutPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self rai
 pub(all) struct LayoutShowPptxRequest {
   revision : @common.RequestInt
   time : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 pub fn LayoutShowPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -463,7 +449,6 @@ pub fn OutlinePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self ra
 pub(all) struct PastePptxFragmentRequest {
   revision : @common.RequestInt
   fragment : String
-  profile : @common.RequestProfile
 }
 pub fn PastePptxFragmentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -911,7 +896,6 @@ pub(all) struct PptxTableDividerDragRequest {
   candidateId : @common.RequestInt
   dx : @common.RequestNumber
   dy : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 pub fn PptxTableDividerDragRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -937,7 +921,6 @@ pub(all) struct PreviewCropPptxRequest {
   revision : @common.RequestInt
   slide : String
   crop : Array[@common.RequestNumber]
-  profile : @common.RequestProfile
 }
 pub fn PreviewCropPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -954,7 +937,6 @@ pub(all) struct PreviewOpacityPptxRequest {
   slide : String
   action : String
   opacity : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 pub fn PreviewOpacityPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -970,7 +952,6 @@ pub(all) struct PreviewPointerPptxRequest {
   shift : Bool?
   center : Bool?
   tolerance : @common.RequestNumber?
-  profile : @common.RequestProfile
 }
 pub fn PreviewPointerPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -978,7 +959,6 @@ pub fn PreviewPointerPptxRequest::from_json(@json.Json, @json.DecodeContext) -> 
 pub(all) struct PreviewPptxRequest {
   revision : @common.RequestInt
   slide : String
-  profile : @common.RequestProfile
   currentImages : Bool?
 }
 pub fn PreviewPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -987,7 +967,6 @@ pub fn PreviewPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self ra
 pub(all) struct PreviewShapeAdjustmentPptxRequest {
   revision : @common.RequestInt
   slide : String
-  profile : @common.RequestProfile
   name : String
   value : @common.RequiredNullable[@common.RequestNumber]
 }
@@ -998,7 +977,6 @@ pub(all) struct PrintLayoutPptxRequest {
   revision : @common.RequestInt
   all : Bool
   hidden : Bool
-  profile : @common.RequestProfile
   paper : PptxPrintPaperInput?
 }
 pub fn PrintLayoutPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1011,7 +989,6 @@ pub(all) struct ReadPptxScopeRequest {
   objectId : String?
   selection : Bool?
   includeHidden : Bool?
-  profile : @common.RequestProfile?
   pagination : @common.ScopePagination?
 }
 pub fn ReadPptxScopeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1023,7 +1000,6 @@ pub(all) struct RenderPptxTargetRequest {
   allowHidden : Bool?
   transparent : Bool?
   strictFonts : Bool?
-  profile : @common.RequestProfile?
 }
 pub fn RenderPptxTargetRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1040,7 +1016,6 @@ pub(all) struct ReplaceAllPptxRequest {
   slide : String?
   matchCase : Bool?
   wholeWord : Bool?
-  profile : @common.RequestProfile?
 }
 pub fn ReplaceAllPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1057,7 +1032,6 @@ pub(all) struct ReplacePptxMatchesRequest {
   options : PptxFindOptions
   replacement : String
   index : @common.RequiredNullable[@common.RequestInt]?
-  profile : @common.RequestProfile
 }
 pub fn ReplacePptxMatchesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1074,7 +1048,6 @@ pub fn ReplacePptxObjectImageRequest::from_json(@json.Json, @json.DecodeContext)
 pub(all) struct ReplacePptxRequest {
   revision : @common.RequestInt
   text : String
-  profile : @common.RequestProfile
   candidateId : @common.RequestInt?
   inputGroup : @common.RequestInt?
 }

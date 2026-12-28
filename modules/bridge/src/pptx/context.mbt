@@ -19,6 +19,7 @@ let session_handlers : Map[
 ///|
 struct Context {
   recovery : @common.RecoveryCursor
+  font_pull : @common.FontPullState
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
@@ -44,6 +45,7 @@ struct Context {
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
+    font_pull: @common.FontPullState::new(),
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
     inputs: @common.abi_new_inputs(),
@@ -67,85 +69,191 @@ pub fn new_context() -> Context {
 }
 
 ///|
+fn dispatch_pptx(
+  context : Context,
+  operation : String,
+  request : Json,
+) -> Json raise @failure.Failure {
+  if @common.is_recovery_step(operation) {
+    guard context.pptx is Some(host) else {
+      @failure.reject("session-required", "Open a document before recovery")
+    }
+    return context.recovery.step(operation, request, host.revision())
+  }
+  if lifecycle_handlers.get(operation) is Some(handler) {
+    return context.domains.presentation(
+      context.outlines.drawing(handler(context, request)),
+    )
+  }
+  guard context.pptx is Some(host) else {
+    @failure.reject("session-required", "Open a PPTX presentation first")
+  }
+  let session = host.model()
+  if session_handlers.get(operation) is Some(handler) {
+    let value = try {
+      if context.ranged is Some(_) && request is { "deferQuery": True, .. } {
+        session.edit_without_query(() => handler(context, session, request))
+      } else {
+        handler(context, session, request)
+      }
+    } catch {
+      @failure.Failure(..) as error => {
+        if context.ranged is Some(ranged) {
+          ranged.ranges.require_ranges()
+          ranged.cancel()
+        }
+        raise error
+      }
+    }
+    if context.ranged is Some(ranged) {
+      ranged.ranges.clear()
+    }
+    match operation {
+      "imageKeysPptx"
+      | "imageKeysShowPptx"
+      | "prepareImagePptx"
+      | "imagePptx"
+      | "previewKeysPptx"
+      | "previewPptx"
+      | "previewShapeAdjustmentPptx"
+      | "previewPointerPptx"
+      | "queryPptx"
+      | "pptxPinnedImages"
+      | "pptxPageGeometryIndex"
+      | "compilePptxTemplate"
+      | "generatePptxTemplate"
+      | "comparePptx"
+      | "getPptxDiffPage"
+      | "closePptxDiff" => ()
+      _ => context.image_batch = None
+    }
+    return context.domains.presentation(context.outlines.drawing(value))
+  }
+  @failure.reject("invalid-operation", "Unknown PPTX operation")
+}
+
+///|
+fn current_revision(context : Context) -> Int32 {
+  match context.pptx {
+    Some(host) => host.revision() catch { _ => -1 }
+    None => -1
+  }
+}
+
+///|
+fn execute_business(
+  context : Context,
+  operation : String,
+  request : Json,
+  inputs : @common.InputBytes,
+) -> (String, Bool, Bool) {
+  let previous = context.inputs
+  context.inputs = inputs
+  defer {
+    context.inputs = previous
+  }
+  let rev_before = current_revision(context)
+  try {
+    let value = dispatch_pptx(context, operation, request)
+    let rev_after = current_revision(context)
+    (response(() => value), rev_after != rev_before, false)
+  } catch {
+    @failure.Failure(code~, ..) as error => {
+      let rev_after = current_revision(context)
+      let committed = rev_after != rev_before
+      if !committed {
+        context.output.clear()
+      }
+      (response(() => raise error), committed, code == "missing-font")
+    }
+  }
+}
+
+///|
 pub fn call(
   context : Context,
   input : String,
   inputs~ : @common.InputBytes? = None,
 ) -> String {
   let previous = context.inputs
-  if inputs is Some(inputs) {
-    context.inputs = inputs
+  let active_inputs = match inputs {
+    Some(value) => {
+      context.inputs = value
+      value
+    }
+    None => previous
   }
   defer {
     context.inputs = previous
   }
-  context.output.clear()
-  response(() => {
-    errdefer context.output.clear()
-    guard !context.closed else {
-      @failure.reject("closed-session", "Session is closed")
-    }
-    let request = parse_request(input)
-    let command : @common.OperationRequest = @common.request(request)
-    let operation = command.operation
-    if @common.is_recovery_step(operation) {
-      guard context.pptx is Some(host) else {
-        @failure.reject("session-required", "Open a document before recovery")
-      }
-      let point = context.recovery.step(operation, request, host.revision())
-      return point
-    }
-    if lifecycle_handlers.get(operation) is Some(handler) {
-      return context.domains.presentation(
-        context.outlines.drawing(handler(context, request)),
-      )
-    }
-    guard context.pptx is Some(host) else {
-      @failure.reject("session-required", "Open a PPTX presentation first")
-    }
-    let session = host.model()
-    if session_handlers.get(operation) is Some(handler) {
-      let value = try {
-        if context.ranged is Some(_) && request is { "deferQuery": True, .. } {
-          session.edit_without_query(() => handler(context, session, request))
-        } else {
-          handler(context, session, request)
-        }
-      } catch {
-        @failure.Failure(..) as error => {
-          if context.ranged is Some(ranged) {
-            ranged.ranges.require_ranges()
-            ranged.cancel()
+  if context.closed {
+    return response(() => @failure.reject("closed-session", "Session is closed"))
+  }
+  let request = parse_request(input) catch {
+    @failure.Failure(..) as error => return response(() => raise error)
+  }
+  let command : @common.OperationRequest = @common.request(request) catch {
+    @failure.Failure(..) as error => return response(() => raise error)
+  }
+  let operation = command.operation
+  if @common.preserves_output_on_font_control(operation) {
+    return response(() => {
+      context.font_pull.handle_control(
+        context.probe,
+        active_inputs,
+        operation,
+        request,
+        () => {
+          if context.pptx is Some(host) {
+            host.model().invalidate_geometry() catch {
+              _ => ()
+            }
           }
-          raise error
+        },
+      )
+    })
+  }
+  if operation == "resumeFontOperation" {
+    return context.font_pull.resume_op(
+      context.probe,
+      request,
+      () => context.output.clear(),
+      (req, saved_inputs) => {
+        let cmd : @common.OperationRequest = @common.request(req) catch {
+          @failure.Failure(..) as error =>
+            return (response(() => raise error), false, false)
         }
-      }
-      if context.ranged is Some(ranged) {
-        ranged.ranges.clear()
-      }
-      match operation {
-        "imageKeysPptx"
-        | "imageKeysShowPptx"
-        | "prepareImagePptx"
-        | "imagePptx"
-        | "previewKeysPptx"
-        | "previewPptx"
-        | "previewShapeAdjustmentPptx"
-        | "previewPointerPptx"
-        | "queryPptx"
-        | "pptxPinnedImages"
-        | "pptxPageGeometryIndex"
-        | "compilePptxTemplate"
-        | "generatePptxTemplate"
-        | "comparePptx"
-        | "getPptxDiffPage"
-        | "closePptxDiff" => ()
-        _ => context.image_batch = None
-      }
-      return context.domains.presentation(context.outlines.drawing(value))
-    }
-    @failure.reject("invalid-operation", "Unknown PPTX operation")
-  })
+        execute_business(context, cmd.operation, req, saved_inputs)
+      },
+      () => {
+        let (wire, _, missing_font) = execute_business(
+          context,
+          "queryPptx",
+          { "operation": "queryPptx" },
+          @common.abi_new_inputs(),
+        )
+        (wire, missing_font)
+      },
+    )
+  }
+  context.output.clear()
+  context.probe.clear_pending_requests()
+  let (wire, committed, missing_font) = execute_business(
+    context, operation, request, active_inputs,
+  )
+  if !context.probe.pending_requests.is_empty() &&
+    !@common.is_retryable_host_suspension(wire) {
+    let saved = if committed && !missing_font { Some(wire) } else { None }
+    return context.font_pull.capture_pending(
+      context.probe,
+      request,
+      active_inputs,
+      committed~,
+      saved,
+      () => context.output.clear(),
+    )
+  }
+  wire
 }
 
 ///|
@@ -178,6 +286,7 @@ pub fn close(context : Context) -> Unit {
   context.output.clear()
   context.outlines.clear()
   context.domains.clear()
+  context.font_pull.close(context.probe)
   context.probe.close()
   if context.pptx is Some(host) {
     host.close()

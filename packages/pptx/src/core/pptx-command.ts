@@ -60,7 +60,6 @@ export type PptxCommand =
       operation: "dateTimePptx";
       revision: number;
       dateTime?: string;
-      profile: Record<string, string>;
     }
   | { operation: "queryPptx" }
   | { operation: "rasterHeaderPptx"; bytes: Uint8Array; verify?: true }
@@ -70,13 +69,11 @@ export type PptxCommand =
       revision: number;
       slide: string;
       change: PptxSlideEdit;
-      profile: Record<string, string>;
     }
   | {
       operation: "editPptxObjects";
       revision: number;
       change: PptxObjectEdit;
-      profile: Record<string, string>;
     }
   | {
       operation: "replacePptxObjectImage";
@@ -93,7 +90,6 @@ export type PptxCommand =
       slide?: string | undefined;
       matchCase?: boolean | undefined;
       wholeWord?: boolean | undefined;
-      profile?: Record<string, string> | undefined;
     }
   | ({ operation: "selectPptx"; revision: number } & PptxSelection)
   | {
@@ -117,13 +113,11 @@ export type PptxCommand =
       operation: "pastePptxFragment" | "pastePptxObjects";
       revision: number;
       fragment: string;
-      profile: Record<string, string>;
     }
   | {
       operation: "replacePptx";
       revision: number;
       text: string;
-      profile: Record<string, string>;
       candidateId?: number;
       inputGroup?: number | undefined;
     }
@@ -131,7 +125,6 @@ export type PptxCommand =
       operation: "deletePptx";
       revision: number;
       backward: boolean;
-      profile: Record<string, string>;
     }
   | {
       operation: "undoPptx" | "redoPptx" | "savePptx" | "copyPptx";
@@ -139,7 +132,6 @@ export type PptxCommand =
     }
   | {
       operation: "layoutPptx";
-      profile: Record<string, string>;
       encodedImages?: boolean;
     }
   | {
@@ -182,7 +174,6 @@ export type PptxCommand =
       candidateId: number;
       dx: number;
       dy: number;
-      profile: Record<string, string>;
     }
   | ({
       operation: "transformPptx";
@@ -193,11 +184,9 @@ export type PptxCommand =
   | ({
       operation: "commitPptxFrame";
       revision: number;
-      profile: Record<string, string>;
     } & DrawRect)
   | (DragCoordinates & {
       operation: "commitPptxDrag";
-      profile: Record<string, string>;
     } & (
         | { candidateId: number; kind?: never }
         | {
@@ -225,13 +214,11 @@ export type PptxCommand =
       operation: "previewPointerPptx";
       kind: "transform" | "adjustment" | "connector";
       layoutId: number;
-      profile: Record<string, string>;
     })
   | {
       operation: "finishPptx";
       revision: number;
       candidateId: number;
-      profile: Record<string, string>;
     }
   | { operation: "cancelPptx"; revision: number; candidateId: number }
   | {

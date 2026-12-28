@@ -347,15 +347,16 @@ fn Metafile::prepare(
           ),
         )
       Label(text) => {
+        ignore(profile)
         let primary = probe.font_index(
-          font_profile_identity(profile, text.font).unwrap_or(text.font),
+          probe.resolve_font_identity(text.font).unwrap_or(text.font),
         )
         // ONLYOFFICE's EMF SVG preview places TA_TOP text at the logical font height.
         let baseline = text.y + text.size
         let batch = probe.shape(
           text.text,
           text.size,
-          text.color,
+          "und",
           primary~,
           base=0,
           kerning="none",

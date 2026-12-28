@@ -13,7 +13,7 @@ import {
   type RecoveryOperation,
 } from "./recovery-storage.js";
 import { validateReplayUdfInputs, type UdfReplayInput } from "./udf-runtime.js";
-import type { RecoveryPoint } from "./protocol.js";
+import { isFontControlOp, type RecoveryPoint } from "./protocol.js";
 
 /** Confirmed journal entry carrying optional bounded UDF inputs and collaboration linkage metadata. */
 export interface ReplayableJournalEntry extends JournalEntry {
@@ -402,7 +402,12 @@ export function recoveryMode(
     isCommand(command.command)
   )
     return recoveryMode(command.command);
-  if (transient.has(operation) || udfTransientOperations.has(operation))
+  if (
+    operation === "font" ||
+    isFontControlOp(operation) ||
+    transient.has(operation) ||
+    udfTransientOperations.has(operation)
+  )
     return "skip";
   if (batchOperations.has(operation)) {
     return "dryRun" in command && command.dryRun === true ? "skip" : "edit";
@@ -622,6 +627,17 @@ function validCollaborationAttachment(entry: Record<string, unknown>): boolean {
   return true;
 }
 
+function validFontSnapshotAttachment(entry: Record<string, unknown>): boolean {
+  if ("fontSnapshotId" in entry && entry["fontSnapshotId"] !== undefined) {
+    return (
+      typeof entry["fontSnapshotId"] === "string" &&
+      entry["fontSnapshotId"].length >= 1 &&
+      entry["fontSnapshotId"].length <= 128
+    );
+  }
+  return true;
+}
+
 function validEntry(value: unknown): value is ReplayableJournalEntry {
   return (
     !!value &&
@@ -639,6 +655,7 @@ function validEntry(value: unknown): value is ReplayableJournalEntry {
     "bytes" in value &&
     boundedNumber(value.bytes, journalBytes) &&
     validReplayUdfAttachment(value as Record<string, unknown>, value.command) &&
-    validCollaborationAttachment(value as Record<string, unknown>)
+    validCollaborationAttachment(value as Record<string, unknown>) &&
+    validFontSnapshotAttachment(value as Record<string, unknown>)
   );
 }

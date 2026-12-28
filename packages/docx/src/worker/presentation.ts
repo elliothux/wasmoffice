@@ -7,7 +7,11 @@ import {
   materializeImage,
   type SurfaceBitmap,
 } from "@wasmoffice/web-core/image";
-import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type FontPendingResult,
+} from "@wasmoffice/wasm/abi/session";
 import type { DocxCommand } from "../core/docx-command.js";
 import type {
   DocxPresentationRequest,
@@ -19,7 +23,6 @@ import { readDocxFile } from "./file.js";
 export async function presentDocx(
   session: FoundationSession,
   {
-    profile,
     selectionView,
     knownImages,
     viewPage,
@@ -27,10 +30,9 @@ export async function presentDocx(
     reuseLayoutId,
   }: DocxPresentationRequest,
   signal: AbortSignal,
-): Promise<DocxPresentation> {
+): Promise<DocxPresentation | FontPendingResult> {
   const request = {
     operation: "layout",
-    profile,
     selectionView,
     viewPage,
     reuseLayoutId,
@@ -42,6 +44,7 @@ export async function presentDocx(
     prepareImages: true,
     encodedImages: true,
   });
+  if (isFontPendingResult(initial)) return initial;
   const known = new Set(knownImages);
   const bitmaps: SurfaceBitmap[] = [];
   const diagnostics: string[] = [];
@@ -84,6 +87,10 @@ export async function presentDocx(
       "missingImages" in initial
         ? await execute({ ...request, unavailableImages })
         : initial;
+    if (isFontPendingResult(layout)) {
+      closeSurfaceBitmaps(bitmaps);
+      return layout;
+    }
     const targets = layout.images.length
       ? imageTargets(layout, imageScale)
       : undefined;
@@ -132,16 +139,18 @@ export async function exportDocxPdf(
   session: FoundationSession,
   request: Extract<DocxCommand, { operation: "exportPdf" }>,
   signal: AbortSignal,
-): Promise<Uint8Array> {
+): Promise<Uint8Array | FontPendingResult> {
   const prepared = new Set<string>();
   for (;;) {
     signal.throwIfAborted();
     try {
-      return await readDocxFile(
+      const output = await readDocxFile(
         session,
         () => session.execute(request),
         signal,
       );
+      if (isFontPendingResult(output)) return output;
+      return output;
     } catch (error) {
       if (
         !(error instanceof DocumentError) ||

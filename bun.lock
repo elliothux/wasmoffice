@@ -20,6 +20,7 @@
         "@wasmoffice/devtools": "workspace:*",
         "@wasmoffice/docx": "workspace:*",
         "@wasmoffice/dsh-wasmoffice": "workspace:*",
+        "@wasmoffice/fonts": "workspace:*",
         "@wasmoffice/node": "workspace:*",
         "@wasmoffice/pdf": "workspace:*",
         "@wasmoffice/pptx": "workspace:*",
@@ -51,6 +52,7 @@
       "dependencies": {
         "@wasmoffice/agent-core": "workspace:*",
         "@wasmoffice/docx": "workspace:*",
+        "@wasmoffice/fonts": "workspace:*",
         "@wasmoffice/node": "workspace:*",
         "@wasmoffice/pdf": "workspace:*",
         "@wasmoffice/pptx": "workspace:*",
@@ -195,11 +197,16 @@
         "react-dom",
       ],
     },
+    "packages/fonts": {
+      "name": "@wasmoffice/fonts",
+      "version": "0.0.5",
+    },
     "packages/node": {
       "name": "@wasmoffice/node",
       "version": "0.0.5",
       "dependencies": {
         "@wasmoffice/docx": "0.0.5",
+        "@wasmoffice/fonts": "0.0.5",
         "@wasmoffice/pdf": "0.0.5",
         "@wasmoffice/pptx": "0.0.5",
         "@wasmoffice/wasm": "0.0.5",
@@ -274,7 +281,7 @@
         "react-dom": "^19.0.0",
       },
       "peerDependencies": {
-        "svelte": "^5.0.0",
+        "svelte": "^5.29.0",
       },
     },
     "packages/ui": {
@@ -320,6 +327,7 @@
       "name": "@wasmoffice/web-core",
       "version": "0.0.5",
       "dependencies": {
+        "@wasmoffice/fonts": "0.0.5",
         "@wasmoffice/wasm": "0.0.5",
       },
     },
@@ -1070,6 +1078,8 @@
     "@wasmoffice/docx": ["@wasmoffice/docx@workspace:packages/docx"],
 
     "@wasmoffice/dsh-wasmoffice": ["@wasmoffice/dsh-wasmoffice@workspace:packages/dsh-wasmoffice"],
+
+    "@wasmoffice/fonts": ["@wasmoffice/fonts@workspace:packages/fonts"],
 
     "@wasmoffice/node": ["@wasmoffice/node@workspace:packages/node"],
 

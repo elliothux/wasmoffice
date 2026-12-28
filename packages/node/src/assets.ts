@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DocumentError, loadEngine, type EngineHandle } from "@wasmoffice/wasm";
 import {
@@ -7,21 +8,16 @@ import {
   inspectBuildId,
   sdkAbi,
 } from "@wasmoffice/wasm/engine-source";
-import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
+import { assetsManifest } from "@wasmoffice/wasm/assets.manifest";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
+import { parseFontManifestV1, type FontManifestV1 } from "@wasmoffice/fonts";
 
 const compiledModules = new Map<OfficeFormat, Promise<WebAssembly.Module>>();
 const engineHandles = new Map<OfficeFormat, Promise<EngineHandle>>();
 let inspectModulePromise: Promise<WebAssembly.Module> | undefined;
 let inspectHandlePromise: Promise<EngineHandle> | undefined;
-let bundledFontsPromise:
-  | Promise<{
-      readonly fonts: readonly {
-        readonly identity: string;
-        readonly bytes: Uint8Array;
-      }[];
-      readonly profile: Readonly<Record<string, string>>;
-    }>
+let bundledFontsManifestPromise:
+  | Promise<{ readonly dir: string; readonly manifest: FontManifestV1 }>
   | undefined;
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -39,9 +35,9 @@ export function loadNodeInspectBytes(): Promise<Uint8Array> {
       buffer.byteLength,
     );
     const actual = sha256Hex(bytes);
-    const manifestEntry = assetManifest.inspect;
+    const manifestEntry = assetsManifest.inspect;
     if (
-      assetManifest.abi !== sdkAbi ||
+      assetsManifest.abi !== sdkAbi ||
       actual !== inspectBuildId ||
       actual !== manifestEntry.sha256
     ) {
@@ -94,9 +90,9 @@ export function loadNodeEngineBytes(format: OfficeFormat): Promise<Uint8Array> {
     );
     const actual = sha256Hex(bytes);
     const expectedBuild = engineBuildIds[format];
-    const manifestEntry = assetManifest.engines[format];
+    const manifestEntry = assetsManifest.engines[format];
     if (
-      assetManifest.abi !== sdkAbi ||
+      assetsManifest.abi !== sdkAbi ||
       actual !== expectedBuild ||
       actual !== manifestEntry.sha256
     ) {
@@ -145,42 +141,40 @@ export function loadNodeEngine(format: OfficeFormat): Promise<EngineHandle> {
   return pending;
 }
 
-export function loadBundledFonts(): Promise<{
-  readonly fonts: readonly {
-    readonly identity: string;
-    readonly bytes: Uint8Array;
-  }[];
-  readonly profile: Readonly<Record<string, string>>;
+/** Resolve and verify the bundled `fonts/fonts.manifest.json` trust anchor inside `@wasmoffice/wasm`. */
+export function loadBundledFontsManifest(): Promise<{
+  readonly dir: string;
+  readonly manifest: FontManifestV1;
 }> {
-  if (!bundledFontsPromise) {
-    const pending = Promise.all(
-      assetManifest.fonts.map(async (entry) => {
-        const specifier = `@wasmoffice/wasm/${entry.file}`;
-        const path = fileURLToPath(import.meta.resolve(specifier));
-        const buffer = await readFile(path);
-        const bytes = new Uint8Array(
-          buffer.buffer,
-          buffer.byteOffset,
-          buffer.byteLength,
+  if (!bundledFontsManifestPromise) {
+    const specifier = "@wasmoffice/wasm/fonts/fonts.manifest.json";
+    const manifestPath = fileURLToPath(import.meta.resolve(specifier));
+    const pending = readFile(manifestPath).then((buffer) => {
+      const bytes = new Uint8Array(
+        buffer.buffer,
+        buffer.byteOffset,
+        buffer.byteLength,
+      );
+      const actual = sha256Hex(bytes);
+      if (actual !== assetsManifest.bundledFontsManifestSha256) {
+        throw new DocumentError(
+          "font-load",
+          `Bundled fonts manifest integrity mismatch (@wasmoffice/wasm): expected ${assetsManifest.bundledFontsManifestSha256}, got ${actual}`,
+          "font",
+          -1,
+          "font",
+          { resource: specifier },
         );
-        const actual = sha256Hex(bytes);
-        if (actual !== entry.sha256) {
-          throw new DocumentError(
-            "font-load",
-            `Bundled font integrity mismatch for ${entry.file} (@wasmoffice/wasm)`,
-            "",
-            -1,
-            "font",
-            { resource: specifier },
-          );
-        }
-        return { identity: entry.identity, bytes };
-      }),
-    ).then((fonts) => ({ fonts, profile: assetManifest.defaultProfile }));
-    bundledFontsPromise = pending;
+      }
+      const manifest = parseFontManifestV1(new TextDecoder().decode(bytes));
+      return { dir: dirname(manifestPath), manifest };
+    });
+    bundledFontsManifestPromise = pending;
     void pending.catch(() => {
-      if (bundledFontsPromise === pending) bundledFontsPromise = undefined;
+      if (bundledFontsManifestPromise === pending) {
+        bundledFontsManifestPromise = undefined;
+      }
     });
   }
-  return bundledFontsPromise;
+  return bundledFontsManifestPromise;
 }

@@ -1,6 +1,6 @@
 # WasmOffice Swift Bindings
 
-Swift Package Manager (`Package.swift` + `CWasmOffice` binary/module wrapper) over `modules/ffi-native/include/wasmoffice.h` (`ABI 19`, SDK version `0.0.5`).
+Swift Package Manager (`Package.swift` + `CWasmOffice` binary/module wrapper) over `modules/ffi-native/include/wasmoffice.h` (`ABI 20`, SDK version `0.0.5`).
 
 **Status:** Verified on macOS arm64 (`macos-15`) in CI (`swift test`, `WasmOffice.xcframework.zip` packaged and checksum-synced to `elliothux/wasmoffice-swift` tag `0.0.5`).
 

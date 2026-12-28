@@ -79,7 +79,10 @@ fn ChartTiles::keep(
   let tile = if !tile.is_empty() &&
     !tile.any(primitive => {
       primitive
-      is (Image(_, _) | GradientRectangle(_, _) | RadialGradientRectangle(_, _))
+      is (Image(_, _)
+      | BitmapGlyph(_, ..)
+      | GradientRectangle(_, _)
+      | RadialGradientRectangle(_, _))
     }) {
     let (id, width, height) = key
     let document : @layout.PositionedDocument = {

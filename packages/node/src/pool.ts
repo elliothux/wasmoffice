@@ -1,4 +1,8 @@
-import { DocumentError, type InspectReport } from "@wasmoffice/wasm";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type InspectReport,
+} from "@wasmoffice/wasm";
 import { packIndexedAttachments } from "@wasmoffice/wasm/abi/attachment-pack";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
@@ -28,7 +32,6 @@ import {
   collectBatchCommands,
   NodePluginHost,
   normalizeBatchResult,
-  singleChunkPuller,
   validateCorePlugins,
   validatePreviewForCommit,
   type PluginCommandRecord,
@@ -40,9 +43,9 @@ import {
 import {
   buildImportMarkupPayload,
   finalizeOpenedPlugins,
-  hasProfileOverride,
-  openStreamCallbacks,
+  openEffectiveSaveStream,
   pullStreamBytes,
+  readTransformedSaveBytes,
   runEntryWithRangeRequestLimit,
   sha256Hex,
   waitForQueueTurn,
@@ -51,6 +54,7 @@ import {
   type NodeImportMarkupOptions,
   type NodeOpenWithPluginsOptions,
 } from "./pool-helpers.js";
+import { NodeFontPullController } from "./font-pull.js";
 import {
   allocateSessionId,
   assertReaderVersionUnchanged,
@@ -120,6 +124,7 @@ export class NodeSessionHandle {
   private readonly savedIdentities = new Map<string, StatSnapshot>();
   private readonly cleanupInput: (() => Promise<void>) | undefined;
   private readonly pluginHost: NodePluginHost | undefined;
+  private readonly fontPull: NodeFontPullController;
   private queue: Promise<void> = Promise.resolve();
   private closing = false;
   private closed = false;
@@ -139,6 +144,7 @@ export class NodeSessionHandle {
     sourceIdentity?: SourceFileIdentity,
     cleanupInput?: () => Promise<void>,
     pluginHost?: NodePluginHost,
+    fontPull?: NodeFontPullController,
   ) {
     this.slot = slot;
     this.sessionId = sessionId;
@@ -151,6 +157,7 @@ export class NodeSessionHandle {
     this.sourceIdentity = sourceIdentity;
     this.cleanupInput = cleanupInput;
     this.pluginHost = pluginHost;
+    this.fontPull = fontPull ?? new NodeFontPullController();
     this.slot.activeSessions++;
   }
 
@@ -231,6 +238,7 @@ export class NodeSessionHandle {
     if (options?.plugins) validateCorePlugins(options.plugins, format);
     const slot = pickSlot();
     const sessionId = allocateSessionId();
+    const fontPull = new NodeFontPullController(options);
     const reply = await rpc<{
       sessionId: number;
       result: { revision?: number };
@@ -241,13 +249,13 @@ export class NodeSessionHandle {
         sessionId,
         format,
         fonts: options?.fonts,
-        profile: options?.profile,
         date: options?.date,
         width: options?.width,
         height: options?.height,
       },
       { signal: options?.signal },
     );
+    await fontPull.registerCatalogs(slot, reply.sessionId, options?.signal);
     const pluginHost = await finalizeOpenedPlugins(
       slot,
       reply.sessionId,
@@ -269,6 +277,7 @@ export class NodeSessionHandle {
         undefined,
         undefined,
         pluginHost,
+        fontPull,
       ),
       initial: reply.result,
     };
@@ -282,6 +291,7 @@ export class NodeSessionHandle {
     if (options?.plugins) validateCorePlugins(options.plugins, "docx");
     const slot = pickSlot();
     const sessionId = allocateSessionId();
+    const fontPull = new NodeFontPullController(options);
     const { copy, payload } = buildImportMarkupPayload(
       sessionId,
       input,
@@ -291,6 +301,7 @@ export class NodeSessionHandle {
       sessionId: number;
       result: { query?: { revision?: number } };
     }>(slot, payload, { signal: options?.signal });
+    await fontPull.registerCatalogs(slot, reply.sessionId, options?.signal);
     const pluginHost = await finalizeOpenedPlugins(
       slot,
       reply.sessionId,
@@ -313,6 +324,7 @@ export class NodeSessionHandle {
         undefined,
         undefined,
         pluginHost,
+        fontPull,
       ),
       initial: reply.result,
     };
@@ -351,6 +363,7 @@ export class NodeSessionHandle {
     }
     const slot = pickSlot();
     const sessionId = allocateSessionId();
+    const fontPull = new NodeFontPullController(options);
     if (prepared.kind === "bytes") {
       const bytes = prepared.bytes!;
       const reply = await rpc<{
@@ -364,12 +377,12 @@ export class NodeSessionHandle {
           format,
           bytes: cloneSlice(bytes),
           fonts: options?.fonts,
-          profile: options?.profile,
           password: options?.password,
           date: options?.date,
         },
         { signal: options?.signal },
       );
+      await fontPull.registerCatalogs(slot, reply.sessionId, options?.signal);
       const pluginHost = await finalizeOpenedPlugins(
         slot,
         reply.sessionId,
@@ -390,6 +403,7 @@ export class NodeSessionHandle {
           prepared.sourceIdentity,
           undefined,
           pluginHost,
+          fontPull,
         ),
         initial: reply.result,
       };
@@ -420,7 +434,6 @@ export class NodeSessionHandle {
           format,
           size: reader.size,
           fonts: options?.fonts,
-          profile: options?.profile,
           password: options?.password,
           date: options?.date,
         },
@@ -428,6 +441,7 @@ export class NodeSessionHandle {
       );
       workerSessionOpened = true;
       openedSessionId = reply.sessionId;
+      await fontPull.registerCatalogs(slot, reply.sessionId, options?.signal);
       assertReaderVersionUnchanged(readerEntry);
       checkAborted(options?.signal);
       if (options?.plugins && options.plugins.length > 0) {
@@ -451,6 +465,7 @@ export class NodeSessionHandle {
           prepared.sourceIdentity,
           prepared.cleanup,
           pluginHost,
+          fontPull,
         ),
         initial: reply.result,
       };
@@ -502,7 +517,6 @@ export class NodeSessionHandle {
   private async execInLock<T>(
     command: unknown,
     options?: NodeCallOptions & {
-      ensureBundledFonts?: boolean;
       runPlugins?: boolean;
     },
   ): Promise<T> {
@@ -524,18 +538,36 @@ export class NodeSessionHandle {
     }
     this.assertReaderVersion();
     const prevRev = this._revision;
-    const result = await rpc<T>(
+    let raw = await rpc<unknown>(
       this.slot,
       {
         action: "execute",
         sessionId: this.sessionId,
         command: effectiveCommand,
-        ensureBundledFonts: options?.ensureBundledFonts ?? false,
       },
       { signal: options?.signal },
     );
+    if (isFontPendingResult(raw)) {
+      this._fontGeneration += 1;
+      raw = await this.fontPull.drivePending(
+        this.slot,
+        this.sessionId,
+        raw.pending,
+        (operationId) =>
+          rpc(
+            this.slot,
+            {
+              action: "resumeFontOperation",
+              sessionId: this.sessionId,
+              operationId,
+            },
+            { signal: options?.signal },
+          ),
+        options?.signal,
+      );
+    }
+    const result = raw as T;
     this.assertReaderVersion();
-    if (hasProfileOverride(effectiveCommand)) this._fontGeneration += 1;
     if (pluginHost?.hasOnCommit) {
       const nextRev = extractRevision(result);
       if (nextRev !== undefined && nextRev !== prevRev) {
@@ -562,7 +594,7 @@ export class NodeSessionHandle {
 
   async executeCommand<T>(
     command: unknown,
-    options?: NodeCallOptions & { ensureBundledFonts?: boolean },
+    options?: NodeCallOptions,
   ): Promise<T> {
     return await this.enqueue(async () => {
       const result = await this.execInLock<T>(command, {
@@ -582,7 +614,6 @@ export class NodeSessionHandle {
     attachments: readonly Uint8Array[],
     dryRun: boolean,
     candidateId: string | undefined,
-    profile: Readonly<Record<string, string>> | undefined,
     signal?: AbortSignal,
     trackingAuthor?: string | undefined,
     trackingDate?: string | undefined,
@@ -597,14 +628,13 @@ export class NodeSessionHandle {
       packed,
       dryRun,
       candidateId,
-      profile,
       trackingAuthor,
       trackingDate,
     );
-    const raw = await this.execInLock<unknown>(wire, {
-      ...(signal !== undefined ? { signal } : {}),
-      ensureBundledFonts: this.format === "docx" || this.format === "pptx",
-    });
+    const raw = await this.execInLock<unknown>(
+      wire,
+      signal !== undefined ? { signal } : undefined,
+    );
     return normalizeBatchResult(raw);
   }
 
@@ -614,7 +644,6 @@ export class NodeSessionHandle {
     commands: readonly PluginCommandRecord[],
     attachments: readonly Uint8Array[],
     candidateId: string | undefined,
-    profile: Readonly<Record<string, string>> | undefined,
     signal?: AbortSignal,
     trackingAuthor?: string | undefined,
     trackingDate?: string | undefined,
@@ -626,7 +655,6 @@ export class NodeSessionHandle {
       attachments,
       false,
       candidateId,
-      profile,
       signal,
       trackingAuthor,
       trackingDate,
@@ -687,7 +715,6 @@ export class NodeSessionHandle {
         batch.commands,
         batch.attachments,
         undefined,
-        batch.profile,
         options?.signal,
         batch.trackingAuthor,
         batch.trackingDate,
@@ -724,7 +751,6 @@ export class NodeSessionHandle {
         batch.attachments,
         true,
         undefined,
-        batch.profile,
         options?.signal,
         batch.trackingAuthor,
         batch.trackingDate,
@@ -736,7 +762,6 @@ export class NodeSessionHandle {
         baseRevision: batch.baseRevision,
         commands: batch.commands,
         attachments: batch.attachments,
-        ...(batch.profile !== undefined ? { profile: batch.profile } : {}),
         ...(batch.trackingAuthor !== undefined
           ? { trackingAuthor: batch.trackingAuthor }
           : {}),
@@ -795,7 +820,6 @@ export class NodeSessionHandle {
         preview.commands,
         preview.attachments,
         preview.candidateId,
-        preview.profile,
         options?.signal,
         preview.trackingAuthor,
         preview.trackingDate,
@@ -825,10 +849,7 @@ export class NodeSessionHandle {
 
   executeRaw<T>(
     command: unknown,
-    options?: NodeCallOptions & {
-      ensureBundledFonts?: boolean;
-      runPlugins?: boolean;
-    },
+    options?: NodeCallOptions & { runPlugins?: boolean },
   ): Promise<T> {
     return this.enqueue(() => this.execInLock<T>(command, options), options);
   }
@@ -837,16 +858,28 @@ export class NodeSessionHandle {
     request: RenderRasterRequest,
     options?: NodeCallOptions,
   ): Promise<RenderRasterReply> {
-    return this.enqueue(async () => {
-      this.assertReaderVersion();
-      const reply = await rpc<RenderRasterReply>(
-        this.slot,
-        { action: "renderRaster", sessionId: this.sessionId, request },
-        { signal: options?.signal, withCancelFlag: true },
-      );
-      this.assertReaderVersion();
-      return reply;
-    }, options);
+    return this.enqueue(
+      () =>
+        this.fontPull.runWithPendingRetry<RenderRasterReply>(
+          this.slot,
+          this.sessionId,
+          async () => {
+            this.assertReaderVersion();
+            const reply = await rpc<unknown>(
+              this.slot,
+              { action: "renderRaster", sessionId: this.sessionId, request },
+              { signal: options?.signal, withCancelFlag: true },
+            );
+            this.assertReaderVersion();
+            return reply;
+          },
+          () => {
+            this._fontGeneration += 1;
+          },
+          options?.signal,
+        ),
+      options,
+    );
   }
 
   private pullBytesUnlocked(
@@ -863,11 +896,13 @@ export class NodeSessionHandle {
     );
   }
 
-  private streamCallbacks(signal?: AbortSignal) {
-    return openStreamCallbacks(
+  private effectiveStream(signal?: AbortSignal) {
+    return openEffectiveSaveStream(
       this.slot,
       this.sessionId,
       this._revision,
+      maxNodeByteBudget,
+      this.pluginHost,
       () => this.assertReaderVersion(),
       signal,
     );
@@ -884,22 +919,16 @@ export class NodeSessionHandle {
       return Promise.reject(error);
     }
     return this.enqueue(async () => {
-      const bytes = await this.pullBytesUnlocked(maxBytes, options?.signal);
-      if (!this.pluginHost?.hasBeforeSave) return bytes;
-      const transformed = await this.pluginHost.runBeforeSave(
-        bytes,
-        this._revision,
-      );
-      if (transformed.byteLength > maxBytes) {
-        throw new DocumentError(
-          "limit-exceeded",
-          `Saved document exceeds saveBytes limit (${maxBytes} bytes)`,
-          "",
-          -1,
-          "save",
-        );
+      if (!this.pluginHost?.hasBeforeSave) {
+        return await this.pullBytesUnlocked(maxBytes, options?.signal);
       }
-      return transformed;
+      return await readTransformedSaveBytes(
+        (max, sig) => this.pullBytesUnlocked(max, sig),
+        this.pluginHost,
+        this._revision,
+        maxBytes,
+        options?.signal,
+      );
     }, options);
   }
 
@@ -913,25 +942,7 @@ export class NodeSessionHandle {
         this.savedIdentities,
         this._importedSourceIdentity,
       );
-      if (this.pluginHost?.hasBeforeSave) {
-        const bytes = await this.pullBytesUnlocked(
-          maxNodeByteBudget,
-          options?.signal,
-        );
-        const transformed = await this.pluginHost.runBeforeSave(
-          bytes,
-          this._revision,
-        );
-        const saved = await saveChunksAtomically(
-          destination,
-          singleChunkPuller(transformed),
-          () => Promise.resolve(),
-          options,
-        );
-        this.savedIdentities.set(saved.destPath, saved.committed);
-        return saved.destPath;
-      }
-      const stream = await this.streamCallbacks(options?.signal);
+      const stream = await this.effectiveStream(options?.signal);
       const saved = await saveChunksAtomically(
         destination,
         stream.pull,
@@ -949,24 +960,7 @@ export class NodeSessionHandle {
   ): Promise<void> {
     return this.enqueue(async () => {
       this.assertReaderVersion();
-      if (this.pluginHost?.hasBeforeSave) {
-        const bytes = await this.pullBytesUnlocked(
-          maxNodeByteBudget,
-          options?.signal,
-        );
-        const transformed = await this.pluginHost.runBeforeSave(
-          bytes,
-          this._revision,
-        );
-        await writeChunksToTarget(
-          singleChunkPuller(transformed),
-          () => Promise.resolve(),
-          target,
-          options?.signal,
-        );
-        return;
-      }
-      const stream = await this.streamCallbacks(options?.signal);
+      const stream = await this.effectiveStream(options?.signal);
       await writeChunksToTarget(
         stream.pull,
         stream.cancel,

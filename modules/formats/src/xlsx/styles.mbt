@@ -2,6 +2,8 @@
 #derive(Eq)
 priv struct CellStyle {
   font : String
+  font_scheme : String
+  font_charset : Int32?
   size : Double
   color : String
   underline : Bool
@@ -28,6 +30,8 @@ priv struct CellStyle {
 fn default_style() -> CellStyle {
   {
     font: "Calibri",
+    font_scheme: "",
+    font_charset: None,
     size: 11,
     color: "000000",
     underline: false,
@@ -188,6 +192,14 @@ fn read_cell_font(
     .bind(node => node.attribute("val"))
     .map(number)
     .unwrap_or(11)
+  let font_scheme = tree
+    .one(font.id, "scheme")
+    .bind(node => node.attribute("val"))
+    .unwrap_or("")
+  let font_charset = tree
+    .one(font.id, "charset")
+    .bind(node => node.attribute("val"))
+    .bind(raw => Some(@string.parse_int(raw[:])) catch { _ => None })
   guard !family.is_empty() && family.length() <= 256 && size >= 1 && size <= 409 else {
     @failure.reject("malformed-xlsx", "Invalid cell font")
   }
@@ -196,6 +208,8 @@ fn read_cell_font(
     font: family +
     (if toggle("b") { "|bold" } else { "" }) +
     (if toggle("i") { "|italic" } else { "" }),
+    font_scheme,
+    font_charset,
     size,
     color: read_color(tree.one(font.id, "color"), theme, "000000"),
   }

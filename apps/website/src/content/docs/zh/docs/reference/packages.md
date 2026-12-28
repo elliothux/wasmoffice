@@ -17,6 +17,7 @@ description: wasmoffice 全部公开工作区包、子路径导出与职责边�
 | `@wasmoffice/xlsx` | `./core`、`./headless`、`./web`、`./worker`、`./udf-host` | XLSX 类型、协议、公式/UDF 重算宿主与 Worker |
 | `@wasmoffice/pptx` | `./core`、`./headless`、`./web`、`./worker` | PPTX 类型、协议、演示编辑宿主、自定义对象与 Worker |
 | `@wasmoffice/pdf` | `./core`、`./headless`、`./web`、`./worker` | PDF 阅读/编辑/OCR/签名/脱敏/转换宿主与 Worker |
+| `@wasmoffice/fonts` | `.`、`./node`、`./dsh` | 按需 `fonts.manifest.json`（v1）校验、`FontHub` 单飞去重及离线随包/本地/系统/DSH/HTTP 字体适配器（工作区已就绪，随下版 npm 发布） |
 | `@wasmoffice/wasm` | `.`、`./assets`、`./importers`、`./collaboration`、`./loader`、`wasmoffice-assets` | 单格式 WasmGC 引擎、`inspect.wasm`、`collaboration.wasm`、5 个导入器、加载器与静态资产 CLI |
 | `@wasmoffice/web-core` | 内部/共享层 | 命令队列、原生输入、Canvas、通用 Renderer、宿主服务与覆盖层 |
 | `@wasmoffice/ui` | 内部/共享层 | Shadow DOM 默认外壳、控件、本地化、插件宿主与主题 |
@@ -37,7 +38,7 @@ description: wasmoffice 全部公开工作区包、子路径导出与职责边�
 | 渠道 | 产物 / 坐标 | 平台 |
 | --- | --- | --- |
 | **npm** | 17 个 `@wasmoffice/*@0.0.5` 包（含 `@wasmoffice/web-element`） | 浏览器（Chrome/Chromium）、Node.js >=24 |
-| **Cloudflare（`wasmoffice.dev`）** | `/wasmoffice/asset-manifest.json`（11 项）、`/wasmoffice.git`、`/sdk?go-get=1`、`/mcp` 与文档 | Web / CDN / 域名重定向 |
+| **Cloudflare（`wasmoffice.dev`）** | `/wasmoffice/asset-manifest.json`（`0.0.5` 已发布基线；当前工作区使用 `--no-fonts` `assets.manifest.json`，全部字体托管于 `https://fonts.wasmoffice.dev`）、`/wasmoffice.git`、`/sdk?go-get=1`、`/mcp` 与文档 | Web / CDN / 域名重定向 |
 | **mooncakes.io** | 8 个模块：`core`、`protocol`、`importers`、`collaboration`、`layout`、`formats`、`sdk`、`bridge`（`0.0.5`） | MoonBit（WasmGC 与 Native） |
 | **crates.io** | 5 个 crate：`wasmoffice`、`wasmoffice-host`、`wasmoffice-raster`、`wasmoffice-sys`、`wasmoffice-cli` | 4 个平台 |
 | **PyPI** | `wasmoffice==0.0.5`（`sdist` + 4 个 wheel：`manylinux_2_28_x86_64`、`manylinux_2_28_aarch64`、`macosx_13_0_arm64`、`win_amd64`） | 4 个平台 |

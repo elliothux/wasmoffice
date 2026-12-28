@@ -1,4 +1,8 @@
 {
   "package": "Milky2018/moon_skrifa@0.2.0",
-  "patches": ["tt-hint-engine.mbt.json"]
+  "patches": [
+    "tt-hint-engine.mbt.json",
+    "variation.mbt.json",
+    "bitmap.mbt.json"
+  ]
 }

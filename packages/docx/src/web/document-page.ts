@@ -35,7 +35,6 @@ export type DocumentBodyPageField = DocxBodyPageField & { documentId: string };
 export type DocumentProtection = DocxProtection & { documentId: string };
 export function createDocumentPages(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: DocumentHost,
 ) {
   let lastRotation:
@@ -100,7 +99,6 @@ export function createDocumentPages(
           operation: "editIndex",
           revision: host.snapshot().revision,
           change: { action: "mark", label },
-          profile: profile,
         }),
       );
     },
@@ -110,7 +108,6 @@ export function createDocumentPages(
           operation: "editIndex",
           revision: host.snapshot().revision,
           change: { action: "insert" },
-          profile: profile,
         }),
       );
     },
@@ -142,7 +139,6 @@ export function createDocumentPages(
           operation: "editIndex",
           revision: source.revision,
           change: change,
-          profile: profile,
         });
       });
     },
@@ -152,7 +148,6 @@ export function createDocumentPages(
           operation: "insertSectionBreak",
           revision: host.snapshot().revision,
           kind: kind,
-          profile: profile,
         }),
       );
     },
@@ -171,7 +166,6 @@ export function createDocumentPages(
           operation: "editTableOfContents",
           revision: host.snapshot().revision,
           change: { action: "insert", levels },
-          profile: profile,
         }),
       );
     },
@@ -181,7 +175,6 @@ export function createDocumentPages(
           operation: "editTableOfContents",
           revision: host.snapshot().revision,
           change: { action: "insertCaptions", sequence },
-          profile: profile,
         }),
       );
     },
@@ -210,7 +203,6 @@ export function createDocumentPages(
           operation: "editTableOfContents",
           revision: source.revision,
           change: change,
-          profile: profile,
         });
       });
     },
@@ -273,7 +265,6 @@ export function createDocumentPages(
           revision: source.revision,
           selection: source.selection,
           field: field,
-          profile: profile,
         });
       });
     },
@@ -283,7 +274,6 @@ export function createDocumentPages(
           operation: "insertBodyPageField",
           revision: host.snapshot().revision,
           field: field,
-          profile: profile,
         }),
       );
     },
@@ -293,7 +283,6 @@ export function createDocumentPages(
           operation: "insertCaption",
           revision: host.snapshot().revision,
           caption: caption,
-          profile: profile,
         }),
       );
     },
@@ -302,7 +291,6 @@ export function createDocumentPages(
         client.execute({
           operation: "updateBodyPageFields",
           revision: host.snapshot().revision,
-          profile: profile,
         }),
       );
     },
@@ -336,7 +324,6 @@ export function createDocumentPages(
           revision: host.snapshot().revision,
           section: section,
           columns: columns,
-          profile: profile,
         }),
       );
     },
@@ -350,7 +337,6 @@ export function createDocumentPages(
           revision: host.snapshot().revision,
           section: section,
           numbering: numbering,
-          profile: profile,
         }),
       );
     },
@@ -368,7 +354,6 @@ export function createDocumentPages(
           kind: kind,
           variant: variant,
           linked: linked,
-          profile: profile,
         }),
       );
     },
@@ -405,7 +390,6 @@ export function createDocumentPages(
           variant: variant,
           content: content,
           distance: distance,
-          profile: profile,
         }),
       );
     },
@@ -434,7 +418,6 @@ export function createDocumentPages(
           section: section,
           first: first,
           even: even,
-          profile: profile,
         }),
       );
     },
@@ -555,7 +538,6 @@ export function createDocumentPages(
           revision: current.revision,
           section: section,
           value: prepared,
-          profile: profile,
         });
       });
     },
@@ -565,7 +547,6 @@ export function createDocumentPages(
           operation: "setCoverPage",
           revision: host.snapshot().revision,
           cover: cover,
-          profile: profile,
         }),
       );
     },

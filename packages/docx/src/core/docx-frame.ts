@@ -14,7 +14,6 @@ export type DocxEditCommand = {
 }[DocxCommand["operation"]];
 
 export interface DocxViewRequest {
-  profile: Record<string, string>;
   knownImages: string[];
   imageScale?: number;
   viewPage?: number | undefined;

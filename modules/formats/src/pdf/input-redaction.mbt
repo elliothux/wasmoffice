@@ -161,6 +161,12 @@ fn PdfSession::redaction_plan(
           let font = if fontIds.get(info.sha256) is Some(font) {
             font
           } else {
+            let perms = extraction.probe.font_permissions(glyph.fontIndex)
+            guard perms.redaction_rebuild else {
+              @failure.reject(
+                "unsupported-font-export", "Font OS/2.fsType prohibits redaction rebuild",
+              )
+            }
             let font = probe.add_font(
               extraction.probe.font_bytes(glyph.fontIndex),
               "clean-font-\{fontIds.length()}",

@@ -100,12 +100,12 @@ Arch Linux（AUR）暂未发布。请按平台选择以下任意渠道：
 
 | 子命令 | 用途与关键参数 |
 | --- | --- |
-| `wasmoffice version` | 以 JSON 输出 CLI 版本、SDK 版本（`0.0.5`）与 ABI（`19`）。 |
-| `wasmoffice inspect <files...>` | 检查元数据与结构。参数：`--mode quick\|full`、`--password <pw>`、`--font-dir <dir>`、`--max-read-bytes N`、`--max-range-requests N`。 |
-| `wasmoffice extract <files...>` | 提取内容块、纯文本、表格行或大纲。参数：`--mode blocks\|text\|rows\|outline`、`--sheet <id>`、`--range <A1>`、`--from N`、`--to N`、`--password <pw>`、`--font-dir <dir>`、`--max-bytes N`。 |
-| `wasmoffice exec <files...>` | 执行原子 JSON 批处理并支持预演与事务日志。参数：`--batch <json-path\|->`、`--dry-run`、`--out <path> \| --out-dir <dir>`、`--force`、`--journal <path>`、`--replay-journal <path>`、`--password <pw>`、`--font-dir <dir>`。 |
-| `wasmoffice convert <files...>` | 跨格式文档转换。参数：`--to <pdf\|html\|md\|markdown\|csv\|docx\|xlsx\|pptx\|txt>`、`--out <path> \| --out-dir <dir>`、`--sheet <id>`、`--force`、`--password <pw>`、`--font-dir <dir>`。 |
-| `wasmoffice render <file> --out <path>` | 将页面、幻灯片或表格区域光栅化为 PNG/RGBA。参数：`--page N \| --slide N \| --sheet <id> [--range A1] [--sheet-page N]`、`--rect x,y,w,h`、`--scale S`、`--max-edge N`、`--format png\|rgba`、`--background white\|transparent`、`--strict-fonts`、`--allow-hidden`、`--max-edge-limit N`、`--max-pixels N`、`--max-working-set N`、`--tile-size N`、`--force`、`--password <pw>`、`--font-dir <dir>`。 |
+| `wasmoffice version` | 以 JSON 输出 CLI 版本、SDK 版本（`0.0.5`）与 ABI（工作区为 `20`；已发布 `0.0.5` 为 `19`）。 |
+| `wasmoffice inspect <files...>` | 检查元数据与结构。参数：`--mode quick\|full`、`--password <pw>`、`--font-pack <dir>`、`--max-read-bytes N`、`--max-range-requests N`。 |
+| `wasmoffice extract <files...>` | 提取内容块、纯文本、表格行或大纲。参数：`--mode blocks\|text\|rows\|outline`、`--sheet <id>`、`--range <A1>`、`--from N`、`--to N`、`--password <pw>`、`--font-pack <dir>`、`--max-bytes N`。 |
+| `wasmoffice exec <files...>` | 执行原子 JSON 批处理并支持预演与事务日志。参数：`--batch <json-path\|->`、`--dry-run`、`--out <path> \| --out-dir <dir>`、`--force`、`--journal <path>`、`--replay-journal <path>`、`--password <pw>`、`--font-pack <dir>`。 |
+| `wasmoffice convert <files...>` | 跨格式文档转换。参数：`--to <pdf\|html\|md\|markdown\|csv\|docx\|xlsx\|pptx\|txt>`、`--out <path> \| --out-dir <dir>`、`--sheet <id>`、`--force`、`--password <pw>`、`--font-pack <dir>`。 |
+| `wasmoffice render <file> --out <path>` | 将页面、幻灯片或表格区域光栅化为 PNG/RGBA。参数：`--page N \| --slide N \| --sheet <id> [--range A1] [--sheet-page N]`、`--rect x,y,w,h`、`--scale S`、`--max-edge N`、`--format png\|rgba`、`--background white\|transparent`、`--strict-fonts`、`--allow-hidden`、`--max-edge-limit N`、`--max-pixels N`、`--max-working-set N`、`--tile-size N`、`--force`、`--password <pw>`、`--font-pack <dir>`。 |
 
 ## 常用示例
 
@@ -117,7 +117,7 @@ wasmoffice version
 wasmoffice inspect report.docx --mode full
 
 # 指定字体目录并将 DOCX 转换为 PDF
-wasmoffice convert report.docx --to pdf --font-dir ./fonts --out output.pdf
+wasmoffice convert report.docx --to pdf --font-pack ./fonts --out output.pdf
 
 # 将 PDF 第 1 页以 2 倍缩放渲染为 PNG
 wasmoffice render output.pdf --page 1 --scale 2 --out cover.png

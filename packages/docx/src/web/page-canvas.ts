@@ -49,14 +49,12 @@ export class PageCanvas extends CanvasSurface {
     return layout;
   }
   async layout(
-    profile: Record<string, string>,
     selectionView?: DocxSelectionViewRequest,
     viewPage?: number,
     reuseLayoutId?: number,
     imageScale = (96 * window.devicePixelRatio) / 72,
   ) {
     const presentation = await this.client.presentDocx({
-      profile,
       knownImages: this.knownImagesForScale(imageScale),
       imageScale,
       selectionView,
@@ -66,7 +64,7 @@ export class PageCanvas extends CanvasSurface {
     return this.applyPresentation(presentation);
   }
   show(layout: PageLayout, page?: number, imageScale?: number) {
-    return this.layout(layout.profile, undefined, page, layout.id, imageScale);
+    return this.layout(undefined, page, layout.id, imageScale);
   }
   applyPresentation({
     layout,

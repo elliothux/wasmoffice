@@ -12,10 +12,12 @@ import type {
   ProtocolRevisionRequest,
   ProtocolScopePagination,
   ProtocolScopeReadResult,
+  ProtocolFontResumeResult,
   ProtocolPageGeometryIndex,
   ProtocolReaderIndexResult,
   ProtocolStreamBeginResult,
   ProtocolStreamChunkResult,
+  ProtocolFontSnapshotResult,
   ProtocolStartReaderRequest,
   ProtocolSupplyRangeRequest,
   ProtocolTemplateDiagnostic,
@@ -25,11 +27,18 @@ import type {
   ProtocolRecoveryPointResult,
   ProtocolRecoveryStepRequest,
   ProtocolTemplateSchemaField,
+  ProtocolFontOperationRequest,
+  ProtocolSetFontCatalogResult,
+  ProtocolSetFontPolicyRequest,
   ProtocolDocumentOutlineResult,
+  ProtocolSetFontCatalogRequest,
   ProtocolCustomObjectListResult,
   ProtocolCustomObjectDeleteResult,
   ProtocolListCustomObjectsRequest,
+  ProtocolSupplyFontResourceResult,
+  ProtocolCancelFontOperationResult,
   ProtocolDeleteCustomObjectRequest,
+  ProtocolSupplyFontResourceRequest,
   ProtocolUpsertCustomObjectRequest,
   ProtocolCustomObjectMutationResult,
   ProtocolDuplicateCustomObjectRequest,
@@ -247,7 +256,6 @@ export interface ProtocolDocxDrawingBatch {
 export interface ProtocolDocxDrawingGestureRequest {
   readonly revision: number;
   readonly change: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolDocxEditResult {
@@ -491,7 +499,6 @@ export interface ProtocolDocxPageNumberingInput {
 
 export interface ProtocolDocxPageProfileRequest {
   readonly revision: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolDocxPageSectionRequest {
@@ -648,7 +655,6 @@ export interface ProtocolDocxQueryText {
 export interface ProtocolDocxReferenceEditRequest {
   readonly revision: number;
   readonly change: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolDocxRenderRect {
@@ -845,43 +851,36 @@ export interface ProtocolEditBodyPageFieldRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
   readonly field: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolEditDocxChartRequest {
   readonly revision: number;
   readonly chart: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEditDocxMathFractionRequest {
   readonly revision: number;
   readonly fraction: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEditDocxMathRequest {
   readonly revision: number;
   readonly math: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEditDocxMathScriptRequest {
   readonly revision: number;
   readonly script: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEditDocxNoteRequest {
   readonly revision: number;
   readonly note: ProtocolDocxNoteEditInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolEditDocxPictureRequest {
   readonly revision: number;
   readonly picture: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEditDocxRulerRequest {
@@ -894,14 +893,12 @@ export interface ProtocolEditDocxRulerRequest {
 export interface ProtocolEditDocxShapeRequest {
   readonly revision: number;
   readonly shape: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEditDocxTableRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
   readonly change: unknown;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolEraseDocxInkRequest {
@@ -917,7 +914,6 @@ export interface ProtocolExecuteBatchDocxRequest {
   readonly revision: number;
   readonly label: string;
   readonly commands: readonly (unknown)[];
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly attachments?: Uint8Array | undefined;
   readonly dryRun?: boolean | undefined;
   readonly candidateId?: string | undefined;
@@ -939,7 +935,6 @@ export interface ProtocolExecuteBatchDocxResult {
 }
 
 export interface ProtocolExportDocxDocumentPdfRequest {
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly outputBytes?: number | undefined;
 }
 
@@ -990,7 +985,6 @@ export interface ProtocolFindDocxRequest {
 export interface ProtocolFormatSelectionRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
-  readonly profile: Readonly<Record<string, string>>;
   readonly format?: unknown | undefined;
 }
 
@@ -1061,13 +1055,11 @@ export interface ProtocolImportDocxMarkupResult {
 export interface ProtocolInsertBodyPageFieldRequest {
   readonly revision: number;
   readonly field: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInsertDocxCaptionRequest {
   readonly revision: number;
   readonly caption: ProtocolDocxCaptionInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInsertDocxInkRequest {
@@ -1076,13 +1068,11 @@ export interface ProtocolInsertDocxInkRequest {
   readonly layoutId: number;
   readonly page: number;
   readonly stroke: ProtocolDocxInkStroke;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolInsertDocxNoteRequest {
   readonly revision: number;
   readonly note: ProtocolDocxNoteInsertInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInsertDocxProviderCitationRequest {
@@ -1097,7 +1087,6 @@ export interface ProtocolInsertDocxProviderCitationRequest {
   readonly url: string;
   readonly displayText: string;
   readonly allowStaticFallback?: boolean | undefined;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInsertDocxProviderCitationResult {
@@ -1116,24 +1105,20 @@ export interface ProtocolInsertDocxTableRequest {
   readonly selection: ProtocolDocxSelection;
   readonly rows: number;
   readonly columns: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInsertSectionBreakRequest {
   readonly revision: number;
   readonly kind: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInspectDocxFullRequest {
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly quickOnly?: boolean | undefined;
   readonly maxMetadataInflateBytes?: number | undefined;
   readonly maxReadBytes?: number | undefined;
 }
 
 export interface ProtocolLayoutRequest {
-  readonly profile: Readonly<Record<string, string>>;
   readonly prepareImages?: boolean | undefined;
   readonly encodedImages?: boolean | undefined;
   readonly unavailableImages?: readonly (string)[] | undefined;
@@ -1174,14 +1159,12 @@ export interface ProtocolPasteBodyFragmentRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
   readonly fragment: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPasteHtmlRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
   readonly html: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly mode: string;
 }
 
@@ -1189,7 +1172,6 @@ export interface ProtocolPasteMarkdownRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
   readonly markdown: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly mode: string;
 }
 
@@ -1229,12 +1211,10 @@ export interface ProtocolRemoveDocxContentControlRequest {
 export interface ProtocolRemoveDocxNoteRequest {
   readonly revision: number;
   readonly note: ProtocolDocxNoteRemoveInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolRenderDocxTargetRequest {
   readonly page: number;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly rect?: ProtocolDocxRenderRect | undefined;
   readonly transparent?: boolean | undefined;
   readonly strictFonts?: boolean | undefined;
@@ -1305,7 +1285,6 @@ export interface ProtocolSelectionGeometryRequest {
 export interface ProtocolSetCoverPageRequest {
   readonly revision: number;
   readonly cover: (ProtocolDocxCoverPageInput | null);
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetDefaultTabStopRequest {
@@ -1345,7 +1324,6 @@ export interface ProtocolSetDocxThemeColorRequest {
 export interface ProtocolSetDocxThemeFontsRequest {
   readonly revision: number;
   readonly fonts: readonly (ProtocolDocxThemeFontEdit)[];
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetDocxTrackingRequest {
@@ -1357,7 +1335,6 @@ export interface ProtocolSetDocxTrackingRequest {
 export interface ProtocolSetEndnotePositionRequest {
   readonly revision: number;
   readonly position: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetHyperlinkRequest {
@@ -1372,7 +1349,6 @@ export interface ProtocolSetNoteNumberingRequest {
   readonly kind: string;
   readonly section: number;
   readonly numbering: ProtocolDocxNoteNumberingInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetPageBackgroundRequest {
@@ -1390,14 +1366,12 @@ export interface ProtocolSetPageColumnsRequest {
   readonly revision: number;
   readonly section: number;
   readonly columns: (ProtocolDocxPageColumnsInput | null);
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetPageNumberingRequest {
   readonly revision: number;
   readonly section: number;
   readonly numbering: (ProtocolDocxPageNumberingInput | null);
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetPageSetupRequest {
@@ -1412,7 +1386,6 @@ export interface ProtocolSetRunningAreaRequest {
   readonly variant: string;
   readonly content: readonly (unknown)[];
   readonly distance: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetRunningLinkRequest {
@@ -1421,7 +1394,6 @@ export interface ProtocolSetRunningLinkRequest {
   readonly kind: string;
   readonly variant: string;
   readonly linked: boolean;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetRunningOptionsRequest {
@@ -1429,14 +1401,12 @@ export interface ProtocolSetRunningOptionsRequest {
   readonly section: number;
   readonly first: boolean;
   readonly even: boolean;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetWatermarkRequest {
   readonly revision: number;
   readonly section: number;
   readonly value: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolShapeBatch {
@@ -1672,10 +1642,13 @@ export const docxInternalOperations = [
   "inputLimits",
   "recoveryCheck",
   "recoveryPoint",
+  "setFontPolicy",
   "fileBudgetDocx",
   "pullDocxStream",
+  "setFontCatalog",
   "beginDocxStream",
   "cancelDocxRange",
+  "getFontSnapshot",
   "indexDocxReader",
   "recoveryAdvance",
   "startDocxReader",
@@ -1683,6 +1656,9 @@ export const docxInternalOperations = [
   "cancelDocxStream",
   "targetDocxReader",
   "readerMetricsDocx",
+  "supplyFontResource",
+  "cancelFontOperation",
+  "resumeFontOperation",
 ] as const;
 
 export type DocxInternalOperation = (typeof docxInternalOperations)[number];
@@ -1858,6 +1834,7 @@ export const docxOperationMeta: Readonly<Record<DocxPublicOperation | DocxIntern
   recoveryCheck: { wire: "recoveryCheck", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RecoveryStepRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   recoveryPoint: { wire: "recoveryPoint", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   selectAllDocx: { wire: "selectAllDocx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setFontPolicy: { wire: "setFontPolicy", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SetFontPolicyRequest", result: "FontSnapshotResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setReviewView: { wire: "setDocxReviewView", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "SetDocxReviewViewRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setThemeColor: { wire: "setDocxThemeColor", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetDocxThemeColorRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setThemeFonts: { wire: "setDocxThemeFonts", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetDocxThemeFontsRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1866,6 +1843,7 @@ export const docxOperationMeta: Readonly<Record<DocxPublicOperation | DocxIntern
   fileBudgetDocx: { wire: "fileBudgetDocx", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "ArchiveBudget", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   pullDocxStream: { wire: "pullDocxStream", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "StreamChunkResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   replaceAllDocx: { wire: "replaceAllDocx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplaceAllDocxRequest", result: "DocxBatchReplaceResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setFontCatalog: { wire: "setFontCatalog", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SetFontCatalogRequest", result: "SetFontCatalogResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setPageBorders: { wire: "setPageBorders", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetPageBordersRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setPageColumns: { wire: "setPageColumns", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetPageColumnsRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setRunningArea: { wire: "setRunningArea", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetRunningAreaRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1876,6 +1854,7 @@ export const docxOperationMeta: Readonly<Record<DocxPublicOperation | DocxIntern
   contentControls: { wire: "docxContentControls", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "DocxContentControls", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   extractDocxText: { wire: "extractDocxText", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "ExtractDocxTextRequest", result: "ExtractDocxTextResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   getDocxDiffPage: { wire: "getDocxDiffPage", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "GetDocxDiffPageRequest", result: "DiffPageResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  getFontSnapshot: { wire: "getFontSnapshot", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "FontSnapshotResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   indexDocxReader: { wire: "indexDocxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "ReaderIndexResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   inspectDocxFull: { wire: "inspectDocxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "InspectDocxFullRequest", result: "InspectDocxFullResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   mathExpressions: { wire: "docxMathExpressions", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "DocxMathExpressions", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1922,10 +1901,13 @@ export const docxOperationMeta: Readonly<Record<DocxPublicOperation | DocxIntern
   setCharacterFormat: { wire: "setCharacterFormat", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "FormatSelectionRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setEndnotePosition: { wire: "setEndnotePosition", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetEndnotePositionRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setParagraphFormat: { wire: "setParagraphFormat", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "FormatSelectionRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  supplyFontResource: { wire: "supplyFontResource", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SupplyFontResourceRequest", result: "SupplyFontResourceResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "fileBytes" }], decode: "JsonValue" },
+  cancelFontOperation: { wire: "cancelFontOperation", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "FontOperationRequest", result: "CancelFontOperationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   compileDocxTemplate: { wire: "compileDocxTemplate", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "CompileDocxTemplateRequest", result: "CompileDocxTemplateResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   decodeDocxImageRgba: { wire: "decodeDocxImageRgba", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "DecodeDocxImageRequest", result: "DocxImagePixels", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   editTableOfContents: { wire: "editDocxTableOfContents", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "DocxReferenceEditRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertBodyPageField: { wire: "insertBodyPageField", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertBodyPageFieldRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  resumeFontOperation: { wire: "resumeFontOperation", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "FontOperationRequest", result: "FontResumeResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setBoundControlData: { wire: "setDocxBoundControlData", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetDocxContentControlRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   tableFragmentImages: { wire: "tableFragmentImages", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "DocxFragmentImagesRequest", result: "DocxFragmentImages", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   generateDocxTemplate: { wire: "generateDocxTemplate", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "GenerateDocxTemplateRequest", result: "GenerateDocxTemplateResult", typedRequest: true, typedResult: true, attachments: [{ field: "images", limit: "imageBytes" }], decode: "OutputBytesField(\"bytes\")" },
@@ -2042,6 +2024,7 @@ export interface ProtocolDocxRequestMap {
   readonly recoveryCheck: ProtocolRecoveryStepRequest;
   readonly recoveryPoint: ProtocolEmptyRequest;
   readonly selectAllDocx: ProtocolRevisionRequest;
+  readonly setFontPolicy: ProtocolSetFontPolicyRequest;
   readonly setReviewView: ProtocolSetDocxReviewViewRequest;
   readonly setThemeColor: ProtocolSetDocxThemeColorRequest;
   readonly setThemeFonts: ProtocolSetDocxThemeFontsRequest;
@@ -2050,6 +2033,7 @@ export interface ProtocolDocxRequestMap {
   readonly fileBudgetDocx: ProtocolEmptyRequest;
   readonly pullDocxStream: ProtocolEmptyRequest;
   readonly replaceAllDocx: ProtocolReplaceAllDocxRequest;
+  readonly setFontCatalog: ProtocolSetFontCatalogRequest;
   readonly setPageBorders: ProtocolSetPageBordersRequest;
   readonly setPageColumns: ProtocolSetPageColumnsRequest;
   readonly setRunningArea: ProtocolSetRunningAreaRequest;
@@ -2060,6 +2044,7 @@ export interface ProtocolDocxRequestMap {
   readonly contentControls: ProtocolRevisionRequest;
   readonly extractDocxText: ProtocolExtractDocxTextRequest;
   readonly getDocxDiffPage: ProtocolGetDocxDiffPageRequest;
+  readonly getFontSnapshot: ProtocolEmptyRequest;
   readonly indexDocxReader: ProtocolEmptyRequest;
   readonly inspectDocxFull: ProtocolInspectDocxFullRequest;
   readonly mathExpressions: ProtocolRevisionRequest;
@@ -2106,10 +2091,13 @@ export interface ProtocolDocxRequestMap {
   readonly setCharacterFormat: ProtocolFormatSelectionRequest;
   readonly setEndnotePosition: ProtocolSetEndnotePositionRequest;
   readonly setParagraphFormat: ProtocolFormatSelectionRequest;
+  readonly supplyFontResource: ProtocolSupplyFontResourceRequest;
+  readonly cancelFontOperation: ProtocolFontOperationRequest;
   readonly compileDocxTemplate: ProtocolCompileDocxTemplateRequest;
   readonly decodeDocxImageRgba: ProtocolDecodeDocxImageRequest;
   readonly editTableOfContents: ProtocolDocxReferenceEditRequest;
   readonly insertBodyPageField: ProtocolInsertBodyPageFieldRequest;
+  readonly resumeFontOperation: ProtocolFontOperationRequest;
   readonly setBoundControlData: ProtocolSetDocxContentControlRequest;
   readonly tableFragmentImages: ProtocolDocxFragmentImagesRequest;
   readonly generateDocxTemplate: ProtocolGenerateDocxTemplateRequest;
@@ -2226,6 +2214,7 @@ export interface ProtocolDocxResultMap {
   readonly recoveryCheck: ProtocolRecoveryPointResult;
   readonly recoveryPoint: ProtocolRecoveryPointResult;
   readonly selectAllDocx: ProtocolDocxEditResult;
+  readonly setFontPolicy: ProtocolFontSnapshotResult;
   readonly setReviewView: ProtocolDocxEditResult;
   readonly setThemeColor: ProtocolDocxEditResult;
   readonly setThemeFonts: ProtocolDocxEditResult;
@@ -2234,6 +2223,7 @@ export interface ProtocolDocxResultMap {
   readonly fileBudgetDocx: ProtocolArchiveBudget;
   readonly pullDocxStream: ProtocolStreamChunkResult;
   readonly replaceAllDocx: ProtocolDocxBatchReplaceResult;
+  readonly setFontCatalog: ProtocolSetFontCatalogResult;
   readonly setPageBorders: ProtocolDocxEditResult;
   readonly setPageColumns: ProtocolDocxEditResult;
   readonly setRunningArea: ProtocolDocxEditResult;
@@ -2244,6 +2234,7 @@ export interface ProtocolDocxResultMap {
   readonly contentControls: ProtocolDocxContentControls;
   readonly extractDocxText: ProtocolExtractDocxTextResult;
   readonly getDocxDiffPage: ProtocolDiffPageResult;
+  readonly getFontSnapshot: ProtocolFontSnapshotResult;
   readonly indexDocxReader: ProtocolReaderIndexResult;
   readonly inspectDocxFull: ProtocolInspectDocxFullResult;
   readonly mathExpressions: ProtocolDocxMathExpressions;
@@ -2290,10 +2281,13 @@ export interface ProtocolDocxResultMap {
   readonly setCharacterFormat: ProtocolDocxEditResult;
   readonly setEndnotePosition: ProtocolDocxEditResult;
   readonly setParagraphFormat: ProtocolDocxEditResult;
+  readonly supplyFontResource: ProtocolSupplyFontResourceResult;
+  readonly cancelFontOperation: ProtocolCancelFontOperationResult;
   readonly compileDocxTemplate: ProtocolCompileDocxTemplateResult;
   readonly decodeDocxImageRgba: ProtocolDocxImagePixels;
   readonly editTableOfContents: ProtocolDocxEditResult;
   readonly insertBodyPageField: ProtocolDocxEditResult;
+  readonly resumeFontOperation: ProtocolFontResumeResult;
   readonly setBoundControlData: ProtocolDocxEditResult;
   readonly tableFragmentImages: ProtocolDocxFragmentImages;
   readonly generateDocxTemplate: ProtocolGenerateDocxTemplateResult;

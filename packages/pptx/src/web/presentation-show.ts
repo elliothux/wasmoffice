@@ -57,7 +57,6 @@ export class PresentationShow {
   private laserPoint: ShowPoint | undefined;
   constructor(
     private readonly client: PptxClient,
-    private readonly profile: Record<string, string>,
     private readonly run: (operation: () => Promise<void>) => Promise<void>,
     private readonly query: () => PptxQuery,
     private readonly restore: () => Promise<void>,
@@ -518,7 +517,6 @@ export class PresentationShow {
       operation: "layoutShowPptx",
       time: this.time(),
       revision: this.revision,
-      profile: this.profile,
     });
     if (
       this.closed ||

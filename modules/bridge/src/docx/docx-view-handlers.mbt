@@ -26,9 +26,6 @@ fn Context::layout_document(
   session : @model.Session,
   input : Json,
 ) -> Json raise @failure.Failure {
-  guard input is { "profile": Object(fields), .. } && fields.length() <= 64 else {
-    @failure.reject("invalid-operation", "Explicit font profile is required")
-  }
   let command : @proto.LayoutRequest = @common.request(input)
   let flow = session.flow(retain_text=true)
   if command.unavailableImages is Some(unavailable) {
@@ -72,7 +69,7 @@ fn Context::layout_document(
     guard id.value == self.layout_id &&
       self.layout is Some(layout) &&
       layout.revision == flow.revision &&
-      layout.profile == command.profile.value else {
+      self.layout_font_epoch == self.probe.font_epoch() else {
       @failure.reject(
         "stale-layout", "View requires the current displayed layout",
       )
@@ -80,10 +77,11 @@ fn Context::layout_document(
     layout
   } else {
     self.layout = None
+    self.layout_font_epoch = self.probe.font_epoch()
     let layout = @layout.paginate(
       self.probe,
       flow,
-      command.profile.value,
+      Map([]),
       self.images,
       source_versions=true,
       share_geometry=true,
@@ -117,14 +115,15 @@ fn Context::layout_document(
     self.layout_id += 1
   }
   let semantics = result.semantic_json(self.semantic_pages)
-  let scene_bytes = @layout.flat_scene(
-    positioned.drawing(
-      self.images,
-      stroke_raster=FractionalStroke,
-      share_empty=window is Some(_),
-    ),
-    wide=true,
+  let regions = positioned.drawing(
+    self.images,
+    stroke_raster=FractionalStroke,
+    share_empty=window is Some(_),
+    probe=self.probe,
   )
+  let scene_bytes = @layout.flat_scene(regions, wide=true)
+  let images = positioned.drawing_images(self.images)
+  @layout.append_bitmap_glyph_images(images, regions)
   let response : LayoutResponse = {
     id: self.layout_id,
     revision: result.revision,
@@ -137,7 +136,7 @@ fn Context::layout_document(
     generatedSceneBytes: scene_bytes.length(),
     profile: result.profile,
     sceneSlot: self.output.add(scene_bytes),
-    images: positioned.drawing_images(self.images),
+    images,
     semantics: Json::array(semantics),
     comments: session.comment_overlays(result),
     diagnostics: result.diagnostics,
@@ -260,6 +259,13 @@ let view_handlers : Map[
   },
   "drawingImage": (context, session, input) => {
     let command : @proto.ImageKeyRequest = @common.request(input)
+    if command.key.has_prefix("bmp:") {
+      return @common.bitmap_glyph_response(
+        context.output,
+        context.probe,
+        command.key,
+      )
+    }
     guard context.images.source_key(command.key) is Some(key) else {
       @failure.reject("missing-image", "Unknown prepared image identity")
     }
@@ -297,18 +303,10 @@ let view_handlers : Map[
     guard context.docx is Some(host) else {
       @failure.reject("invalid-operation", "Open a DOCX session first")
     }
-    let profile = match command.profile {
-      Some(p) => p.value
-      None => Map([])
-    }
     let bytes = match command.outputBytes {
       Some(limit) =>
-        host.export_pdf(
-          profile~,
-          output_bytes=limit.value,
-          images=context.images,
-        )
-      None => host.export_pdf(profile~, images=context.images)
+        host.export_pdf(output_bytes=limit.value, images=context.images)
+      None => host.export_pdf(images=context.images)
     }
     { "bytes": context.output.add(bytes) }
   },

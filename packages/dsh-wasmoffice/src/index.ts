@@ -63,6 +63,12 @@ export {
   createWasmOfficeWebHandler,
   type WasmOfficeWebRouterOptions,
 } from "./host/web-routes.js";
+export {
+  DEFAULT_DSH_FONT_ROUTE_LIMITS,
+  type DshFontCatalogEntry,
+  type DshFontCatalogProvider,
+  type DshFontRouteLimits,
+} from "./host/font-routes.js";
 export { apply, getSharedLiveHub, name } from "./host/cordis-host.js";
 export type {
   DshConnectionTrust,

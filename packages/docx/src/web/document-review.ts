@@ -246,7 +246,6 @@ export function createDocumentReview(
             kind: source.kind,
             section: source.section,
             numbering: value,
-            profile: host.layout().profile,
           }),
       );
     },
@@ -260,7 +259,6 @@ export function createDocumentReview(
           operation: "editNote",
           revision: source.revision,
           note: note,
-          profile: host.layout().profile,
         }),
       );
     },
@@ -285,7 +283,6 @@ export function createDocumentReview(
             operation: "setEndnotePosition",
             revision: source.revision,
             position: position,
-            profile: host.layout().profile,
           }),
       );
     },
@@ -297,7 +294,6 @@ export function createDocumentReview(
             operation: "insertNote",
             revision: host.snapshot().revision,
             note: note,
-            profile: host.layout().profile,
           }),
       );
     },
@@ -312,7 +308,6 @@ export function createDocumentReview(
             operation: "removeNote",
             revision: source.revision,
             note: note,
-            profile: host.layout().profile,
           }),
       );
     },

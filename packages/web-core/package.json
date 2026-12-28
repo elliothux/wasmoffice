@@ -93,6 +93,10 @@
       "types": "./dist/types/frame.d.ts",
       "default": "./dist/frame.js"
     },
+    "./font-pull": {
+      "types": "./dist/types/font-pull.d.ts",
+      "default": "./dist/font-pull.js"
+    },
     "./gesture-overlay": {
       "types": "./dist/types/gesture-overlay.d.ts",
       "default": "./dist/gesture-overlay.js"
@@ -219,6 +223,7 @@
     }
   },
   "dependencies": {
+    "@wasmoffice/fonts": "0.0.5",
     "@wasmoffice/wasm": "0.0.5"
   },
   "scripts": {

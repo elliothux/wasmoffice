@@ -76,7 +76,6 @@ export class SpreadsheetTimelinePointer {
         ),
         commit,
       },
-      profile: this.host.current().profile,
     });
     if (gesture.cancelled || this.signal.aborted) return;
     if (result.query) this.host.assign(result.query);
@@ -274,7 +273,6 @@ export class SpreadsheetTimelinePointer {
             y: region.clip.y + region.clip.height / 2,
             commit: true,
           },
-          profile: now.profile,
         });
         if (result.query) this.host.assign(result.query);
         await this.host.render();

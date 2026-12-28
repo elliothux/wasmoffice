@@ -13,9 +13,9 @@ async fn read_release_meta(repo : String) -> (String, Int32) {
 
 ///|
 let scoped_packages : Array[String] = [
-  "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "vue",
-  "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
-  "dsh-wasmoffice", "collaboration", "collaboration-server",
+  "wasm", "fonts", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+  "vue", "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp",
+  "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
 ]
 
 ///|
@@ -201,31 +201,58 @@ async fn verify_asset_manifest(
   Map[String, String],
   String,
 ) {
-  let manifest_path = "\{repo}/packages/wasm/dist/asset-manifest.json"
+  let manifest_path = "\{repo}/packages/wasm/dist/assets.manifest.json"
   let manifest_text = @fs.read_file(manifest_path).text()
   let manifest_json = @json.parse(manifest_text)
   guard manifest_json is Object(obj) else {
-    fail("asset-manifest.json must be a JSON object")
+    fail("assets.manifest.json must be a JSON object")
+  }
+  for legacy_key in ["fonts", "defaultProfile", "profile"] {
+    guard !obj.contains(legacy_key) else {
+      fail("assets.manifest.json must not contain legacy key: \{legacy_key}")
+    }
   }
   guard obj.get("version") is Some(String(v)) && v == sdk_version else {
-    fail("asset-manifest.json version must be \{sdk_version}")
+    fail("assets.manifest.json version must be \{sdk_version}")
   }
   guard obj.get("abi") is Some(Number(abi, ..)) && abi == sdk_abi.to_double() else {
-    fail("asset-manifest.json abi must be \{sdk_abi}")
+    fail("assets.manifest.json abi must be \{sdk_abi}")
   }
   guard obj.get("engines") is Some(Object(engines)) else {
-    fail("asset-manifest.json missing engines")
+    fail("assets.manifest.json missing engines")
   }
   guard obj.get("workers") is Some(Object(workers)) else {
-    fail("asset-manifest.json missing workers")
+    fail("assets.manifest.json missing workers")
   }
-  guard obj.get("fonts") is Some(Array(fonts)) && fonts.length() == 6 else {
-    fail("asset-manifest.json must contain 6 bundled fonts")
+  guard obj.get("bundledFontsManifestSha256")
+    is Some(String(bundled_fonts_sha)) else {
+    fail("assets.manifest.json missing bundledFontsManifestSha256")
+  }
+  let worker_pkgs_text = @fs.read_file(
+    "\{repo}/packages/wasm/dist/worker-packages.generated.json",
+  ).text()
+  guard @json.parse(worker_pkgs_text) is Object(worker_pkgs) else {
+    fail("worker-packages.generated.json must be a JSON object")
+  }
+  let fonts_manifest_bytes = @fs.read_file(
+    "\{repo}/packages/wasm/dist/fonts/fonts.manifest.json",
+  ).binary()
+  let actual_fonts_manifest_sha = sha256_hex(fonts_manifest_bytes)
+  guard actual_fonts_manifest_sha == bundled_fonts_sha else {
+    fail(
+      "assets.manifest.json bundledFontsManifestSha256 mismatch: expected \{bundled_fonts_sha}, got \{actual_fonts_manifest_sha}",
+    )
+  }
+  guard @json.parse(@fs.read_file("\{repo}/packages/wasm/dist/fonts/fonts.manifest.json").text())
+    is { "files": Array(font_files), .. } &&
+    font_files.length() == 1 else {
+    fail("fonts.manifest.json must contain 1 bundled font file")
   }
   let engine_shas : Map[String, String] = Map([])
   let engine_sizes : Map[String, Json] = Map([])
   let worker_shas : Map[String, String] = Map([])
   let font_shas : Map[String, String] = Map([])
+  font_shas["fonts/fonts.manifest.json"] = actual_fonts_manifest_sha
   for format in ["docx", "xlsx", "pptx", "pdf"] {
     guard engines.get(format)
       is Some(
@@ -236,7 +263,7 @@ async fn verify_asset_manifest(
           ..
         }
       ) else {
-      fail("asset-manifest.json missing engine entry: \{format}")
+      fail("assets.manifest.json missing engine entry: \{format}")
     }
     let bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{file}").binary()
     assert_manifest_size(expected_size, bytes.length(), "engine \{format} (\{file})")
@@ -249,12 +276,27 @@ async fn verify_asset_manifest(
     guard workers.get(format)
       is Some(
         {
+          "file": String(worker_file),
           "sha256": String(worker_expected),
           "size": Number(worker_expected_size, ..),
           ..
         }
       ) else {
-      fail("asset-manifest.json missing worker entry: \{format}")
+      fail("assets.manifest.json missing worker entry: \{format}")
+    }
+    guard worker_pkgs.get(format)
+      is Some(
+        {
+          "file": String(wp_file),
+          "sha256": String(wp_sha),
+          "size": Number(wp_size, ..),
+          ..
+        }
+      ) &&
+      wp_file == worker_file &&
+      wp_sha == worker_expected &&
+      wp_size == worker_expected_size else {
+      fail("worker-packages.generated.json mismatch for \{format}")
     }
     let worker_bytes = @fs.read_file(
       "\{repo}/packages/\{format}/dist/worker/index.js",
@@ -270,22 +312,23 @@ async fn verify_asset_manifest(
     }
     worker_shas[format] = worker_expected
   }
-  for font in fonts {
+  for font in font_files {
     guard font
       is {
         "file": String(file),
-        "sha256": String(expected),
-        "size": Number(expected_size, ..),
+        "fileSha256": String(expected),
+        "bytes": Number(expected_size, ..),
         ..
       } else {
-      fail("Invalid font entry in asset-manifest.json")
+      fail("Invalid font entry in fonts.manifest.json")
     }
-    let bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{file}").binary()
-    assert_manifest_size(expected_size, bytes.length(), "font \{file}")
+    let rel = "fonts/" + file
+    let bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{rel}").binary()
+    assert_manifest_size(expected_size, bytes.length(), "font \{rel}")
     guard sha256_hex(bytes) == expected else {
-      fail("Font SHA-256 mismatch for \{file}")
+      fail("Font SHA-256 mismatch for \{rel}")
     }
-    font_shas[file] = expected
+    font_shas[rel] = expected
   }
   guard obj.get("inspect")
     is Some(
@@ -296,7 +339,7 @@ async fn verify_asset_manifest(
         ..
       }
     ) else {
-    fail("asset-manifest.json missing inspect entry")
+    fail("assets.manifest.json missing inspect entry")
   }
   let inspect_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{inspect_file}").binary()
   assert_manifest_size(
@@ -318,7 +361,7 @@ async fn verify_asset_manifest(
         ..
       }
     ) else {
-    fail("asset-manifest.json missing collaboration entry")
+    fail("assets.manifest.json missing collaboration entry")
   }
   let collab_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{collab_file}").binary()
   assert_manifest_size(
@@ -332,7 +375,7 @@ async fn verify_asset_manifest(
   engine_shas[collab_file] = collab_expected
   engine_sizes["collaboration"] = Json(collab_bytes.length().to_double())
   guard obj.get("importers") is Some(Object(importers)) else {
-    fail("asset-manifest.json missing importers")
+    fail("assets.manifest.json missing importers")
   }
   for family in ["odf", "xml-packages", "publication", "legacy", "iwork"] {
     guard importers.get(family)
@@ -344,7 +387,7 @@ async fn verify_asset_manifest(
           ..
         }
       ) else {
-      fail("asset-manifest.json missing importer entry: \{family}")
+      fail("assets.manifest.json missing importer entry: \{family}")
     }
     let imp_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{imp_file}").binary()
     assert_manifest_size(
@@ -358,7 +401,7 @@ async fn verify_asset_manifest(
     engine_shas[imp_file] = imp_expected
     engine_sizes["importer-" + family] = Json(imp_bytes.length().to_double())
   }
-  let expected_js = "export const assetManifest = Object.freeze(" +
+  let expected_js = "export const assetsManifest = Object.freeze(" +
     manifest_json.stringify() +
     ");\n"
   let summary : Json = {
@@ -369,9 +412,10 @@ async fn verify_asset_manifest(
     "hasInspect": true,
     "hasCollaboration": true,
     "workersCount": 4,
-    "fontsCount": fonts.length().to_double(),
+    "fontsCount": font_files.length().to_double(),
+    "bundledFontsManifestSha256": actual_fonts_manifest_sha,
     "engineSizes": Json(engine_sizes),
-    "manifestPath": "packages/wasm/dist/asset-manifest.json",
+    "manifestPath": "packages/wasm/dist/assets.manifest.json",
   }
   (summary, engine_shas, worker_shas, font_shas, expected_js)
 }
@@ -703,23 +747,23 @@ async fn main {
 
     if short_name == "wasm" {
       let packed_manifest_json_text = @fs.read_file(
-        "\{extracted_pkg}/dist/asset-manifest.json",
+        "\{extracted_pkg}/dist/assets.manifest.json",
       ).text()
       let packed_manifest_json = @json.parse(packed_manifest_json_text)
-      let packed_expected_js = "export const assetManifest = Object.freeze(" +
+      let packed_expected_js = "export const assetsManifest = Object.freeze(" +
         packed_manifest_json.stringify() +
         ");\n"
       let packed_manifest_js = @fs.read_file(
-        "\{extracted_pkg}/dist/asset-manifest.js",
+        "\{extracted_pkg}/dist/assets.manifest.js",
       ).text()
       guard packed_manifest_js == packed_expected_js else {
         fail(
-          "Packed asset-manifest.js does not match packed asset-manifest.json",
+          "Packed assets.manifest.js does not match packed assets.manifest.json",
         )
       }
       guard packed_manifest_js == expected_manifest_js else {
         fail(
-          "Packed asset-manifest does not match workspace asset-manifest.json",
+          "Packed assets.manifest does not match workspace assets.manifest.json",
         )
       }
       for file, expected in engine_shas {
@@ -770,14 +814,14 @@ async fn main {
   remove_tree(extract_root)
 
   let node_mapping : Map[String, Json] = Map([])
-  for name in ["wasm", "web-core", "docx", "xlsx", "pptx", "pdf", "node"] {
+  for name in ["wasm", "fonts", "web-core", "docx", "xlsx", "pptx", "pdf", "node"] {
     let key = "@wasmoffice/" + name
     if file_map.get(key) is Some(val) {
       node_mapping[key] = val
     }
   }
   let react_mapping : Map[String, Json] = Map([])
-  for name in ["wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "react"] {
+  for name in ["wasm", "fonts", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "react"] {
     let key = "@wasmoffice/" + name
     if file_map.get(key) is Some(val) {
       react_mapping[key] = val

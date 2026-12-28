@@ -8,11 +8,12 @@ interface Entry<Operation> {
 
 export const workerYield = Symbol("foreground work");
 
-/** The queue owns command order within one Worker document. */
+/** The queue owns command order within one Worker document, with a control-channel bypass. */
 export class WorkerQueue<Operation> {
   private readonly interactive: Entry<Operation>[] = [];
   private readonly viewport = new Map<string, Entry<Operation>>();
   private readonly background: Entry<Operation>[] = [];
+  private readonly controlActive = new Map<number, AbortController>();
   private active: Entry<Operation> | undefined;
   private scheduled = false;
 
@@ -24,7 +25,32 @@ export class WorkerQueue<Operation> {
     private readonly respond: (response: Response) => void,
   ) {}
 
+  /** Execute a font control command immediately without waiting behind queued work. */
+  runControl(request: Request<Operation>): void {
+    const abort = new AbortController();
+    this.controlActive.set(request.id, abort);
+    void this.run(request, abort.signal).finally(() => {
+      if (this.controlActive.get(request.id) === abort) {
+        this.controlActive.delete(request.id);
+      }
+    });
+  }
+
+  /** Place a resumed Pull operation at the head of the interactive lane to prevent starvation. */
+  pushFront(request: Request<Operation>): void {
+    const entry = { request, abort: new AbortController(), cancelled: false };
+    if (this.active?.request.lane === "background") {
+      this.active.abort.abort(workerYield);
+    }
+    this.interactive.unshift(entry);
+    this.schedule();
+  }
+
   push(request: Request<Operation>): void {
+    if (request.lane === "control") {
+      this.runControl(request);
+      return;
+    }
     const entry = { request, abort: new AbortController(), cancelled: false };
     if (
       request.lane !== "background" &&
@@ -55,6 +81,11 @@ export class WorkerQueue<Operation> {
   }
 
   cancel(id: number): void {
+    const control = this.controlActive.get(id);
+    if (control) {
+      control.abort();
+      return;
+    }
     if (this.active?.request.id === id) {
       this.active.cancelled = true;
       this.active.abort.abort();

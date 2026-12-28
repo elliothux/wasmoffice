@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::session::Format;
 
-pub const SDK_PROTOCOL_ABI: i32 = 19;
+pub const SDK_PROTOCOL_ABI: i32 = 20;
 
 /// Distinguishes an explicit JSON `null` from an omitted `Option<Nullable<T>>` field.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -278,6 +278,13 @@ pub struct BytesOutput {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BytesRequest {
     pub bytes: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CancelFontOperationResult {
+    pub cancelled: bool,
+    #[serde(rename = "operationId")]
+    pub operation_id: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -559,6 +566,64 @@ pub struct DuplicateCustomObjectRequest {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EmptyRequest {
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FontBudgetRequest {
+    #[serde(rename = "maxActiveFacesPerDoc", default, skip_serializing_if = "Option::is_none")]
+    pub max_active_faces_per_doc: Option<i32>,
+    #[serde(rename = "maxResidentBytes", default, skip_serializing_if = "Option::is_none")]
+    pub max_resident_bytes: Option<i32>,
+    #[serde(rename = "maxSingleFileBytes", default, skip_serializing_if = "Option::is_none")]
+    pub max_single_file_bytes: Option<i32>,
+    #[serde(rename = "maxDecompressedWoff2Bytes", default, skip_serializing_if = "Option::is_none")]
+    pub max_decompressed_woff2_bytes: Option<i32>,
+    #[serde(rename = "maxInFlightDecodeBytes", default, skip_serializing_if = "Option::is_none")]
+    pub max_in_flight_decode_bytes: Option<i32>,
+    #[serde(rename = "maxCatalogFaces", default, skip_serializing_if = "Option::is_none")]
+    pub max_catalog_faces: Option<i32>,
+    #[serde(rename = "maxBitmapPixels", default, skip_serializing_if = "Option::is_none")]
+    pub max_bitmap_pixels: Option<i32>,
+    #[serde(rename = "maxBitmapBatchBytes", default, skip_serializing_if = "Option::is_none")]
+    pub max_bitmap_batch_bytes: Option<i32>,
+    #[serde(rename = "maxConcurrentFetches", default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrent_fetches: Option<i32>,
+    #[serde(rename = "maxFetchRoundsPerStage", default, skip_serializing_if = "Option::is_none")]
+    pub max_fetch_rounds_per_stage: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FontOperationRequest {
+    #[serde(rename = "operationId")]
+    pub operation_id: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FontSnapshotFace {
+    pub identity: String,
+    pub face: i32,
+    pub variation: String,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FontSnapshotResult {
+    #[serde(rename = "snapshotId")]
+    pub snapshot_id: String,
+    #[serde(rename = "catalogEpoch")]
+    pub catalog_epoch: i32,
+    #[serde(rename = "fontEpoch")]
+    pub font_epoch: i32,
+    #[serde(rename = "residentFaces")]
+    pub resident_faces: i32,
+    #[serde(rename = "residentBytes")]
+    pub resident_bytes: i32,
+    #[serde(rename = "catalogFaces")]
+    pub catalog_faces: i32,
+    #[serde(rename = "pendingRequests")]
+    pub pending_requests: i32,
+    #[serde(rename = "loadedFaces")]
+    pub loaded_faces: Vec<FontSnapshotFace>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -849,6 +914,43 @@ pub struct ScopeStyleSource {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SetFontCatalogRequest {
+    #[serde(rename = "sourceKey")]
+    pub source_key: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust: Option<String>,
+    #[serde(rename = "manifestJson")]
+    pub manifest_json: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SetFontCatalogResult {
+    #[serde(rename = "sourceKey")]
+    pub source_key: String,
+    #[serde(rename = "catalogEpoch")]
+    pub catalog_epoch: i32,
+    #[serde(rename = "fileCount")]
+    pub file_count: i32,
+    #[serde(rename = "faceCount")]
+    pub face_count: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SetFontPolicyRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(rename = "allowSyntheticBold", default, skip_serializing_if = "Option::is_none")]
+    pub allow_synthetic_bold: Option<bool>,
+    #[serde(rename = "allowFallback", default, skip_serializing_if = "Option::is_none")]
+    pub allow_fallback: Option<bool>,
+    #[serde(rename = "allowedAliases", default, skip_serializing_if = "Option::is_none")]
+    pub allowed_aliases: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<FontBudgetRequest>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StartReaderRequest {
     pub size: i64,
     pub budget: ArchiveBudget,
@@ -873,6 +975,26 @@ pub struct StreamChunkResult {
     pub host_part: String,
     pub host_at: DecimalOffset64,
     pub host_bytes: i32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SupplyFontResourceRequest {
+    pub operation_id: i32,
+    pub request_id: i32,
+    pub status: String,
+    pub bytes: Option<BinaryAttachment>,
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SupplyFontResourceResult {
+    pub acknowledged: bool,
+    #[serde(rename = "operationId")]
+    pub operation_id: i32,
+    #[serde(rename = "requestId")]
+    pub request_id: i32,
+    #[serde(rename = "pendingRequests")]
+    pub pending_requests: i32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -933,6 +1055,8 @@ pub struct UpsertCustomObjectRequest {
     pub bytes: BinaryAttachment,
 }
 
+pub type FontResumeResult = Value;
+
 // ---- Xlsx enums & structs ----
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -947,8 +1071,6 @@ pub struct AuditXlsxRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<AuditBudget>,
 }
 
@@ -959,7 +1081,6 @@ pub struct AutoFitXlsxRequest {
     pub axis: String,
     pub first: i32,
     pub last: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -983,7 +1104,6 @@ pub struct CaptureDrawingXlsxRequest {
     pub sheet: String,
     #[serde(rename = "objectId")]
     pub object_id: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1097,7 +1217,6 @@ pub struct DrawingGestureXlsxRequest {
     pub commit: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewport: Option<XlsxDrawingViewport>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1159,8 +1278,6 @@ pub struct ExportXlsxDocumentPdfRequest {
     pub revision: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(rename = "outputBytes", default, skip_serializing_if = "Option::is_none")]
     pub output_bytes: Option<i32>,
 }
@@ -1290,7 +1407,6 @@ pub struct FrameXlsxChartRequest {
     pub sheet: String,
     pub id: String,
     pub settings: XlsxObjectFrameInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1371,7 +1487,6 @@ pub struct InsertPictureXlsxRequest {
     pub name: String,
     pub description: String,
     pub bytes: BinaryAttachment,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1383,7 +1498,6 @@ pub struct InsertRangeXlsxChartRequest {
     pub title: String,
     pub width: f64,
     pub height: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1394,7 +1508,6 @@ pub struct InsertShapeXlsxRequest {
     pub width: f64,
     pub height: f64,
     pub text: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1404,7 +1517,6 @@ pub struct InsertXlsxChartRequest {
     pub settings: XlsxChartSettingsInput,
     pub width: f64,
     pub height: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1492,7 +1604,6 @@ pub struct PasteDrawingXlsxRequest {
     pub revision: i32,
     pub sheet: String,
     pub fragment: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1541,7 +1652,6 @@ pub struct PrintXlsxRequest {
     pub revision: i32,
     pub sheet: String,
     pub options: Nullable<Value>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1563,8 +1673,6 @@ pub struct ReadXlsxScopeRequest {
     pub selection: Option<bool>,
     #[serde(rename = "includeHidden", default, skip_serializing_if = "Option::is_none")]
     pub include_hidden: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pagination: Option<ScopePagination>,
 }
@@ -1618,7 +1726,6 @@ pub struct ReplacePictureXlsxRequest {
     pub sheet: String,
     pub id: String,
     pub bytes: BinaryAttachment,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1674,7 +1781,6 @@ pub struct RotateDrawingXlsxRequest {
     pub sheet: String,
     pub id: String,
     pub rotation: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1749,7 +1855,6 @@ pub struct SetPictureXlsxRequest {
     pub sheet: String,
     pub id: String,
     pub settings: XlsxPictureSettingsInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1758,7 +1863,6 @@ pub struct SetShapeXlsxRequest {
     pub sheet: String,
     pub id: String,
     pub settings: XlsxShapeSettingsInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1778,7 +1882,6 @@ pub struct SetXlsxChartColorRequest {
     pub series: i32,
     pub point: Nullable<i32>,
     pub color: Nullable<String>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1787,7 +1890,6 @@ pub struct SetXlsxChartRequest {
     pub sheet: String,
     pub id: String,
     pub settings: XlsxChartSettingsInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1824,7 +1926,6 @@ pub struct SlicerGestureXlsxRequest {
     pub y: f64,
     pub additive: bool,
     pub commit: bool,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1870,7 +1971,6 @@ pub struct TimelineGestureXlsxRequest {
     pub x: f64,
     pub y: f64,
     pub commit: bool,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1894,7 +1994,6 @@ pub struct ViewportXlsxRequest {
     pub scroll_y: f64,
     pub width: f64,
     pub height: f64,
-    pub profile: BTreeMap<String, String>,
     pub reveal: bool,
     #[serde(rename = "screenScale", default, skip_serializing_if = "Option::is_none")]
     pub screen_scale: Option<f64>,
@@ -1915,7 +2014,6 @@ pub struct XlsxAnalysisFrameRequest {
     #[serde(rename = "objectId")]
     pub object_id: String,
     pub frame: XlsxAnalysisFrameSettings,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1932,7 +2030,6 @@ pub struct XlsxAnalysisInsertRequest {
     pub revision: i32,
     pub sheet: String,
     pub settings: XlsxAnalysisInsertSettings,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2439,7 +2536,6 @@ pub struct XlsxObjectIdRequest {
     pub revision: i32,
     pub sheet: String,
     pub id: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2756,7 +2852,6 @@ pub struct XlsxSheetInfo {
 pub struct XlsxSheetProfileRequest {
     pub revision: i32,
     pub sheet: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3395,8 +3490,6 @@ pub struct DocxDrawingBatch {
 pub struct DocxDrawingGestureRequest {
     pub revision: i32,
     pub change: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3717,7 +3810,6 @@ pub struct DocxPageNumberingInput {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DocxPageProfileRequest {
     pub revision: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3936,7 +4028,6 @@ pub struct DocxQueryText {
 pub struct DocxReferenceEditRequest {
     pub revision: i32,
     pub change: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4177,54 +4268,42 @@ pub struct EditBodyPageFieldRequest {
     pub revision: i32,
     pub selection: DocxSelection,
     pub field: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditDocxChartRequest {
     pub revision: i32,
     pub chart: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditDocxMathFractionRequest {
     pub revision: i32,
     pub fraction: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditDocxMathRequest {
     pub revision: i32,
     pub math: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditDocxMathScriptRequest {
     pub revision: i32,
     pub script: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditDocxNoteRequest {
     pub revision: i32,
     pub note: DocxNoteEditInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditDocxPictureRequest {
     pub revision: i32,
     pub picture: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4240,8 +4319,6 @@ pub struct EditDocxRulerRequest {
 pub struct EditDocxShapeRequest {
     pub revision: i32,
     pub shape: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4249,8 +4326,6 @@ pub struct EditDocxTableRequest {
     pub revision: i32,
     pub selection: DocxSelection,
     pub change: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4269,7 +4344,6 @@ pub struct ExecuteBatchDocxRequest {
     pub revision: i32,
     pub label: String,
     pub commands: Vec<Value>,
-    pub profile: Option<BTreeMap<String, String>>,
     pub attachments: Option<BinaryAttachment>,
     pub dry_run: Option<bool>,
     pub candidate_id: Option<String>,
@@ -4298,8 +4372,6 @@ pub struct ExecuteBatchDocxResult {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExportDocxDocumentPdfRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(rename = "outputBytes", default, skip_serializing_if = "Option::is_none")]
     pub output_bytes: Option<i32>,
 }
@@ -4370,7 +4442,6 @@ pub struct FindDocxRequest {
 pub struct FormatSelectionRequest {
     pub revision: i32,
     pub selection: DocxSelection,
-    pub profile: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<Value>,
 }
@@ -4455,14 +4526,12 @@ pub struct ImportDocxMarkupResult {
 pub struct InsertBodyPageFieldRequest {
     pub revision: i32,
     pub field: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InsertDocxCaptionRequest {
     pub revision: i32,
     pub caption: DocxCaptionInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4473,15 +4542,12 @@ pub struct InsertDocxInkRequest {
     pub layout_id: i32,
     pub page: i32,
     pub stroke: DocxInkStroke,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InsertDocxNoteRequest {
     pub revision: i32,
     pub note: DocxNoteInsertInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4502,7 +4568,6 @@ pub struct InsertDocxProviderCitationRequest {
     pub display_text: String,
     #[serde(rename = "allowStaticFallback", default, skip_serializing_if = "Option::is_none")]
     pub allow_static_fallback: Option<bool>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4525,20 +4590,16 @@ pub struct InsertDocxTableRequest {
     pub selection: DocxSelection,
     pub rows: i32,
     pub columns: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InsertSectionBreakRequest {
     pub revision: i32,
     pub kind: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InspectDocxFullRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(rename = "quickOnly", default, skip_serializing_if = "Option::is_none")]
     pub quick_only: Option<bool>,
     #[serde(rename = "maxMetadataInflateBytes", default, skip_serializing_if = "Option::is_none")]
@@ -4549,7 +4610,6 @@ pub struct InspectDocxFullRequest {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayoutRequest {
-    pub profile: BTreeMap<String, String>,
     #[serde(rename = "prepareImages", default, skip_serializing_if = "Option::is_none")]
     pub prepare_images: Option<bool>,
     #[serde(rename = "encodedImages", default, skip_serializing_if = "Option::is_none")]
@@ -4606,7 +4666,6 @@ pub struct PasteBodyFragmentRequest {
     pub revision: i32,
     pub selection: DocxSelection,
     pub fragment: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4614,7 +4673,6 @@ pub struct PasteHtmlRequest {
     pub revision: i32,
     pub selection: DocxSelection,
     pub html: String,
-    pub profile: BTreeMap<String, String>,
     pub mode: String,
 }
 
@@ -4623,7 +4681,6 @@ pub struct PasteMarkdownRequest {
     pub revision: i32,
     pub selection: DocxSelection,
     pub markdown: String,
-    pub profile: BTreeMap<String, String>,
     pub mode: String,
 }
 
@@ -4681,14 +4738,11 @@ pub struct RemoveDocxContentControlRequest {
 pub struct RemoveDocxNoteRequest {
     pub revision: i32,
     pub note: DocxNoteRemoveInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RenderDocxTargetRequest {
     pub page: i32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rect: Option<DocxRenderRect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4783,7 +4837,6 @@ pub struct SelectionGeometryRequest {
 pub struct SetCoverPageRequest {
     pub revision: i32,
     pub cover: Nullable<DocxCoverPageInput>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4830,7 +4883,6 @@ pub struct SetDocxThemeColorRequest {
 pub struct SetDocxThemeFontsRequest {
     pub revision: i32,
     pub fonts: Vec<DocxThemeFontEdit>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4844,7 +4896,6 @@ pub struct SetDocxTrackingRequest {
 pub struct SetEndnotePositionRequest {
     pub revision: i32,
     pub position: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4862,7 +4913,6 @@ pub struct SetNoteNumberingRequest {
     pub kind: String,
     pub section: i32,
     pub numbering: DocxNoteNumberingInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4883,7 +4933,6 @@ pub struct SetPageColumnsRequest {
     pub revision: i32,
     pub section: i32,
     pub columns: Nullable<DocxPageColumnsInput>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4891,7 +4940,6 @@ pub struct SetPageNumberingRequest {
     pub revision: i32,
     pub section: i32,
     pub numbering: Nullable<DocxPageNumberingInput>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4908,7 +4956,6 @@ pub struct SetRunningAreaRequest {
     pub variant: String,
     pub content: Vec<Value>,
     pub distance: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4918,7 +4965,6 @@ pub struct SetRunningLinkRequest {
     pub kind: String,
     pub variant: String,
     pub linked: bool,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4927,7 +4973,6 @@ pub struct SetRunningOptionsRequest {
     pub section: i32,
     pub first: bool,
     pub even: bool,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4935,7 +4980,6 @@ pub struct SetWatermarkRequest {
     pub revision: i32,
     pub section: i32,
     pub value: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5016,8 +5060,6 @@ pub struct AuditPptxRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slide: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<AuditBudget>,
 }
 
@@ -5083,7 +5125,6 @@ pub struct CommitPptxDragRequest {
     pub center: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerance: Option<f64>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5093,7 +5134,6 @@ pub struct CommitPptxFrameRequest {
     pub y: f64,
     pub width: f64,
     pub height: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5168,7 +5208,6 @@ pub struct DateTimePptxRequest {
     pub revision: i32,
     #[serde(rename = "dateTime")]
     pub date_time: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5189,7 +5228,6 @@ pub struct DecodePptxImageResult {
 pub struct DeletePptxRequest {
     pub revision: i32,
     pub backward: bool,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5218,7 +5256,6 @@ pub struct DragPptxRequest {
 pub struct EditPptxObjectsRequest {
     pub revision: i32,
     pub change: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5226,7 +5263,6 @@ pub struct EditPptxSlidesRequest {
     pub revision: i32,
     pub slide: String,
     pub change: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5234,7 +5270,6 @@ pub struct ExecuteBatchPptxRequest {
     pub revision: i32,
     pub label: String,
     pub commands: Vec<Value>,
-    pub profile: Option<BTreeMap<String, String>>,
     pub attachments: Option<BinaryAttachment>,
     pub dry_run: Option<bool>,
     pub candidate_id: Option<String>,
@@ -5264,7 +5299,6 @@ pub struct ExportPptxPdfRequest {
     pub revision: i32,
     pub all: bool,
     pub hidden: bool,
-    pub profile: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paper: Option<PptxPrintPaperInput>,
     #[serde(rename = "outputBytes", default, skip_serializing_if = "Option::is_none")]
@@ -5287,8 +5321,6 @@ pub struct ExtractPptxBlocksRequest {
     pub include_master: Option<bool>,
     #[serde(rename = "measureRange", default, skip_serializing_if = "Option::is_none")]
     pub measure_range: Option<PptxMeasureTextRange>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5318,7 +5350,6 @@ pub struct FinishPptxRequest {
     pub revision: i32,
     #[serde(rename = "candidateId")]
     pub candidate_id: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5380,7 +5411,6 @@ pub struct ImportPptxSlidesRequest {
     pub bytes: BinaryAttachment,
     pub indices: Vec<i32>,
     pub after: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5414,7 +5444,6 @@ pub struct InspectPptxSlidesRequest {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayoutPptxRequest {
-    pub profile: BTreeMap<String, String>,
     #[serde(rename = "encodedImages", default, skip_serializing_if = "Option::is_none")]
     pub encoded_images: Option<bool>,
 }
@@ -5423,7 +5452,6 @@ pub struct LayoutPptxRequest {
 pub struct LayoutShowPptxRequest {
     pub revision: i32,
     pub time: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5484,7 +5512,6 @@ pub struct OutlinePptxRequest {
 pub struct PastePptxFragmentRequest {
     pub revision: i32,
     pub fragment: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6055,7 +6082,6 @@ pub struct PptxTableDividerDragRequest {
     pub candidate_id: i32,
     pub dx: f64,
     pub dy: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6083,7 +6109,6 @@ pub struct PreviewCropPptxRequest {
     pub revision: i32,
     pub slide: String,
     pub crop: Vec<f64>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6098,7 +6123,6 @@ pub struct PreviewOpacityPptxRequest {
     pub slide: String,
     pub action: String,
     pub opacity: f64,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6118,14 +6142,12 @@ pub struct PreviewPointerPptxRequest {
     pub center: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerance: Option<f64>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PreviewPptxRequest {
     pub revision: i32,
     pub slide: String,
-    pub profile: BTreeMap<String, String>,
     #[serde(rename = "currentImages", default, skip_serializing_if = "Option::is_none")]
     pub current_images: Option<bool>,
 }
@@ -6134,7 +6156,6 @@ pub struct PreviewPptxRequest {
 pub struct PreviewShapeAdjustmentPptxRequest {
     pub revision: i32,
     pub slide: String,
-    pub profile: BTreeMap<String, String>,
     pub name: String,
     pub value: Nullable<f64>,
 }
@@ -6144,7 +6165,6 @@ pub struct PrintLayoutPptxRequest {
     pub revision: i32,
     pub all: bool,
     pub hidden: bool,
-    pub profile: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paper: Option<PptxPrintPaperInput>,
 }
@@ -6163,8 +6183,6 @@ pub struct ReadPptxScopeRequest {
     #[serde(rename = "includeHidden", default, skip_serializing_if = "Option::is_none")]
     pub include_hidden: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pagination: Option<ScopePagination>,
 }
 
@@ -6180,8 +6198,6 @@ pub struct RenderPptxTargetRequest {
     pub transparent: Option<bool>,
     #[serde(rename = "strictFonts", default, skip_serializing_if = "Option::is_none")]
     pub strict_fonts: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6202,8 +6218,6 @@ pub struct ReplaceAllPptxRequest {
     pub match_case: Option<bool>,
     #[serde(rename = "wholeWord", default, skip_serializing_if = "Option::is_none")]
     pub whole_word: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6221,7 +6235,6 @@ pub struct ReplacePptxMatchesRequest {
     pub replacement: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_optional_nullable")]
     pub index: Option<Nullable<i32>>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6236,7 +6249,6 @@ pub struct ReplacePptxObjectImageRequest {
 pub struct ReplacePptxRequest {
     pub revision: i32,
     pub text: String,
-    pub profile: BTreeMap<String, String>,
     #[serde(rename = "candidateId", default, skip_serializing_if = "Option::is_none")]
     pub candidate_id: Option<i32>,
     #[serde(rename = "inputGroup", default, skip_serializing_if = "Option::is_none")]
@@ -6339,7 +6351,6 @@ pub struct AddPdfImageRequest {
     pub placement: PdfPlacement,
     pub pixel_width: i32,
     pub pixel_height: i32,
-    pub profile: BTreeMap<String, String>,
     pub replace: Option<String>,
 }
 
@@ -6378,7 +6389,6 @@ pub struct ApplyPdfOcrLayerRequest {
     #[serde(rename = "pageId")]
     pub page_id: String,
     pub items: Vec<PdfOcrItemInput>,
-    pub profile: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
 }
@@ -6401,8 +6411,6 @@ pub struct AuditPdfRequest {
     pub revision: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<AuditBudget>,
 }
@@ -6484,7 +6492,6 @@ pub struct ConvertPdfOfficeRequest {
     #[serde(rename = "acceptLoss")]
     pub accept_loss: bool,
     pub budget: ArchiveBudget,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6492,7 +6499,6 @@ pub struct CreatePdfFieldRequest {
     pub revision: i32,
     pub page: String,
     pub spec: PdfFieldSpecInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6508,7 +6514,6 @@ pub struct CropPdfImageRequest {
     pub page: String,
     pub object: String,
     pub crop: PdfCropWindow,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6535,7 +6540,6 @@ pub struct DeletePdfObjectRequest {
     pub revision: i32,
     pub page: String,
     pub object: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6586,7 +6590,6 @@ pub struct ExportPdfTextRequest {
     pub revision: i32,
     pub pages: Vec<String>,
     pub format: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6655,8 +6658,6 @@ pub struct ExtractPdfDocumentTextRequest {
     pub page: Option<i32>,
     #[serde(rename = "pageId", default, skip_serializing_if = "Option::is_none")]
     pub page_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6722,7 +6723,6 @@ pub struct ExtractPdfSignatureMaterialResult {
 pub struct ExtractPdfTextRequest {
     pub revision: i32,
     pub page: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6834,7 +6834,6 @@ pub struct MovePdfObjectRequest {
     pub page: String,
     pub object: String,
     pub placement: PdfPlacement,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6866,7 +6865,6 @@ pub struct PdfAddTextRequest {
     pub revision: i32,
     pub pages: Vec<String>,
     pub spec: PdfTextSpecInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7275,7 +7273,6 @@ pub struct PdfPageOrderRequest {
 pub struct PdfPageReadRequest {
     pub revision: i32,
     pub page: String,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7418,7 +7415,6 @@ pub struct PdfRedactionRegionOutput {
 pub struct PdfRedactionRequest {
     pub revision: i32,
     pub regions: Vec<PdfRedactionRegion>,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7481,7 +7477,6 @@ pub struct PdfRenderTargetTarget {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PdfRevisionProfileRequest {
     pub revision: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7704,8 +7699,6 @@ pub struct ReadPdfScopeRequest {
     #[serde(rename = "pageId", default, skip_serializing_if = "Option::is_none")]
     pub page_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pagination: Option<ScopePagination>,
 }
 
@@ -7720,7 +7713,6 @@ pub struct RenamePdfFieldRequest {
 pub struct RenderPdfPageRequest {
     pub revision: i32,
     pub page: String,
-    pub profile: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activate: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7737,8 +7729,6 @@ pub struct RenderPdfTargetRequest {
     pub transparent: Option<bool>,
     #[serde(rename = "strictFonts", default, skip_serializing_if = "Option::is_none")]
     pub strict_fonts: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
     #[serde(rename = "maxImageBytes", default, skip_serializing_if = "Option::is_none")]
     pub max_image_bytes: Option<i32>,
     #[serde(rename = "maxSceneBytes", default, skip_serializing_if = "Option::is_none")]
@@ -7769,7 +7759,6 @@ pub struct ReplacePdfTextRequest {
     pub page: String,
     pub object: String,
     pub spec: PdfTextSpecInput,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7839,8 +7828,6 @@ pub struct SearchPdfDocumentRequest {
     pub page_id: Option<String>,
     #[serde(rename = "matchCase", default, skip_serializing_if = "Option::is_none")]
     pub match_case: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7853,7 +7840,6 @@ pub struct SearchPdfPageRequest {
     pub revision: i32,
     pub page: String,
     pub query: String,
-    pub profile: BTreeMap<String, String>,
     #[serde(rename = "matchCase", default, skip_serializing_if = "Option::is_none")]
     pub match_case: Option<bool>,
 }
@@ -7889,7 +7875,6 @@ pub struct SelectPdfRangeRequest {
     #[serde(rename = "focusPage")]
     pub focus_page: String,
     pub focus: i32,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7910,7 +7895,6 @@ pub struct SetPdfFieldValueRequest {
     pub revision: i32,
     pub field: String,
     pub value: Value,
-    pub profile: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7962,7 +7946,6 @@ pub struct UpdatePdfFieldDesignRequest {
     pub field: String,
     pub spec: PdfFieldSpecInput,
     pub widgets: Vec<PdfFieldWidgetInput>,
-    pub profile: BTreeMap<String, String>,
 }
 
 // ---- Xlsx public commands ----
@@ -10009,7 +9992,6 @@ impl Command for InsertPictureXlsxCommand {
         map.insert("name".to_string(), serde_json::to_value(&self.request.name)?);
         map.insert("description".to_string(), serde_json::to_value(&self.request.description)?);
         map.insert("bytes".to_string(), alloc_slot());
-        map.insert("profile".to_string(), serde_json::to_value(&self.request.profile)?);
         map.insert("operation".to_string(), Value::String(Self::OPERATION.to_string()));
         Ok(Value::Object(map))
     }
@@ -10257,7 +10239,6 @@ impl Command for ReplacePictureXlsxCommand {
         map.insert("sheet".to_string(), serde_json::to_value(&self.request.sheet)?);
         map.insert("id".to_string(), serde_json::to_value(&self.request.id)?);
         map.insert("bytes".to_string(), alloc_slot());
-        map.insert("profile".to_string(), serde_json::to_value(&self.request.profile)?);
         map.insert("operation".to_string(), Value::String(Self::OPERATION.to_string()));
         Ok(Value::Object(map))
     }
@@ -14131,9 +14112,6 @@ impl Command for ExecuteBatchDocxCommand {
         map.insert("revision".to_string(), serde_json::to_value(&self.request.revision)?);
         map.insert("label".to_string(), serde_json::to_value(&self.request.label)?);
         map.insert("commands".to_string(), serde_json::to_value(&self.request.commands)?);
-        if let Some(ref value) = self.request.profile {
-            map.insert("profile".to_string(), serde_json::to_value(value)?);
-        }
         if self.request.attachments.is_some() {
             map.insert("attachments".to_string(), alloc_slot());
         }
@@ -16818,9 +16796,6 @@ impl Command for ExecuteBatchPptxCommand {
         map.insert("revision".to_string(), serde_json::to_value(&self.request.revision)?);
         map.insert("label".to_string(), serde_json::to_value(&self.request.label)?);
         map.insert("commands".to_string(), serde_json::to_value(&self.request.commands)?);
-        if let Some(ref value) = self.request.profile {
-            map.insert("profile".to_string(), serde_json::to_value(value)?);
-        }
         if self.request.attachments.is_some() {
             map.insert("attachments".to_string(), alloc_slot());
         }
@@ -16869,7 +16844,6 @@ impl Command for ImportPptxSlidesCommand {
         map.insert("bytes".to_string(), alloc_slot());
         map.insert("indices".to_string(), serde_json::to_value(&self.request.indices)?);
         map.insert("after".to_string(), serde_json::to_value(&self.request.after)?);
-        map.insert("profile".to_string(), serde_json::to_value(&self.request.profile)?);
         map.insert("operation".to_string(), Value::String(Self::OPERATION.to_string()));
         Ok(Value::Object(map))
     }
@@ -18225,7 +18199,6 @@ impl Command for AddPdfImageCommand {
         map.insert("placement".to_string(), serde_json::to_value(&self.request.placement)?);
         map.insert("pixelWidth".to_string(), serde_json::to_value(&self.request.pixel_width)?);
         map.insert("pixelHeight".to_string(), serde_json::to_value(&self.request.pixel_height)?);
-        map.insert("profile".to_string(), serde_json::to_value(&self.request.profile)?);
         if let Some(ref value) = self.request.replace {
             map.insert("replace".to_string(), serde_json::to_value(value)?);
         }

@@ -1,15 +1,27 @@
 import type { RecoveryPoint } from "./protocol.js";
+import type {
+  FontPolicyControlRequest,
+  FontSnapshotFaceRecord,
+} from "@wasmoffice/wasm/abi/session";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import { sealCredentials } from "./recovery-credentials.js";
 import type { RecoveryCheckpoint } from "./recovery-checkpoint.js";
 
 export type RecoveryOperation = { operation: string };
 
+export interface SavedFontCatalogRecord {
+  readonly sourceKey: string;
+  readonly kind: string;
+  readonly trust?: string | undefined;
+  readonly manifestJson: string;
+}
+
 export interface JournalEntry {
   before: RecoveryPoint;
   after: RecoveryPoint;
   clock: string;
   command: RecoveryOperation;
+  fontSnapshotId?: string;
   bytes: number;
   digest: string;
 }
@@ -29,6 +41,9 @@ export interface JournalHead {
     encodedBytes: number;
     commandBytes: number;
   };
+  fontCatalogs?: readonly SavedFontCatalogRecord[];
+  fontPolicy?: FontPolicyControlRequest;
+  fontSnapshots?: Readonly<Record<string, readonly FontSnapshotFaceRecord[]>>;
   sourceTime?: string;
   version: number;
   bytes: number;

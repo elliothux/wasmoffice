@@ -60,7 +60,6 @@ export interface PptxReplaceOptions extends NodeCallOptions {
   readonly slide?: string;
   readonly matchCase?: boolean;
   readonly wholeWord?: boolean;
-  readonly profile?: Readonly<Record<string, string>>;
 }
 
 export interface PptxReplaceImageInput {
@@ -72,7 +71,6 @@ export interface PptxReplaceImageInput {
 export interface PptxExportPdfOptions extends NodeCallOptions {
   readonly all?: boolean;
   readonly hidden?: boolean;
-  readonly profile?: Readonly<Record<string, string>>;
   readonly maxBytes?: number;
 }
 
@@ -141,10 +139,7 @@ export class Pptx {
     command: C,
     options?: NodeCallOptions,
   ): Promise<PptxResult<C>> {
-    return this.handle.executeCommand<PptxResult<C>>(command, {
-      ...options,
-      ensureBundledFonts: "profile" in command,
-    });
+    return this.handle.executeCommand<PptxResult<C>>(command, options);
   }
 
   async slides(
@@ -191,11 +186,8 @@ export class Pptx {
           ...(options?.wholeWord !== undefined
             ? { wholeWord: options.wholeWord }
             : {}),
-          ...(options?.profile !== undefined
-            ? { profile: options.profile }
-            : {}),
         },
-        { ...options, ensureBundledFonts: true, runPlugins: true },
+        { ...options, runPlugins: true },
       );
       tx.setRevision(res.state.revision);
       return {
@@ -265,12 +257,11 @@ export class Pptx {
           revision: tx.revision,
           all: options?.all ?? true,
           hidden: options?.hidden ?? false,
-          profile: options?.profile ?? {},
           ...(options?.maxBytes !== undefined
             ? { outputBytes: options.maxBytes }
             : {}),
         },
-        { ...options, ensureBundledFonts: true },
+        options,
       );
     }, options);
   }

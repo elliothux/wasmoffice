@@ -13,7 +13,7 @@ pub fn detect_format(
     engine: &Engine,
     path: &Path,
     password: Option<&str>,
-    font_dir: Option<&Path>,
+    font_pack: Option<&Path>,
 ) -> Result<Format, CliError> {
     if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
         if let Some(fmt) = Format::from_extension(ext) {
@@ -23,7 +23,7 @@ pub fn detect_format(
     let opts = InspectOptions {
         mode: "quick".to_string(),
         password: password.map(ToOwned::to_owned),
-        font_dir: font_dir.map(ToOwned::to_owned),
+        font_pack: font_pack.map(ToOwned::to_owned),
         max_read_bytes: None,
         max_range_requests: None,
         cancel: None,
@@ -63,7 +63,7 @@ pub fn run(engine: &Engine, args: &InspectArgs) -> Result<(Value, i32), CliError
         let opts = InspectOptions {
             mode: mode_str.to_string(),
             password: args.password.clone(),
-            font_dir: args.font_dir.clone(),
+            font_pack: args.font_pack.clone(),
             max_read_bytes: args.max_read_bytes,
             max_range_requests,
             cancel: None,
@@ -78,7 +78,7 @@ pub fn run(engine: &Engine, args: &InspectArgs) -> Result<(Value, i32), CliError
         let opts = InspectOptions {
             mode: mode_str.to_string(),
             password: args.password.clone(),
-            font_dir: args.font_dir.clone(),
+            font_pack: args.font_pack.clone(),
             max_read_bytes: args.max_read_bytes,
             max_range_requests,
             cancel: None,

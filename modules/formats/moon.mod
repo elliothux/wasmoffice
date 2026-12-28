@@ -14,6 +14,7 @@ preferred_target = "wasm-gc"
 
 import {
   "wasmoffice/core@0.0.5",
+  "wasmoffice/fonts@0.0.5",
   "wasmoffice/pdflite@0.3.8",
   "wasmoffice/image@0.2.1",
   "wasmoffice/layout@0.0.5",

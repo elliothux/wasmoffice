@@ -13,17 +13,26 @@ import type {
   ProtocolRevisionRequest,
   ProtocolScopePagination,
   ProtocolScopeReadResult,
+  ProtocolFontResumeResult,
   ProtocolPageGeometryIndex,
+  ProtocolFontSnapshotResult,
   ProtocolSupplyRangeRequest,
   ProtocolTemplateDiagnostic,
   ProtocolRecoveryPointResult,
   ProtocolRecoveryStepRequest,
   ProtocolTemplateSchemaField,
+  ProtocolFontOperationRequest,
+  ProtocolSetFontCatalogResult,
+  ProtocolSetFontPolicyRequest,
   ProtocolDocumentOutlineResult,
+  ProtocolSetFontCatalogRequest,
   ProtocolCustomObjectListResult,
   ProtocolCustomObjectDeleteResult,
   ProtocolListCustomObjectsRequest,
+  ProtocolSupplyFontResourceResult,
+  ProtocolCancelFontOperationResult,
   ProtocolDeleteCustomObjectRequest,
+  ProtocolSupplyFontResourceRequest,
   ProtocolUpsertCustomObjectRequest,
   ProtocolCustomObjectMutationResult,
   ProtocolDuplicateCustomObjectRequest,
@@ -43,7 +52,6 @@ export interface ProtocolAddPdfImageRequest {
   readonly placement: ProtocolPdfPlacement;
   readonly pixelWidth: number;
   readonly pixelHeight: number;
-  readonly profile: Readonly<Record<string, string>>;
   readonly replace?: string | undefined;
 }
 
@@ -77,7 +85,6 @@ export interface ProtocolApplyPdfOcrLayerRequest {
   readonly revision: number;
   readonly pageId: string;
   readonly items: readonly (ProtocolPdfOcrItemInput)[];
-  readonly profile: Readonly<Record<string, string>>;
   readonly language?: string | undefined;
 }
 
@@ -92,7 +99,6 @@ export interface ProtocolApplyPdfOcrLayerResult {
 export interface ProtocolAuditPdfRequest {
   readonly revision: number;
   readonly page?: number | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly budget?: ProtocolAuditBudget | undefined;
 }
 
@@ -151,14 +157,12 @@ export interface ProtocolConvertPdfOfficeRequest {
   readonly format: string;
   readonly acceptLoss: boolean;
   readonly budget: ProtocolArchiveBudget;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolCreatePdfFieldRequest {
   readonly revision: number;
   readonly page: string;
   readonly spec: ProtocolPdfFieldSpecInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolCreatePdfRequest {
@@ -172,7 +176,6 @@ export interface ProtocolCropPdfImageRequest {
   readonly page: string;
   readonly object: string;
   readonly crop: ProtocolPdfCropWindow;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolCropPdfPageRequest {
@@ -196,7 +199,6 @@ export interface ProtocolDeletePdfObjectRequest {
   readonly revision: number;
   readonly page: string;
   readonly object: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolDuplicatePdfFieldRequest {
@@ -239,7 +241,6 @@ export interface ProtocolExportPdfTextRequest {
   readonly revision: number;
   readonly pages: readonly (string)[];
   readonly format: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolExportSearchablePdfRequest {
@@ -286,7 +287,6 @@ export interface ProtocolExtractPdfDocumentTextRequest {
   readonly revision?: number | undefined;
   readonly page?: number | undefined;
   readonly pageId?: string | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolExtractPdfDocumentTextResult {
@@ -328,7 +328,6 @@ export interface ProtocolExtractPdfSignatureMaterialResult {
 export interface ProtocolExtractPdfTextRequest {
   readonly revision: number;
   readonly page: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolGeneratePdfTemplateRequest {
@@ -412,7 +411,6 @@ export interface ProtocolMovePdfObjectRequest {
   readonly page: string;
   readonly object: string;
   readonly placement: ProtocolPdfPlacement;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolNupPdfPagesRequest {
@@ -439,7 +437,6 @@ export interface ProtocolPdfAddTextRequest {
   readonly revision: number;
   readonly pages: readonly (string)[];
   readonly spec: ProtocolPdfTextSpecInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPdfAnnotationDetail {
@@ -769,7 +766,6 @@ export interface ProtocolPdfPageOrderRequest {
 export interface ProtocolPdfPageReadRequest {
   readonly revision: number;
   readonly page: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPdfPageRender {
@@ -880,7 +876,6 @@ export interface ProtocolPdfRedactionRegionOutput {
 export interface ProtocolPdfRedactionRequest {
   readonly revision: number;
   readonly regions: readonly (ProtocolPdfRedactionRegion)[];
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPdfRenderRect {
@@ -931,7 +926,6 @@ export interface ProtocolPdfRenderTargetTarget {
 
 export interface ProtocolPdfRevisionProfileRequest {
   readonly revision: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPdfSearchResult {
@@ -1086,7 +1080,6 @@ export interface ProtocolReadPdfScopeRequest {
   readonly revision: number;
   readonly page?: number | undefined;
   readonly pageId?: string | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly pagination?: ProtocolScopePagination | undefined;
 }
 
@@ -1099,7 +1092,6 @@ export interface ProtocolRenamePdfFieldRequest {
 export interface ProtocolRenderPdfPageRequest {
   readonly revision: number;
   readonly page: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly activate?: boolean | undefined;
   readonly reuse?: boolean | undefined;
 }
@@ -1109,7 +1101,6 @@ export interface ProtocolRenderPdfTargetRequest {
   readonly rect?: ProtocolPdfRenderRect | undefined;
   readonly transparent?: boolean | undefined;
   readonly strictFonts?: boolean | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly maxImageBytes?: number | undefined;
   readonly maxSceneBytes?: number | undefined;
   readonly deferFlateDecode?: boolean | undefined;
@@ -1133,7 +1124,6 @@ export interface ProtocolReplacePdfTextRequest {
   readonly page: string;
   readonly object: string;
   readonly spec: ProtocolPdfTextSpecInput;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolReplyPdfAnnotationRequest {
@@ -1189,7 +1179,6 @@ export interface ProtocolSearchPdfDocumentRequest {
   readonly page?: number | undefined;
   readonly pageId?: string | undefined;
   readonly matchCase?: boolean | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolSearchPdfDocumentResult {
@@ -1200,7 +1189,6 @@ export interface ProtocolSearchPdfPageRequest {
   readonly revision: number;
   readonly page: string;
   readonly query: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly matchCase?: boolean | undefined;
 }
 
@@ -1225,7 +1213,6 @@ export interface ProtocolSelectPdfRangeRequest {
   readonly anchor: number;
   readonly focusPage: string;
   readonly focus: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSelectPdfRequest {
@@ -1242,7 +1229,6 @@ export interface ProtocolSetPdfFieldValueRequest {
   readonly revision: number;
   readonly field: string;
   readonly value: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolSetPdfMetadataRequest {
@@ -1285,7 +1271,6 @@ export interface ProtocolUpdatePdfFieldDesignRequest {
   readonly field: string;
   readonly spec: ProtocolPdfFieldSpecInput;
   readonly widgets: readonly (ProtocolPdfFieldWidgetInput)[];
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export const pdfPublicOperations = [
@@ -1395,13 +1380,19 @@ export const pdfInternalOperations = [
   "pullPdfStream",
   "recoveryCheck",
   "recoveryPoint",
+  "setFontPolicy",
   "beginPdfStream",
   "cancelPdfRange",
+  "setFontCatalog",
   "startPdfReader",
   "supplyPdfRange",
   "cancelPdfStream",
+  "getFontSnapshot",
   "recoveryAdvance",
   "recoverPdfReader",
+  "supplyFontResource",
+  "cancelFontOperation",
+  "resumeFontOperation",
 ] as const;
 
 export type PdfInternalOperation = (typeof pdfInternalOperations)[number];
@@ -1480,6 +1471,7 @@ export const pdfOperationMeta: Readonly<Record<PdfPublicOperation | PdfInternalO
   renderPdfPage: { wire: "renderPdfPage", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "RenderPdfPageRequest", result: "PdfPageRender", typedRequest: true, typedResult: true, attachments: [], decode: "CompactPdfSpans" },
   resizePdfPage: { wire: "resizePdfPage", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ResizePdfPageRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   searchPdfPage: { wire: "searchPdfPage", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "SearchPdfPageRequest", result: "PdfSearchResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setFontPolicy: { wire: "setFontPolicy", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SetFontPolicyRequest", result: "FontSnapshotResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   splitPdfFiles: { wire: "splitPdfFiles", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "SplitPdfFilesRequest", result: "PdfSplitFilesResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesFileList" },
   beginPdfStream: { wire: "beginPdfStream", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   cancelPdfRange: { wire: "cancelPdfRange", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1495,6 +1487,7 @@ export const pdfOperationMeta: Readonly<Record<PdfPublicOperation | PdfInternalO
   replacePdfText: { wire: "replacePdfText", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplacePdfTextRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   rotatePdfPages: { wire: "rotatePdfPages", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "RotatePdfPagesRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   selectPdfRange: { wire: "selectPdfRange", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "SelectPdfRangeRequest", result: "PdfRangeSelectionResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setFontCatalog: { wire: "setFontCatalog", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SetFontCatalogRequest", result: "SetFontCatalogResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setPdfMetadata: { wire: "setPdfMetadata", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetPdfMetadataRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   startPdfReader: { wire: "startPdfReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "StartPdfReaderRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   supplyPdfRange: { wire: "supplyPdfRange", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SupplyRangeRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "rangeBytes" }], decode: "JsonValue" },
@@ -1503,6 +1496,7 @@ export const pdfOperationMeta: Readonly<Record<PdfPublicOperation | PdfInternalO
   deletePdfObject: { wire: "deletePdfObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "DeletePdfObjectRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   executeBatchPdf: { wire: "executeBatchPdf", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ExecuteBatchPdfRequest", result: "ExecuteBatchPdfResult", typedRequest: true, typedResult: true, attachments: [{ field: "attachments", limit: "fileBytes" }], decode: "JsonValue" },
   extractPdfPages: { wire: "extractPdfPages", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfPageOrderRequest", result: "SavePdfResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
+  getFontSnapshot: { wire: "getFontSnapshot", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "FontSnapshotResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   rasterHeaderPdf: { wire: "rasterHeaderPdf", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "PdfRasterHeaderRequest", result: "PdfRasterHeaderResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "rgbaBytes" }], decode: "OutputBytesField(\"bytes\")" },
   recoveryAdvance: { wire: "recoveryAdvance", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RecoveryStepRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   renderPdfTarget: { wire: "renderPdfTarget", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "RenderPdfTargetRequest", result: "RenderPdfTargetResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1528,12 +1522,15 @@ export const pdfOperationMeta: Readonly<Record<PdfPublicOperation | PdfInternalO
   exportPdfRedaction: { wire: "exportPdfRedaction", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfRedactionRequest", result: "PdfExportOutput", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   insertBlankPdfPage: { wire: "insertBlankPdfPage", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertBlankPdfPageRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   replyPdfAnnotation: { wire: "replyPdfAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplyPdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  supplyFontResource: { wire: "supplyFontResource", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SupplyFontResourceRequest", result: "SupplyFontResourceResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "fileBytes" }], decode: "JsonValue" },
   addPdfInkAnnotation: { wire: "addPdfInkAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "AddPdfInkAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  cancelFontOperation: { wire: "cancelFontOperation", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "FontOperationRequest", result: "CancelFontOperationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deletePdfAnnotation: { wire: "deletePdfAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "PdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   exportSearchablePdf: { wire: "exportSearchablePdf", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ExportSearchablePdfRequest", result: "ExportSearchablePdfResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   generatePdfTemplate: { wire: "generatePdfTemplate", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "GeneratePdfTemplateRequest", result: "GeneratePdfTemplateResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   pdfAnnotationThread: { wire: "pdfAnnotationThread", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfAnnotationRequest", result: "PdfAnnotationThread", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewPdfRedaction: { wire: "previewPdfRedaction", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfRedactionRequest", result: "PdfRedactionPreview", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  resumeFontOperation: { wire: "resumeFontOperation", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "FontOperationRequest", result: "FontResumeResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   searchPdfStructured: { wire: "searchPdfStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchPdfStructuredRequest", result: "SearchPdfStructuredResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   updatePdfAnnotation: { wire: "updatePdfAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "UpdatePdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   inspectPdfSignatures: { wire: "inspectPdfSignatures", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "InspectPdfSignaturesRequest", result: "PdfSignatureReportResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1591,6 +1588,7 @@ export interface ProtocolPdfRequestMap {
   readonly renderPdfPage: ProtocolRenderPdfPageRequest;
   readonly resizePdfPage: ProtocolResizePdfPageRequest;
   readonly searchPdfPage: ProtocolSearchPdfPageRequest;
+  readonly setFontPolicy: ProtocolSetFontPolicyRequest;
   readonly splitPdfFiles: ProtocolSplitPdfFilesRequest;
   readonly beginPdfStream: ProtocolRevisionRequest;
   readonly cancelPdfRange: ProtocolEmptyRequest;
@@ -1606,6 +1604,7 @@ export interface ProtocolPdfRequestMap {
   readonly replacePdfText: ProtocolReplacePdfTextRequest;
   readonly rotatePdfPages: ProtocolRotatePdfPagesRequest;
   readonly selectPdfRange: ProtocolSelectPdfRangeRequest;
+  readonly setFontCatalog: ProtocolSetFontCatalogRequest;
   readonly setPdfMetadata: ProtocolSetPdfMetadataRequest;
   readonly startPdfReader: ProtocolStartPdfReaderRequest;
   readonly supplyPdfRange: ProtocolSupplyRangeRequest;
@@ -1614,6 +1613,7 @@ export interface ProtocolPdfRequestMap {
   readonly deletePdfObject: ProtocolDeletePdfObjectRequest;
   readonly executeBatchPdf: ProtocolExecuteBatchPdfRequest;
   readonly extractPdfPages: ProtocolPdfPageOrderRequest;
+  readonly getFontSnapshot: ProtocolEmptyRequest;
   readonly rasterHeaderPdf: ProtocolPdfRasterHeaderRequest;
   readonly recoveryAdvance: ProtocolRecoveryStepRequest;
   readonly renderPdfTarget: ProtocolRenderPdfTargetRequest;
@@ -1639,12 +1639,15 @@ export interface ProtocolPdfRequestMap {
   readonly exportPdfRedaction: ProtocolPdfRedactionRequest;
   readonly insertBlankPdfPage: ProtocolInsertBlankPdfPageRequest;
   readonly replyPdfAnnotation: ProtocolReplyPdfAnnotationRequest;
+  readonly supplyFontResource: ProtocolSupplyFontResourceRequest;
   readonly addPdfInkAnnotation: ProtocolAddPdfInkAnnotationRequest;
+  readonly cancelFontOperation: ProtocolFontOperationRequest;
   readonly deletePdfAnnotation: ProtocolPdfAnnotationRequest;
   readonly exportSearchablePdf: ProtocolExportSearchablePdfRequest;
   readonly generatePdfTemplate: ProtocolGeneratePdfTemplateRequest;
   readonly pdfAnnotationThread: ProtocolPdfAnnotationRequest;
   readonly previewPdfRedaction: ProtocolPdfRedactionRequest;
+  readonly resumeFontOperation: ProtocolFontOperationRequest;
   readonly searchPdfStructured: ProtocolSearchPdfStructuredRequest;
   readonly updatePdfAnnotation: ProtocolUpdatePdfAnnotationRequest;
   readonly inspectPdfSignatures: ProtocolInspectPdfSignaturesRequest;
@@ -1702,6 +1705,7 @@ export interface ProtocolPdfResultMap {
   readonly renderPdfPage: ProtocolPdfPageRender;
   readonly resizePdfPage: ProtocolPdfQuery;
   readonly searchPdfPage: ProtocolPdfSearchResult;
+  readonly setFontPolicy: ProtocolFontSnapshotResult;
   readonly splitPdfFiles: ProtocolPdfSplitFilesResult;
   readonly beginPdfStream: ProtocolUnitResult;
   readonly cancelPdfRange: ProtocolUnitResult;
@@ -1717,6 +1721,7 @@ export interface ProtocolPdfResultMap {
   readonly replacePdfText: ProtocolPdfQuery;
   readonly rotatePdfPages: ProtocolPdfQuery;
   readonly selectPdfRange: ProtocolPdfRangeSelectionResult;
+  readonly setFontCatalog: ProtocolSetFontCatalogResult;
   readonly setPdfMetadata: ProtocolPdfQuery;
   readonly startPdfReader: ProtocolUnitResult;
   readonly supplyPdfRange: ProtocolUnitResult;
@@ -1725,6 +1730,7 @@ export interface ProtocolPdfResultMap {
   readonly deletePdfObject: ProtocolPdfQuery;
   readonly executeBatchPdf: ProtocolExecuteBatchPdfResult;
   readonly extractPdfPages: ProtocolSavePdfResult;
+  readonly getFontSnapshot: ProtocolFontSnapshotResult;
   readonly rasterHeaderPdf: ProtocolPdfRasterHeaderResult;
   readonly recoveryAdvance: ProtocolRecoveryPointResult;
   readonly renderPdfTarget: ProtocolRenderPdfTargetResult;
@@ -1750,12 +1756,15 @@ export interface ProtocolPdfResultMap {
   readonly exportPdfRedaction: ProtocolPdfExportOutput;
   readonly insertBlankPdfPage: ProtocolPdfQuery;
   readonly replyPdfAnnotation: ProtocolPdfQuery;
+  readonly supplyFontResource: ProtocolSupplyFontResourceResult;
   readonly addPdfInkAnnotation: ProtocolPdfQuery;
+  readonly cancelFontOperation: ProtocolCancelFontOperationResult;
   readonly deletePdfAnnotation: ProtocolPdfQuery;
   readonly exportSearchablePdf: ProtocolExportSearchablePdfResult;
   readonly generatePdfTemplate: ProtocolGeneratePdfTemplateResult;
   readonly pdfAnnotationThread: ProtocolPdfAnnotationThread;
   readonly previewPdfRedaction: ProtocolPdfRedactionPreview;
+  readonly resumeFontOperation: ProtocolFontResumeResult;
   readonly searchPdfStructured: ProtocolSearchPdfStructuredResult;
   readonly updatePdfAnnotation: ProtocolPdfQuery;
   readonly inspectPdfSignatures: ProtocolPdfSignatureReportResult;

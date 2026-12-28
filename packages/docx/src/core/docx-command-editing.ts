@@ -42,11 +42,9 @@ export const docxEditingCommands = {
     {
       revision,
       shape,
-      profile = {},
     }: {
       revision: number;
       shape: DocxShapeEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxShapeEdit(shape);
@@ -54,7 +52,6 @@ export const docxEditingCommands = {
       operation: "editDocxShape",
       revision,
       shape,
-      profile,
     });
   },
   drawingGesture(
@@ -62,11 +59,9 @@ export const docxEditingCommands = {
     {
       revision,
       change,
-      profile = {},
     }: {
       revision: number;
       change: DocxDrawingGestureCommand;
-      profile?: Record<string, string> | undefined;
     },
   ) {
     checkDocxDrawingGesture(change);
@@ -74,7 +69,6 @@ export const docxEditingCommands = {
       operation: "docxDrawingGesture",
       revision,
       change,
-      profile,
     });
   },
   editPicture(
@@ -82,11 +76,9 @@ export const docxEditingCommands = {
     {
       revision,
       picture,
-      profile = {},
     }: {
       revision: number;
       picture: DocxPictureEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxPictureEdit(picture);
@@ -94,7 +86,6 @@ export const docxEditingCommands = {
       operation: "editDocxPicture",
       revision,
       picture,
-      profile,
     });
   },
   insertTable(
@@ -104,13 +95,11 @@ export const docxEditingCommands = {
       selection,
       rows,
       columns,
-      profile,
     }: {
       revision: number;
       selection: DocxSelection;
       rows: number;
       columns: number;
-      profile: Record<string, string>;
     },
   ): EditState {
     checkDocxTableSize(rows, columns);
@@ -120,7 +109,6 @@ export const docxEditingCommands = {
       selection,
       rows,
       columns,
-      profile,
     });
   },
   setDefaultTabStop(
@@ -140,12 +128,10 @@ export const docxEditingCommands = {
       revision,
       selection,
       change,
-      profile = {},
     }: {
       revision: number;
       selection: DocxSelection;
       change: DocxTableEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxTableEdit(change, session.inputLimits);
@@ -154,7 +140,6 @@ export const docxEditingCommands = {
       revision,
       selection,
       change,
-      profile,
     });
   },
   tableFormula(session: DocxRuntime, { revision }: { revision: number }) {
@@ -379,16 +364,13 @@ export const docxEditingCommands = {
   exportDocxPdf(
     session: DocxRuntime,
     {
-      profile,
       outputBytes,
     }: {
-      profile?: Record<string, string> | undefined;
       outputBytes?: number | undefined;
     },
   ): Uint8Array {
     return session.bytes({
       operation: "exportDocxPdf",
-      ...(profile === undefined ? {} : { profile }),
       ...(outputBytes === undefined ? {} : { outputBytes }),
     });
   },

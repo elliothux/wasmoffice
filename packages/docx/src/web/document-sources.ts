@@ -16,7 +16,6 @@ export type DocumentSources = DocxSources & { documentId: string };
 
 export function createDocumentSources(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: DocumentHost,
 ) {
   return {
@@ -39,7 +38,6 @@ export function createDocumentSources(
           operation: "editBibliography",
           revision: source.revision,
           change: change,
-          profile: profile,
         });
       });
     },
@@ -69,7 +67,6 @@ export function createDocumentSources(
           operation: "editBibliography",
           revision: source.revision,
           change: change,
-          profile: profile,
         });
       });
     },
@@ -97,7 +94,6 @@ export function createDocumentSources(
           operation: "editCitation",
           revision: source.revision,
           change: change,
-          profile: profile,
         });
       });
     },
@@ -107,7 +103,6 @@ export function createDocumentSources(
           operation: "editCitation",
           revision: host.snapshot().revision,
           change: { action: "update" },
-          profile: profile,
         }),
       );
     },

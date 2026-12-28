@@ -1,6 +1,9 @@
 import type { ReactNode, Ref } from "react";
 import type { EngineHandle } from "@wasmoffice/wasm";
-import type { EditorResourceInput } from "@wasmoffice/wasm/assets";
+import type {
+  BrowserEditorResources,
+  EditorResourceInput,
+} from "@wasmoffice/wasm/assets";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type {
   EditorOutput,
@@ -238,11 +241,13 @@ export type OfficeDocument =
 export interface EditorResources {
   readonly engine: EngineHandle;
   readonly workerUrl: URL;
-  readonly fonts: readonly {
+  readonly fontsManifestUrl?: URL | undefined;
+  readonly bundledFontsManifestSha256?: string | undefined;
+  readonly fontSources?: BrowserEditorResources["fontSources"];
+  readonly fonts?: readonly {
     readonly identity: string;
     readonly bytes: Uint8Array;
   }[];
-  readonly profile: Readonly<Record<string, string>>;
 }
 export interface SavedDocument extends EditorOutput {
   readonly name: string;
@@ -410,7 +415,7 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   readonly delimitedInputLimit?: number;
   readonly originalName: string;
   readonly originalBytes?: Uint8Array;
-  readonly profile?: Readonly<Record<string, string>>;
+  readonly fontFamilies?: readonly string[];
   readonly imported: boolean;
   readonly draftCanSave: boolean;
   cancelDraft?(): void;
@@ -568,17 +573,11 @@ export const mime: Record<EditorOutput["format"], string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   pdf: "application/pdf",
 };
-const emptyFontProfile: Readonly<Record<string, string>> = Object.freeze({});
-export function editorFontProfile(controller: {
+const emptyFontFamilies: readonly string[] = Object.freeze([]);
+export function editorFontFamilies(controller: {
   readonly getUiSnapshot: () => {
-    readonly file?:
-      { readonly profile?: Readonly<Record<string, string>> } | undefined;
+    readonly file?: { readonly fontFamilies?: readonly string[] } | undefined;
   };
-  readonly options: { readonly resources?: EditorResourceInput | undefined };
-}): Readonly<Record<string, string>> {
-  const loaded = controller.getUiSnapshot().file?.profile;
-  if (loaded) return loaded;
-  const resources = controller.options.resources;
-  if (resources && "profile" in resources) return resources.profile;
-  return emptyFontProfile;
+}): readonly string[] {
+  return controller.getUiSnapshot().file?.fontFamilies ?? emptyFontFamilies;
 }

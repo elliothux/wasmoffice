@@ -477,7 +477,6 @@ export class SpreadsheetDrawingPointer {
                 revision: gesture.revision,
                 layout: gesture.layout,
                 gesture: { handle, ...finalDelta, commit: true },
-                profile: latest.profile,
               });
               if (result.query) {
                 this.host.carryPictures?.(
@@ -592,7 +591,6 @@ export class SpreadsheetDrawingPointer {
                   this.client,
                   this.host.current().query,
                   object,
-                  this.host.current().profile,
                 );
             })
             .catch((error) => this.report(error));
@@ -657,7 +655,6 @@ export class SpreadsheetDrawingPointer {
                   now.query.revision,
                   now.query.sheet,
                   target,
-                  now.profile,
                 ),
               );
               if (button.matches(":focus")) this.host.focus();
@@ -674,7 +671,6 @@ export class SpreadsheetDrawingPointer {
                 gesture: rotate
                   ? { handle, dx: 0, dy: 0, rotation, commit: true }
                   : { handle, dx, dy, commit: true },
-                profile: now.profile,
               });
               if (result.query) this.host.assign(result.query);
             }

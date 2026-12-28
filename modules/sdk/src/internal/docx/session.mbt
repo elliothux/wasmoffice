@@ -242,7 +242,6 @@ fn collect_docx_image_keys(
 ///|
 pub fn DocxCore::export_pdf(
   self : DocxCore,
-  profile~ : Map[String, String] = Map([]),
   output_bytes~ : Int32 = @common.DefaultExportPdfBytes,
   images? : @layout.Images,
 ) -> Bytes raise @failure.Failure {
@@ -274,7 +273,7 @@ pub fn DocxCore::export_pdf(
   let raw_layout = @layout.paginate(
     self.probe,
     flow,
-    profile,
+    Map([]),
     active_images,
     source_versions=true,
     share_geometry=true,

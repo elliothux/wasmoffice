@@ -616,6 +616,32 @@ impl<'a> SceneCursor<'a> {
                 },
                 1,
             )),
+            OP_BITMAP_GLYPH => {
+                let rect = self.rect()?;
+                let key = self.string()?;
+                let interpolate = self.read_sampling()?;
+                let ppem_x = self.int()?;
+                let ppem_y = self.int()?;
+                let opacity = self.number()?;
+                if ppem_x < 0
+                    || ppem_y < 0
+                    || !opacity.is_finite()
+                    || !(0.0..=1.0).contains(&opacity)
+                {
+                    return Err(self.err("invalid scene bitmap glyph"));
+                }
+                Ok((
+                    DrawCommand::BitmapGlyph {
+                        rect,
+                        key,
+                        interpolate,
+                        ppem_x,
+                        ppem_y,
+                        opacity,
+                    },
+                    1,
+                ))
+            }
             OP_STYLE => Ok((
                 DrawCommand::Style {
                     style: self.style()?,

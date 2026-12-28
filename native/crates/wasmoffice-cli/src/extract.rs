@@ -615,7 +615,6 @@ fn extract_text(
             }))
         }
         Format::Pdf => {
-            let profile = session.profile();
             let text = if args.from.is_some() || args.to.is_some() {
                 let q = session
                     .call_json(&json!({ "operation": "queryPdf" }), &[])
@@ -644,7 +643,6 @@ fn extract_text(
                                     "operation": "extractPdfDocumentText",
                                     "revision": revision,
                                     "page": page,
-                                    "profile": profile,
                                 }),
                                 &[],
                             )
@@ -661,7 +659,6 @@ fn extract_text(
                         &json!({
                             "operation": "extractPdfDocumentText",
                             "revision": revision,
-                            "profile": profile,
                         }),
                         &[],
                     )
@@ -769,16 +766,15 @@ fn extract_one(engine: &Engine, path: &Path, args: &ExtractArgs) -> Result<Value
         engine,
         path,
         args.password.as_deref(),
-        args.font_dir.as_deref(),
+        args.font_pack.as_deref(),
     )?;
     let session = engine.open_session(format).map_err(CliError::from)?;
-    if let Some(dir) = &args.font_dir {
-        session.load_font_dir(dir).map_err(CliError::from)?;
+    if let Some(dir) = &args.font_pack {
+        session.load_font_pack(dir).map_err(CliError::from)?;
     }
     let open_opts = OpenSessionOptions {
         password: args.password.clone(),
         filename: path.file_name().and_then(|s| s.to_str()).map(ToOwned::to_owned),
-        profile: session.profile(),
         cancel: None,
     };
     let state = session.open_file(path, &open_opts).map_err(CliError::from)?;

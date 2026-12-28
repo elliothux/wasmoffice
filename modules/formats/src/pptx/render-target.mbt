@@ -271,7 +271,7 @@ pub fn Session::render_target(
       .next()
       .map(v => v.to_owned())
       .unwrap_or(key)
-    match @layout.font_profile_identity(base_profile, key) {
+    match effective_probe.resolve_font_identity(key) {
       Some(identity) => {
         let resolved_idx : Int32? = Some(effective_probe.font_index(identity)) catch {
           _ => None
@@ -498,21 +498,29 @@ pub fn Session::render_target(
     )
   }
   let mut scene_bytes = b""
+  let bmp_keys : Array[String] = []
   if rect is None && !transparent && !has_unloaded_font {
-    ignore(
-      self.preview_slide_drawing(
-        render_slide,
-        self.revision,
-        effective_probe,
-        render_profile,
-        effective_images,
-        keys=visible_keys,
-        save_scene=bytes => {
-          scene_bytes = bytes
-          0
-        },
-      ),
+    let batch = self.preview_slide_drawing(
+      render_slide,
+      self.revision,
+      effective_probe,
+      render_profile,
+      effective_images,
+      keys=visible_keys,
+      save_scene=bytes => {
+        scene_bytes = bytes
+        0
+      },
     )
+    if batch is { "images": Array(entries), .. } {
+      for entry in entries {
+        if entry is String(key) &&
+          key.has_prefix("bmp:") &&
+          !bmp_keys.contains(key) {
+          bmp_keys.push(key)
+        }
+      }
+    }
   } else {
     let render_approximations = Set([])
     let (page, _, diagnostics) = paint_slide(
@@ -585,7 +593,13 @@ pub fn Session::render_target(
       effective_images,
       clear=!transparent,
       glyph_raster=FractionalGlyphs,
+      probe=effective_probe,
     )
+    for key in @layout.drawing_bitmap_glyph_keys(regions) {
+      if !bmp_keys.contains(key) {
+        bmp_keys.push(key)
+      }
+    }
     scene_bytes = @layout.flat_scene(regions, wide=false)
   }
   let image_identities : Array[String] = []
@@ -632,6 +646,18 @@ pub fn Session::render_target(
           entry["rawBytes"] = Json(scratch)
         }
         image_dimensions.push(Json::object(entry))
+      }
+    }
+  }
+  for key in bmp_keys {
+    if !image_identities.contains(key) {
+      image_identities.push(key)
+      if effective_probe.bitmap_glyph_dimensions(key) is Some((w, h)) {
+        image_dimensions.push({
+          "key": Json(key),
+          "width": Json(w),
+          "height": Json(h),
+        })
       }
     }
   }

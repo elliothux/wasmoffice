@@ -18,7 +18,6 @@ pub(all) struct ReadXlsxScopeRequest {
   range : String?
   selection : Bool?
   includeHidden : Bool?
-  profile : @common.RequestProfile?
   pagination : @common.ScopePagination?
 }
 
@@ -31,7 +30,6 @@ pub extend ReadXlsxScopeRequest with @json.FromJson::{from_json}
 pub(all) struct AuditXlsxRequest {
   revision : @common.RequestInt
   sheet : String?
-  profile : @common.RequestProfile?
   budget : @common.AuditBudget?
 }
 

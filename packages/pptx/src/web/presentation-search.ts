@@ -18,7 +18,6 @@ export interface PresentationSearchResult extends PptxSearchResult {
 
 export function createPresentationSearch(host: {
   client(): PptxClient;
-  profile(): Record<string, string>;
   snapshot(): EditorSnapshot<PptxQuery>;
   run<T>(action: () => Promise<T>): Promise<T>;
   read<T>(action: () => Promise<T>): Promise<T>;
@@ -46,7 +45,6 @@ export function createPresentationSearch(host: {
             host.client(),
             result,
             host.snapshot(),
-            host.profile(),
             replacement,
             index,
           ),
@@ -82,7 +80,6 @@ export function replacePresentationMatches(
   client: PptxClient,
   result: PresentationSearchResult,
   snapshot: EditorSnapshot,
-  profile: Record<string, string>,
   replacement: string,
   index?: number,
 ): Promise<PptxQuery> {
@@ -94,7 +91,6 @@ export function replacePresentationMatches(
     text: result.text,
     options: result.options,
     replacement,
-    profile,
     ...(index === undefined ? {} : { index }),
   });
 }

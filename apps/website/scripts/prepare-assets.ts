@@ -117,7 +117,7 @@ async function generateSamples(): Promise<void> {
       "Internal Contact: demo@example.invalid",
       "",
       "Check 1: Confirm each per-format Wasm engine stays below the 16 MiB hard cap.",
-      "Check 2: Confirm every SHA-256 digest in asset-manifest.json passes verification.",
+      "Check 2: Confirm every SHA-256 digest in assets.manifest.json passes verification.",
       "Check 3: Confirm page rotation, reordering, deletion, and true redaction cleanup.",
       "Check 4: Confirm Worker boot and styleNonce work under same-origin strict CSP.",
     ],
@@ -285,7 +285,6 @@ async function addPptxBox(
       height: options.height,
       text: options.text,
     },
-    profile: {},
   });
   const afterSlide = (await deck.slides()).find((s) => s.id === slideId);
   const created = afterSlide?.objects.find((o) => !beforeIds.has(o.id));
@@ -307,7 +306,6 @@ async function addPptxBox(
       operation: "editPptxObjects",
       revision: deck.revision,
       change: { action: "fill", color: options.fill },
-      profile: {},
     });
   }
   if (options.stroke !== undefined) {
@@ -319,7 +317,6 @@ async function addPptxBox(
         color: options.stroke || null,
         width: options.strokeWidth ?? 1,
       },
-      profile: {},
     });
   }
   if (options.align) {
@@ -327,7 +324,6 @@ async function addPptxBox(
       operation: "editPptxObjects",
       revision: deck.revision,
       change: { action: "textAlign", alignment: options.align },
-      profile: {},
     });
   }
   if (options.text) {
@@ -342,7 +338,6 @@ async function addPptxBox(
           color: options.color ?? "F4F7F5",
         },
       },
-      profile: {},
     });
   }
 }
@@ -372,7 +367,6 @@ async function buildPitchDeck(targetPath: string): Promise<void> {
       revision: deck.revision,
       slide: slide1,
       change: { action: "size", width: 960, height: 540 },
-      profile: {},
     });
     await deck.execute({
       operation: "editPptxSlides",
@@ -382,7 +376,6 @@ async function buildPitchDeck(targetPath: string): Promise<void> {
         action: "background",
         value: { kind: "solid", color: "010907" },
       },
-      profile: {},
     });
     await addPptxBox(deck, slide1, {
       kind: "rect",
@@ -447,7 +440,6 @@ async function buildPitchDeck(targetPath: string): Promise<void> {
       revision: deck.revision,
       slide: slide1,
       change: { action: "add" },
-      profile: {},
     });
     const slide2 = await selectSlideByIndex(deck, 1);
     await deck.execute({
@@ -458,7 +450,6 @@ async function buildPitchDeck(targetPath: string): Promise<void> {
         action: "background",
         value: { kind: "solid", color: "04120E" },
       },
-      profile: {},
     });
     await addPptxBox(deck, slide2, {
       kind: "text",
@@ -536,7 +527,6 @@ async function buildQuarterlyReviewDeck(targetPath: string): Promise<void> {
       revision: deck.revision,
       slide: slide1,
       change: { action: "size", width: 960, height: 540 },
-      profile: {},
     });
     await deck.execute({
       operation: "editPptxSlides",
@@ -546,7 +536,6 @@ async function buildQuarterlyReviewDeck(targetPath: string): Promise<void> {
         action: "background",
         value: { kind: "solid", color: "061511" },
       },
-      profile: {},
     });
     await addPptxBox(deck, slide1, {
       kind: "text",
@@ -586,7 +575,6 @@ async function buildQuarterlyReviewDeck(targetPath: string): Promise<void> {
       revision: deck.revision,
       slide: slide1,
       change: { action: "add" },
-      profile: {},
     });
     const slide2 = await selectSlideByIndex(deck, 1);
     await deck.execute({
@@ -597,7 +585,6 @@ async function buildQuarterlyReviewDeck(targetPath: string): Promise<void> {
         action: "background",
         value: { kind: "solid", color: "010907" },
       },
-      profile: {},
     });
     await addPptxBox(deck, slide2, {
       kind: "text",
@@ -664,10 +651,10 @@ async function buildQuarterlyReviewDeck(targetPath: string): Promise<void> {
 }
 
 async function main() {
-  console.log("Copying SHA-256 verified WasmGC assets into public/wasmoffice ...");
+  console.log("Copying SHA-256 verified WasmGC assets into public/wasmoffice (without bundled fonts) ...");
   execFileSync(
     process.execPath,
-    [copyAssetsCli, "copy", "--out", assetsOut],
+    [copyAssetsCli, "copy", "--no-fonts", "--out", assetsOut],
     {
       cwd: repoRoot,
       stdio: "inherit",

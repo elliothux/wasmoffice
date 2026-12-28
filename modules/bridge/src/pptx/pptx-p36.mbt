@@ -47,7 +47,7 @@ let p36_handlers : Map[
       .bind(b => b.maxBytes)
       .map(v => v.value)
       .unwrap_or(524288)
-    let profile = command.profile.map(p => p.value).unwrap_or(Map([]))
+    let profile : Map[String, String] = Map([])
     session.audit(
       command.revision.value,
       slide_id=command.slide,

@@ -89,13 +89,12 @@ pub fn DocxHost::fill_template(
 ///|
 pub fn DocxHost::export_pdf(
   self : DocxHost,
-  profile~ : Map[String, String] = Map([]),
   output_bytes? : Int32,
   images? : @layout.Images,
 ) -> Bytes raise @failure.Failure {
   match output_bytes {
-    Some(limit) => self.inner.export_pdf(profile~, output_bytes=limit, images?)
-    None => self.inner.export_pdf(profile~, images?)
+    Some(limit) => self.inner.export_pdf(output_bytes=limit, images?)
+    None => self.inner.export_pdf(images?)
   }
 }
 
@@ -235,21 +234,14 @@ pub fn XlsxHost::recalculate(
 pub fn XlsxHost::export_pdf(
   self : XlsxHost,
   sheet? : String,
-  profile~ : Map[String, String] = Map([]),
   output_bytes? : Int32,
   revision? : Int32,
   images? : @layout.Images,
 ) -> Bytes raise @failure.Failure {
   match output_bytes {
     Some(limit) =>
-      self.inner.export_pdf(
-        sheet?,
-        profile~,
-        output_bytes=limit,
-        revision?,
-        images?,
-      )
-    None => self.inner.export_pdf(sheet?, profile~, revision?, images?)
+      self.inner.export_pdf(sheet?, output_bytes=limit, revision?, images?)
+    None => self.inner.export_pdf(sheet?, revision?, images?)
   }
 }
 
@@ -341,7 +333,6 @@ pub fn PptxHost::replace_all_text(
   slide? : String,
   match_case~ : Bool = true,
   whole_word~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> (Int32, Json) raise @failure.Failure {
   self.inner.replace_all_text(
@@ -350,7 +341,6 @@ pub fn PptxHost::replace_all_text(
     slide?,
     match_case~,
     whole_word~,
-    profile~,
     revision?,
   )
 }
@@ -371,7 +361,6 @@ pub fn PptxHost::export_pdf(
   self : PptxHost,
   all~ : Bool = true,
   hidden~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   output_bytes? : Int32,
   revision? : Int32,
   paper? : @pptx_model.PrintPaper,
@@ -382,14 +371,12 @@ pub fn PptxHost::export_pdf(
       self.inner.export_pdf(
         all~,
         hidden~,
-        profile~,
         output_bytes=limit,
         revision?,
         paper?,
         images?,
       )
-    None =>
-      self.inner.export_pdf(all~, hidden~, profile~, revision?, paper?, images?)
+    None => self.inner.export_pdf(all~, hidden~, revision?, paper?, images?)
   }
 }
 
@@ -494,10 +481,9 @@ pub fn PdfHost::extract_text(
   self : PdfHost,
   page? : Int32,
   page_id? : String,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> String raise @failure.Failure {
-  self.inner.extract_text(page?, page_id?, profile~, revision?)
+  self.inner.extract_text(page?, page_id?, revision?)
 }
 
 ///|
@@ -507,10 +493,9 @@ pub fn PdfHost::search(
   page? : Int32,
   page_id? : String,
   match_case~ : Bool = true,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> Json raise @failure.Failure {
-  self.inner.search(query, page?, page_id?, match_case~, profile~, revision?)
+  self.inner.search(query, page?, page_id?, match_case~, revision?)
 }
 
 ///|

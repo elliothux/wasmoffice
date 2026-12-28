@@ -61,7 +61,7 @@ let import_handlers : Map[
       indices,
       command.after,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
 }

@@ -2,7 +2,13 @@ import { constants as fsConstants } from "node:fs";
 import { open as fsOpen, type FileHandle } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DocumentError } from "@wasmoffice/wasm";
+import type {
+  FontBudgetConfig,
+  FontSource,
+  Woff2Decoder,
+} from "@wasmoffice/fonts";
+import type { SystemFontsOptions } from "@wasmoffice/fonts/node";
+import { DocumentError, type FontPolicyControlRequest } from "@wasmoffice/wasm";
 
 export interface RandomAccessReader {
   readonly size: number;
@@ -113,7 +119,11 @@ export interface NodeFontSource {
 
 export interface NodeOpenOptions {
   readonly fonts?: readonly NodeFontSource[];
-  readonly profile?: Readonly<Record<string, string>>;
+  readonly fontSources?: readonly FontSource[];
+  readonly fontPolicy?: FontPolicyControlRequest;
+  readonly systemFonts?: boolean | SystemFontsOptions;
+  readonly fontBudget?: Partial<FontBudgetConfig>;
+  readonly woff2Decoder?: Woff2Decoder;
   readonly password?: string;
   readonly date?: string;
   readonly signal?: AbortSignal;
@@ -125,7 +135,11 @@ export interface NodeOpenOptions {
 
 export interface NodeCreateOptions {
   readonly fonts?: readonly NodeFontSource[];
-  readonly profile?: Readonly<Record<string, string>>;
+  readonly fontSources?: readonly FontSource[];
+  readonly fontPolicy?: FontPolicyControlRequest;
+  readonly systemFonts?: boolean | SystemFontsOptions;
+  readonly fontBudget?: Partial<FontBudgetConfig>;
+  readonly woff2Decoder?: Woff2Decoder;
   readonly date?: string;
   readonly width?: number;
   readonly height?: number;

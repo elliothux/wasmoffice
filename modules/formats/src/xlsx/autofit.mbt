@@ -31,7 +31,8 @@ fn fit_number_row_height(
   style : @layout.TextStyle,
   work : FitWork,
 ) -> Double? raise @failure.Failure {
-  guard @layout.font_profile_identity(profile, style.font) is Some(identity) else {
+  ignore(profile)
+  guard probe.resolve_font_identity(style.font) is Some(identity) else {
     return None
   }
   let font = probe.font_index(identity)

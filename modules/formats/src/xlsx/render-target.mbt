@@ -454,6 +454,7 @@ fn Session::render_sheet_page_target(
     primitives,
     probe.font_info(),
     images,
+    probe~,
     trailing_metadata_complete=true,
   )
 }
@@ -907,6 +908,7 @@ pub fn Session::render_sheet_target(
     primitives,
     fonts,
     images,
+    probe?=font_res.map(pair => pair.0),
     trailing_metadata_complete=trailing_meta_complete,
   )
 }

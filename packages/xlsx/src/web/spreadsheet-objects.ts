@@ -40,7 +40,6 @@ function chartRectAt(layout: XlsxViewport, id: string, x: number, y: number) {
 /** Sheet structure and drawings use the host's draft barrier and ordered queue. */
 export function createSpreadsheetObjects(
   client: XlsxClient,
-  profile: Record<string, string>,
   surface: SpreadsheetCanvas,
   host: DrawingPreviewHost,
 ) {
@@ -50,7 +49,6 @@ export function createSpreadsheetObjects(
       operation: "shapesXlsx",
       revision,
       sheet,
-      profile,
     });
   }
   function writeShape(id: string, settings: XlsxShapeSettings) {
@@ -61,7 +59,6 @@ export function createSpreadsheetObjects(
       sheet,
       id,
       settings,
-      profile,
     });
   }
   function setShape(
@@ -86,7 +83,7 @@ export function createSpreadsheetObjects(
     );
   }
   return {
-    anglePreview: createAnglePreview(client, profile, surface, host),
+    anglePreview: createAnglePreview(client, surface, host),
     pivots() {
       return host.read(() => {
         const { revision, sheet } = host.state();
@@ -145,7 +142,6 @@ export function createSpreadsheetObjects(
           revision: host.state().revision,
           sheet: host.state().sheet,
           settings: settings,
-          profile: profile,
         }),
       );
     },
@@ -156,7 +152,6 @@ export function createSpreadsheetObjects(
           revision: host.state().revision,
           sheet: host.state().sheet,
           settings: settings,
-          profile: profile,
         }),
       );
     },
@@ -168,7 +163,6 @@ export function createSpreadsheetObjects(
           sheet: host.state().sheet,
           id: id,
           frame: frame,
-          profile: profile,
         }),
       );
     },
@@ -180,7 +174,6 @@ export function createSpreadsheetObjects(
           sheet: host.state().sheet,
           id: id,
           frame: frame,
-          profile: profile,
         }),
       );
     },
@@ -196,7 +189,6 @@ export function createSpreadsheetObjects(
             sheet,
             revision: host.state().revision,
             rotation: (rotation + 21600000) % 21600000,
-            profile,
           });
         },
         false,
@@ -254,7 +246,6 @@ export function createSpreadsheetObjects(
           operation: "getXlsxChart",
           revision: host.state().revision,
           sheet: host.state().sheet,
-          profile: profile,
         }),
       );
     },
@@ -271,7 +262,6 @@ export function createSpreadsheetObjects(
           settings: settings,
           width: width,
           height: height,
-          profile: profile,
         }),
       );
     },
@@ -292,7 +282,6 @@ export function createSpreadsheetObjects(
           title: title,
           width: width,
           height: height,
-          profile: profile,
         }),
       );
     },
@@ -304,7 +293,6 @@ export function createSpreadsheetObjects(
           sheet: host.state().sheet,
           id: id,
           settings: settings,
-          profile: profile,
         }),
       );
     },
@@ -326,7 +314,6 @@ export function createSpreadsheetObjects(
           series,
           point,
           color,
-          profile,
         });
       }, false);
     },
@@ -338,7 +325,6 @@ export function createSpreadsheetObjects(
           sheet: host.state().sheet,
           id: id,
           settings: settings,
-          profile: profile,
         }),
       );
     },
@@ -349,7 +335,6 @@ export function createSpreadsheetObjects(
           revision: host.state().revision,
           sheet: host.state().sheet,
           id: id,
-          profile: profile,
         }),
       );
     },
@@ -371,7 +356,6 @@ export function createSpreadsheetObjects(
           width: width,
           height: height,
           text: text,
-          profile: profile,
         }),
       );
     },
@@ -390,7 +374,6 @@ export function createSpreadsheetObjects(
           revision: host.state().revision,
           sheet: host.state().sheet,
           id: id,
-          profile: profile,
         }),
       );
     },
@@ -458,7 +441,6 @@ export function createSpreadsheetObjects(
             operation: "picturesXlsx",
             revision: host.state().revision,
             sheet: host.state().sheet,
-            profile: profile,
           }),
         commit,
       );
@@ -480,7 +462,6 @@ export function createSpreadsheetObjects(
           width: width,
           height: height,
           bytes: bytes,
-          profile: profile,
           name: name,
           description: description,
         });
@@ -496,7 +477,6 @@ export function createSpreadsheetObjects(
           sheet: state.sheet,
           id: id,
           bytes: bytes,
-          profile: profile,
         });
       });
     },
@@ -517,7 +497,6 @@ export function createSpreadsheetObjects(
               operation: "picturesXlsx",
               revision: state.revision,
               sheet,
-              profile,
             });
             const picture = catalog.items.find((item) => item.id === id);
             if (!picture) return state;
@@ -531,7 +510,6 @@ export function createSpreadsheetObjects(
             sheet,
             id,
             settings: next,
-            profile,
           });
         },
         typeof settings !== "function",
@@ -545,7 +523,6 @@ export function createSpreadsheetObjects(
           revision: host.state().revision,
           sheet: host.state().sheet,
           id: id,
-          profile: profile,
         }),
       );
     },

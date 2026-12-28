@@ -10,7 +10,7 @@ let drawing_handlers : Map[
       command.sheet,
       command.objectId,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "drawingFragmentImageXlsx": (context, session, input) => {
@@ -34,7 +34,7 @@ let drawing_handlers : Map[
       command.sheet,
       command.fragment,
       context.probe,
-      command.profile.value,
+      Map([]),
       images=context.images,
     )
   },
@@ -67,7 +67,7 @@ let drawing_handlers : Map[
       command.id,
       command.rotation.value,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "drawingGestureXlsx": (context, session, input) => {
@@ -85,7 +85,7 @@ let drawing_handlers : Map[
       command.dy.value,
       command.commit,
       context.probe,
-      command.profile.value,
+      Map([]),
       images=context.images,
       viewport=xlsx_drawing_viewport(input),
       rotation=command.rotation.map(angle => angle.value),
@@ -106,7 +106,7 @@ let drawing_handlers : Map[
       command.additive,
       command.commit,
       context.probe,
-      command.profile.value,
+      Map([]),
       images=context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -124,7 +124,7 @@ let drawing_handlers : Map[
       command.y.value,
       command.commit,
       context.probe,
-      command.profile.value,
+      Map([]),
       images=context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -135,7 +135,7 @@ let drawing_handlers : Map[
       command.revision.value,
       command.sheet,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "pictureResourceXlsx": (context, session, input) => {
@@ -152,6 +152,13 @@ let drawing_handlers : Map[
   },
   "prepareImageXlsx": (context, session, input) => {
     let command : @proto.PrepareImageXlsxRequest = @common.request(input)
+    if command.key.has_prefix("bmp:") {
+      return @common.bitmap_glyph_response(
+        context.output,
+        context.probe,
+        command.key,
+      )
+    }
     let display = command.encodedImages == Some(true)
     try {
       if display {
@@ -212,7 +219,7 @@ let drawing_handlers : Map[
       command.height.value,
       context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
       context.probe,
-      command.profile.value,
+      Map([]),
       name=command.name,
       description=command.description,
       images=context.images,
@@ -226,7 +233,7 @@ let drawing_handlers : Map[
       command.id,
       context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
       context.probe,
-      command.profile.value,
+      Map([]),
       images=context.images,
     )
   },
@@ -247,7 +254,7 @@ let drawing_handlers : Map[
       settings.name,
       settings.description,
       context.probe,
-      command.profile.value,
+      Map([]),
       crop=picture_crop_values(settings.crop),
     )
   },
@@ -258,7 +265,7 @@ let drawing_handlers : Map[
       command.sheet,
       command.id,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
 }

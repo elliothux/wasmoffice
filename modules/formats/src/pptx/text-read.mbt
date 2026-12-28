@@ -73,6 +73,15 @@ fn text_style(
   } else {
     "latin"
   }
+  let sym_char = text
+    .iter()
+    .any(ch => ch.to_int() >= 0xf000 && ch.to_int() <= 0xf0ff)
+  let base_lang = attribute(sources, "lang").unwrap_or("")
+  let language = if font_kind != "latin" {
+    attribute(sources, "altLang").unwrap_or(base_lang)
+  } else {
+    base_lang
+  }
   let family = for source in sources {
     // A shape's theme font reference overrides inherited character fonts.
     if source.node.name == "fontRef" {
@@ -83,18 +92,35 @@ fn text_style(
       }
       break kind + (if font_kind == "latin" { "lt" } else { font_kind })
     }
+    if sym_char &&
+      source.child("sym") is Some(font) &&
+      font.node.attribute("typeface") is Some(value) &&
+      !value.is_empty() {
+      break value
+    }
     if source.child(font_kind) is Some(font) &&
       font.node.attribute("typeface") is Some(value) &&
       !value.is_empty() {
       break value
     }
+    if source.child("sym") is Some(font) &&
+      font.node.attribute("typeface") is Some(value) &&
+      !value.is_empty() {
+      break value
+    }
   } nobreak {
-    for font in children(sources, "latin") {
+    for font in children(sources, "sym") {
       if font.node.attribute("typeface") is Some(name) && !name.is_empty() {
         break name
       }
     } nobreak {
-      default_font
+      for font in children(sources, "latin") {
+        if font.node.attribute("typeface") is Some(name) && !name.is_empty() {
+          break name
+        }
+      } nobreak {
+        default_font
+      }
     }
   }
   let source_color = text_source_color(theme, sources, approximate~)
@@ -153,6 +179,7 @@ fn text_style(
     spacing: spacing / 100,
     kerning: "none",
     fontLeading: true,
+    language,
     caps: caps == "all",
     script: if baseline > 0 {
       "superscript"

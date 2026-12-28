@@ -311,7 +311,6 @@ async function authorizeIfRemote(
 export interface ApplyPdfOcrOptions extends NodeCallOptions {
   readonly pageIds: readonly string[];
   readonly language?: string | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly budgets?: Partial<NodeProviderBudgets> | undefined;
   readonly authorizeRemote?: NodeAuthorizeRemoteCallback | undefined;
   readonly imageProvider?: NodeOcrImageProvider | undefined;
@@ -347,7 +346,6 @@ export async function applyPdfOcrWithProvider(
   const allPages = await pdf.pages(options);
   const language = options.language ?? "und";
   const requestId = globalThis.crypto.randomUUID();
-  const profile = options.profile ?? {};
   const startRevision = handle.revision;
 
   return runWithDeadline(budgets.timeoutMs, options.signal, async (signal) => {
@@ -485,7 +483,6 @@ export async function applyPdfOcrWithProvider(
             revision: tx.revision,
             pageId,
             items,
-            profile,
             language: response.language ?? language,
           });
           tx.setRevision(res.revision);
@@ -795,7 +792,6 @@ export function insertDocxProviderCitation(
   entry: NodeCitationEntry,
   options?: NodeCallOptions & {
     readonly allowStaticFallback?: boolean | undefined;
-    readonly profile?: Readonly<Record<string, string>> | undefined;
   },
 ): Promise<
   Omit<ProtocolInsertDocxProviderCitationResult, "state"> & {
@@ -822,9 +818,8 @@ export function insertDocxProviderCitation(
         url: entry.url,
         displayText: entry.displayText,
         allowStaticFallback: options?.allowStaticFallback ?? false,
-        profile: options?.profile ?? {},
       },
-      { ...options, ensureBundledFonts: true },
+      options,
     );
     if (res.inserted) tx.setRevision(res.state.revision);
     return res;

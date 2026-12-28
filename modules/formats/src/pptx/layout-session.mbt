@@ -43,7 +43,8 @@ pub fn Session::layout(
   guard self.sequence < 2147483647 else {
     @failure.reject("limit-exceeded", "Layout identity exhausted")
   }
-  let regions = document.drawing(images, glyph_raster=FractionalGlyphs)
+  let regions = document.drawing(images, glyph_raster=FractionalGlyphs, probe~)
+  @layout.append_bitmap_glyph_images(resources, regions)
   self.sequence += 1
   let result : Json = {
     "id": self.sequence,

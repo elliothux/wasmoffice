@@ -183,6 +183,102 @@ public final class WasmOfficeSession implements AutoCloseable {
         }
     }
 
+    /**
+     * Checks whether a raw bridge response JSON is an ABI 20 Pull pending envelope
+     * ({@code {"ok":false,"pending":{...}}}).
+     */
+    public static boolean isPendingEnvelope(String responseJson) {
+        if (responseJson == null) {
+            return false;
+        }
+        String compact = responseJson.replaceAll("\\s+", "");
+        return compact.startsWith("{\"ok\":false,\"pending\":{")
+                || (compact.startsWith("{\"pending\":{") && compact.endsWith(",\"ok\":false}"));
+    }
+
+    public String setFontCatalog(String sourceKey, String kind, String manifestJson, String trust) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"operation\":\"setFontCatalog\",\"sourceKey\":")
+                .append(jsonQuote(sourceKey))
+                .append(",\"kind\":")
+                .append(jsonQuote(kind));
+        if (trust != null && !trust.isEmpty()) {
+            sb.append(",\"trust\":").append(jsonQuote(trust));
+        }
+        sb.append(",\"manifestJson\":").append(jsonQuote(manifestJson)).append('}');
+        return callJson(sb.toString());
+    }
+
+    public String setFontPolicy(String policyJson) {
+        String trimmed = policyJson == null ? "{}" : policyJson.trim();
+        if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+            throw new WasmOfficeException("invalid-arg", "invalid-arg", "policyJson must be a JSON object");
+        }
+        String body = trimmed.substring(1, trimmed.length() - 1).trim();
+        String req = body.isEmpty()
+                ? "{\"operation\":\"setFontPolicy\"}"
+                : "{\"operation\":\"setFontPolicy\"," + body + "}";
+        return callJson(req);
+    }
+
+    public String getFontSnapshot() {
+        return callJson("{\"operation\":\"getFontSnapshot\"}");
+    }
+
+    public String supplyFontResource(
+            int operationId, int requestId, String status, byte[] fontBytes, String reason) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"operation\":\"supplyFontResource\",\"operationId\":")
+                .append(operationId)
+                .append(",\"requestId\":")
+                .append(requestId)
+                .append(",\"status\":")
+                .append(jsonQuote(status));
+        if (fontBytes != null) {
+            sb.append(",\"bytes\":0");
+        }
+        if (reason != null && !reason.isEmpty()) {
+            sb.append(",\"reason\":").append(jsonQuote(reason));
+        }
+        sb.append('}');
+        return fontBytes != null ? callJson(sb.toString(), fontBytes) : callJson(sb.toString());
+    }
+
+    public String resumeFontOperation(int operationId) {
+        return callJson("{\"operation\":\"resumeFontOperation\",\"operationId\":" + operationId + "}");
+    }
+
+    public String cancelFontOperation(int operationId) {
+        return callJson("{\"operation\":\"cancelFontOperation\",\"operationId\":" + operationId + "}");
+    }
+
+    private static String jsonQuote(String value) {
+        String raw = value == null ? "" : value;
+        StringBuilder out = new StringBuilder(raw.length() + 2);
+        out.append('"');
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            switch (ch) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\b' -> out.append("\\b");
+                case '\f' -> out.append("\\f");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (ch < 0x20) {
+                        out.append(String.format("\\u%04x", (int) ch));
+                    } else {
+                        out.append(ch);
+                    }
+                }
+            }
+        }
+        out.append('"');
+        return out.toString();
+    }
+
     @Override
     public synchronized void close() {
         if (ctx == null || ctx.equals(MemorySegment.NULL)) {

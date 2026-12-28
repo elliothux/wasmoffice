@@ -12,7 +12,7 @@ pub const TILE_REPLAY_WORK: i64 = 1_048_576;
 pub const MAX_TILE_REPETITIONS: i64 = 4_096;
 pub const MAX_CHART_NESTING_DEPTH: usize = 32;
 
-// All 25 ODC2 draw opcodes (0..=13, 15..=25; opcode 14 is unused/reserved).
+// All 26 ODC2 draw opcodes (0..=13, 15..=26; opcode 14 is unused/reserved).
 pub const OP_FILL_RECT: i32 = 0;
 pub const OP_GRADIENT_RECT: i32 = 1;
 pub const OP_RADIAL_GRADIENT_RECT: i32 = 2;
@@ -38,6 +38,7 @@ pub const OP_RECTANGLE_DASHED_PATH: i32 = 22;
 pub const OP_TEXT_RULE: i32 = 23;
 pub const OP_IMAGE_ROW: i32 = 24;
 pub const OP_IMAGE_FRAME: i32 = 25;
+pub const OP_BITMAP_GLYPH: i32 = 26;
 
 // Path segment opcodes.
 pub const PATH_MOVE: i32 = 0;

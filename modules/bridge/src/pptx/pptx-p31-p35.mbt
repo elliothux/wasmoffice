@@ -128,11 +128,7 @@ let p31_p35_handlers : Map[
         )
       None => []
     }
-    let profile = command.profile.map(p => p.value).unwrap_or(Map([]))
-    let options : Json = {
-      "label": Json(command.label),
-      "profile": @common.profile_to_json(profile),
-    }
+    let options : Json = { "label": Json(command.label) }
     let fingerprint = @common.candidate_fingerprint(
       command.commands,
       attachments,
@@ -148,7 +144,7 @@ let p31_p35_handlers : Map[
         command.label,
         command.commands,
         probe=Some(context.probe),
-        profile~,
+        profile=Map([]),
         attachments~,
         dry_run=true,
       )
@@ -170,7 +166,7 @@ let p31_p35_handlers : Map[
       command.label,
       command.commands,
       probe=Some(context.probe),
-      profile~,
+      profile=Map([]),
       attachments~,
       dry_run~,
     )

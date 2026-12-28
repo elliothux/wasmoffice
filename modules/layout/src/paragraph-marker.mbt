@@ -56,7 +56,9 @@ fn TextProbe::paragraph_marker(
     }.validate()
     None
   } else {
-    guard font_profile_identity(profile, style.font) is Some(identity) else {
+    ignore(profile)
+    guard self.resolve_font_identity(style.font, language=style.language)
+      is Some(identity) else {
       @failure.reject(
         "missing-font",
         "Missing marker font profile mapping: " + style.font,
@@ -91,16 +93,17 @@ fn TextProbe::paragraph_marker(
     self.shape(
       painted,
       style.render_size(),
-      "und",
+      shape_run_language(style.language),
       primary=font,
       base=if paragraph.rtl { 1 } else { 0 },
       kerning=style.kerning,
     )
   })
+  let allow_missing = missing_glyphs || self.policy.mode is @fonts.Interactive
   guard batch
     .map(b => {
       b.diagnostics.is_empty() ||
-      (missing_glyphs && b.can_paint_missing_glyphs())
+      (allow_missing && b.can_paint_missing_glyphs())
     })
     .unwrap_or(true) else {
     @failure.reject("missing-glyph", "Paragraph marker requires every glyph")
@@ -121,12 +124,18 @@ fn TextProbe::paragraph_marker(
       font
     } else {
       guard paragraph.spans.get(0) is Some(span) &&
-        font_profile_identity(profile, span.style.font) is Some(identity) else {
+        self.resolve_font_identity(span.style.font, language=style.language)
+        is Some(identity) else {
         @failure.reject("missing-font", "Missing image marker suffix font")
       }
       self.font_index(identity)
     }
-    self.shape(" ", style.render_size(), "und", primary=font).width
+    self.shape(
+      " ",
+      style.render_size(),
+      shape_run_language(style.language),
+      primary=font,
+    ).width
   } else {
     0.0
   }

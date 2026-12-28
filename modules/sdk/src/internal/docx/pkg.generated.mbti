@@ -18,7 +18,7 @@ type DocxCore
 pub fn DocxCore::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn DocxCore::close(Self) -> Unit
 pub fn DocxCore::create(budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, probe? : @layout.TextProbe) -> Self raise @failure.Failure
-pub fn DocxCore::export_pdf(Self, profile? : Map[String, String], output_bytes? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn DocxCore::export_pdf(Self, output_bytes? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
 pub fn DocxCore::extract_text(Self) -> String raise @failure.Failure
 pub fn DocxCore::fill_template(Self, Array[(String, String)], revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
 pub fn DocxCore::from_model(@wasmoffice/formats/docx.Session, @layout.TextProbe) -> Self

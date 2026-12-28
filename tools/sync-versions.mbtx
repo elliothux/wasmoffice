@@ -8,9 +8,9 @@ import {
 
 ///|
 let public_npm_packages : Array[String] = [
-  "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "vue",
-  "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
-  "dsh-wasmoffice", "collaboration", "collaboration-server",
+  "wasm", "fonts", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+  "vue", "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp",
+  "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
 ]
 
 ///|

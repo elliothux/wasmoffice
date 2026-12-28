@@ -33,14 +33,14 @@ export async function loadCollabRuntime(
         { readFile },
         { fileURLToPath },
         { collaborationBuildId, sdkAbi },
-        { assetManifest },
+        { assetsManifest },
         { loadEngine },
         { CollaborationWasmSession, instantiateCollaboration },
       ] = await Promise.all([
         import("node:fs/promises"),
         import("node:url"),
         import("@wasmoffice/wasm/engine-source"),
-        import("@wasmoffice/wasm/asset-manifest"),
+        import("@wasmoffice/wasm/assets.manifest"),
         import("@wasmoffice/wasm/loader"),
         import("@wasmoffice/wasm/collaboration"),
       ]);
@@ -48,10 +48,10 @@ export async function loadCollabRuntime(
       const buf = await readFile(fileURLToPath(import.meta.resolve(specifier)));
       const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       const actual = sha256Hex(bytes);
-      const entry = assetManifest.collaboration;
+      const entry = assetsManifest.collaboration;
       if (
         !entry ||
-        assetManifest.abi !== sdkAbi ||
+        assetsManifest.abi !== sdkAbi ||
         actual !== collaborationBuildId ||
         actual !== entry.sha256
       ) {

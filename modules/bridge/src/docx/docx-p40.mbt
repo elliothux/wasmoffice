@@ -95,7 +95,7 @@ let p40_handlers : Map[
       revision,
       entry,
       probe=context.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=context.images,
     )
     if result is Object(obj) && obj.get("state") is Some(state) {

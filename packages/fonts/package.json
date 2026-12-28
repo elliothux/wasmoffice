@@ -1,0 +1,49 @@
+{
+  "name": "@wasmoffice/fonts",
+  "version": "0.0.5",
+  "description": "Font manifest validation, single-flight hub, caching, and browser/Node/DSH source adapters for wasmoffice.",
+  "keywords": [
+    "wasmoffice",
+    "fonts",
+    "woff2",
+    "sfnt",
+    "ttc",
+    "office"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/fonts"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/assets/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "src",
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/types/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./dsh": {
+      "types": "./dist/types/dsh.d.ts",
+      "default": "./dist/dsh.js"
+    }
+  },
+  "dependencies": {},
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

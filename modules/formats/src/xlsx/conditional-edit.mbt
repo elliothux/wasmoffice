@@ -69,14 +69,17 @@ fn Session::commit_conditional(
         values,
         work,
       )
-      let identity = @layout.font_profile_identity(profile, style.font).unwrap_or_error(
-        @failure.Failure(
-          code="missing-font",
-          part="",
-          offset=-1,
-          message="Missing font profile mapping: " + style.font,
-        ),
-      )
+      ignore(profile)
+      let identity = probe
+        .resolve_font_identity(style.font)
+        .unwrap_or_error(
+          @failure.Failure(
+            code="missing-font",
+            part="",
+            offset=-1,
+            message="Missing font profile mapping: " + style.font,
+          ),
+        )
       ignore(probe.font_index(identity))
     }
   }

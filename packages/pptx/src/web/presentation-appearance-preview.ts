@@ -21,7 +21,7 @@ type Preview =
     }
   | Omit<
       Extract<PptxOutputCommand, { operation: "previewShapeAdjustmentPptx" }>,
-      "revision" | "slide" | "profile"
+      "revision" | "slide"
     >;
 
 interface Draft {
@@ -40,7 +40,6 @@ export class PresentationAppearancePreview {
 
   constructor(
     private readonly client: PptxClient,
-    private readonly profile: Record<string, string>,
     private readonly queue: CommandQueue,
     private readonly state: () => PptxQuery | undefined,
     private readonly draw: (layout?: PptxPrintLayout) => Promise<void>,
@@ -113,7 +112,6 @@ export class PresentationAppearancePreview {
             return;
           const drawing = await this.client.execute({
             ...request.preview,
-            profile: this.profile,
             slide: state.slide,
             revision: state.revision,
           });

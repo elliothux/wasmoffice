@@ -156,6 +156,7 @@ fn font_resource(
   profile : Map[String, String],
   diagnostics : Array[String],
 ) -> SourceFont raise {
+  ignore(profile)
   let fonts = get(document, resources, "Font")
   let object = get(
     document,
@@ -337,7 +338,7 @@ fn font_resource(
         probe.add_source_font(bytes, identity)
       },
     )
-  } else if @layout.font_profile_identity(profile, base) is Some(identity) {
+  } else if supplied.resolve_font_identity(base) is Some(identity) {
     substituted = true
     diagnostics.push("Explicit font substitution: " + base)
     let key = "pdf-substitute-" + identity

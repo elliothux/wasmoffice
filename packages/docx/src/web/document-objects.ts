@@ -23,7 +23,6 @@ export type DocumentMathExpressions = DocxMathExpressions & {
 export type DocumentMathScripts = DocxMathScripts & { documentId: string };
 export function createDocumentObjects(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: DocumentHost,
 ) {
   let inkOptions: DocxInkTool = { tool: "select", color: "174CA0", width: 2 };
@@ -54,7 +53,6 @@ export function createDocumentObjects(
           operation: "editChart",
           revision: host.snapshot().revision,
           chart: { ...value, action: "insert" },
-          profile: profile,
         }),
       );
     },
@@ -90,7 +88,6 @@ export function createDocumentObjects(
               : "action" in value
                 ? { ...value, id }
                 : { ...value, action: "update", id },
-          profile: profile,
         });
       });
     },
@@ -109,7 +106,6 @@ export function createDocumentObjects(
           operation: "editMath",
           revision: host.snapshot().revision,
           math: { ...value, action: "insert", display },
-          profile: profile,
         }),
       );
     },
@@ -135,7 +131,6 @@ export function createDocumentObjects(
             value === null
               ? { action: "delete", id }
               : { ...value, action: "update", id },
-          profile: profile,
         });
       });
     },
@@ -154,7 +149,6 @@ export function createDocumentObjects(
           operation: "editMathScript",
           revision: host.snapshot().revision,
           script: { ...value, action: "insert" },
-          profile: profile,
         }),
       );
     },
@@ -180,7 +174,6 @@ export function createDocumentObjects(
             value === null
               ? { action: "delete", id }
               : { ...value, action: "update", id },
-          profile: profile,
         });
       });
     },
@@ -199,7 +192,6 @@ export function createDocumentObjects(
           operation: "editMathFraction",
           revision: host.snapshot().revision,
           fraction: { ...value, action: "insert" },
-          profile: profile,
         }),
       );
     },
@@ -225,7 +217,6 @@ export function createDocumentObjects(
             value === null
               ? { action: "delete", id }
               : { ...value, action: "update", id },
-          profile: profile,
         });
       });
     },
@@ -243,7 +234,6 @@ export function createDocumentObjects(
           operation: "editShape",
           revision: revision,
           shape: shape,
-          profile: profile,
         }),
       );
     },
@@ -261,7 +251,6 @@ export function createDocumentObjects(
           operation: "editPicture",
           revision: revision,
           picture: picture,
-          profile: profile,
         }),
       );
     },

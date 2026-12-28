@@ -15,7 +15,6 @@ import type {
 /** Formatting shares the editor's current selection, grouping and history barriers. */
 export function createDocumentFormatting(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: {
     state(): EditState;
     selection(): DocxSelection;
@@ -38,7 +37,6 @@ export function createDocumentFormatting(
         revision: host.state().revision,
         selection: host.selection(),
         format,
-        profile,
       });
     }, focus);
   const commands = {
@@ -159,7 +157,6 @@ export function createDocumentFormatting(
           operation: "setThemeFonts",
           revision: host.state().revision,
           fonts: fonts,
-          profile: profile,
         }),
       );
     },

@@ -15,6 +15,7 @@
   "dependencies": {
     "@wasmoffice/agent-core": "workspace:*",
     "@wasmoffice/docx": "workspace:*",
+    "@wasmoffice/fonts": "workspace:*",
     "@wasmoffice/node": "workspace:*",
     "@wasmoffice/pdf": "workspace:*",
     "@wasmoffice/pptx": "workspace:*",

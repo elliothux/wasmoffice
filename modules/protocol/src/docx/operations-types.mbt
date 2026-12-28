@@ -85,7 +85,6 @@ pub(all) struct ExtractDocxTextResult {
 ///|
 #derive(@json.FromJson)
 pub(all) struct ExportDocxDocumentPdfRequest {
-  profile : @common.RequestProfile?
   outputBytes : @common.RequestInt?
 }
 

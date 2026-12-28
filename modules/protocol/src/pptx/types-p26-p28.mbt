@@ -32,7 +32,6 @@ pub(all) struct RenderPptxTargetRequest {
   allowHidden : Bool?
   transparent : Bool?
   strictFonts : Bool?
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -73,7 +72,6 @@ pub(all) struct ExtractPptxBlocksRequest {
   includeNotes : Bool?
   includeMaster : Bool?
   measureRange : PptxMeasureTextRange?
-  profile : @common.RequestProfile?
 }
 
 ///|

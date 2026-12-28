@@ -49,6 +49,7 @@
     "@wasmoffice/copilot": "workspace:*",
     "@wasmoffice/devtools": "workspace:*",
     "@wasmoffice/dsh-wasmoffice": "workspace:*",
+    "@wasmoffice/fonts": "workspace:*",
     "@wasmoffice/ui": "workspace:*",
     "@tailwindcss/cli": "4.3.3",
     "@tailwindcss/vite": "4.3.3",

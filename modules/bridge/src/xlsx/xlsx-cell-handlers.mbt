@@ -169,7 +169,7 @@ let cell_handlers : Map[
       command.width.value,
       command.height.value,
       context.probe,
-      command.profile.value,
+      Map([]),
       reveal=command.reveal,
       images=context.images,
       slicer_hover=xlsx_slicer_hover(input),
@@ -269,7 +269,7 @@ let cell_handlers : Map[
       command.first.value,
       command.last.value,
       context.probe,
-      command.profile.value,
+      Map([]),
       rows=command.axis == "rows",
     )
   },

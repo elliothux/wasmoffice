@@ -9,9 +9,17 @@ fn clean_font(
   info : @layout.FontInfo,
   probe : @layout.TextProbe,
 ) -> Bytes raise {
-  guard font_table(source, 0x4f532f32U) is Some(policy) &&
-    policy.length() >= 78 &&
-    (font_short(policy, 8) & 0x0302) == 0 else {
+  guard font_table(source, 0x4f532f32U) is Some(policy) && policy.length() >= 78 else {
+    raise @pdfcore.HardError("Original font does not permit clean embedding")
+  }
+  let os2_version = font_short(policy, 0)
+  let fs_type_raw = font_short(policy, 8)
+  let (perms, _) = @fonts.font_permissions_from_os2(
+    Some(os2_version),
+    Some(fs_type_raw),
+    is_collection=false,
+  )
+  guard perms.redaction_rebuild else {
     raise @pdfcore.HardError("Original font does not permit clean embedding")
   }
   let ids = subset.remap.remapped_gids()

@@ -157,7 +157,6 @@ function errorText(error: unknown): string {
  */
 export function createDocxProofingCitation(
   client: DocxP40CommandClient,
-  profile: Record<string, string>,
   host: DocxProofingHost,
 ) {
   let providers: DocxHostProviders | undefined;
@@ -577,7 +576,6 @@ export function createDocxProofingCitation(
             url: entry.url,
             displayText: entry.displayText,
             allowStaticFallback: options?.allowStaticFallback ?? false,
-            profile,
           }),
         );
         if (result.inserted) {

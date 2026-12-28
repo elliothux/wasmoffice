@@ -14,6 +14,7 @@ preferred_target = "wasm-gc"
 
 import {
   "wasmoffice/core@0.0.5",
+  "wasmoffice/fonts@0.0.5",
   "wasmoffice/harfbuzz@0.1.0",
   "moonbit-community/bidi@0.5.2",
   "Milky2018/moon_cosmic@0.3.10",

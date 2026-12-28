@@ -69,7 +69,7 @@ pub fn Session::measure_text_range(
         .next()
         .map(v => v.to_owned())
         .unwrap_or(key)
-      match @layout.font_profile_identity(base_profile, key) {
+      match effective_probe.resolve_font_identity(key) {
         Some(identity) => {
           let resolved_ok = try {
             ignore(effective_probe.font_index(identity))

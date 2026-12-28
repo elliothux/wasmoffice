@@ -46,9 +46,10 @@ fn PdfTransaction::fill_option_field(
   value : Json,
   supplied : @layout.TextProbe,
   profile : Map[String, String],
+  font_identity~ : String? = None,
 ) -> Unit raise {
   if field.kind == "list" {
-    return self.fill_list_field(field, value, supplied, profile)
+    return self.fill_list_field(field, value, supplied, profile, font_identity~)
   }
   guard value is String(chosen) &&
     (chosen.is_empty() || field.options.any(option => option.0 == chosen)) else {
@@ -96,6 +97,7 @@ fn PdfTransaction::fill_option_field(
         text,
         supplied,
         profile,
+        font_identity~,
       )
       self.objects[number] = self
         .object(number)
@@ -121,6 +123,7 @@ fn PdfTransaction::fill_list_field(
   value : Json,
   supplied : @layout.TextProbe,
   profile : Map[String, String],
+  font_identity~ : String? = None,
 ) -> Unit raise {
   guard value is Array(values) && values.length() <= field.options.length() else {
     @failure.reject(
@@ -156,6 +159,7 @@ fn PdfTransaction::fill_list_field(
       "",
       supplied,
       profile,
+      font_identity~,
     )
     self.objects[number] = self
       .object(number)

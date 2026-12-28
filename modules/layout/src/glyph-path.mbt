@@ -32,13 +32,10 @@ pub fn TextProbe::source_glyph_path(
     @failure.reject("missing-font", "Unknown source font")
   }
   let pen : GlyphPathPen = { path: [], current: (0, 0), overflow: false, }
-  let funcs = @draw.DrawFuncs::new()
-  funcs.set_move_to(
-    Some((pen : GlyphPathPen, _, x, y) => pen.append(Move(x, y), x, y)),
-  )
-  funcs.set_line_to(Some((pen, _, x, y) => pen.append(Line(x, y), x, y)))
-  funcs.set_quadratic_to(
-    Some((pen, _, a, b, x, y) => {
+  let callbacks : OutlinePenCallbacks = {
+    move_to: (x, y) => pen.append(Move(x, y), x, y),
+    line_to: (x, y) => pen.append(Line(x, y), x, y),
+    quad_to: (a, b, x, y) => {
       let (p, q) = pen.current
       pen.append(
         Cubic(
@@ -52,13 +49,11 @@ pub fn TextProbe::source_glyph_path(
         x,
         y,
       )
-    }),
-  )
-  funcs.set_cubic_to(
-    Some((pen, _, a, b, c, d, x, y) => pen.append(Cubic(a, b, c, d, x, y), x, y)),
-  )
-  funcs.set_close_path(Some((pen, _) => pen.append(Close, 0, 0)))
-  guard font.font.draw_glyph_or_fail(glyph, funcs, pen) is Ok(true) else {
+    },
+    curve_to: (a, b, c, d, x, y) => pen.append(Cubic(a, b, c, d, x, y), x, y),
+    close: () => pen.append(Close, 0, 0),
+  }
+  guard draw_font_glyph_outline(font, glyph, callbacks) is Ok(true) else {
     @failure.reject("malformed-font", "Glyph outline parsing failed")
   }
   guard !pen.overflow else {

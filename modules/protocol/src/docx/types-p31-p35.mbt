@@ -91,7 +91,6 @@ pub(all) struct ExecuteBatchDocxRequest {
   revision : @common.RequestInt
   label : String
   commands : Array[Json]
-  profile : @common.RequestProfile?
   attachments : @common.AttachmentSlot?
   dryRun : Bool?
   candidateId : String?

@@ -86,6 +86,8 @@ pub const TextParagraphUnits : Int32 = 4096
 
 pub fn compare_pptx_session(Session, Session, diff_budget? : PptxDiffBudget, same_origin? : Bool) -> PptxDiffSession raise @failure.Failure
 
+pub fn decode_bitmap_glyph_rgba(@layout.TextProbe, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
+
 pub fn media_checksum(Int64) -> UInt32 raise @failure.Failure
 
 pub fn verifies_upload_raster(Bytes) -> Bool

@@ -78,12 +78,11 @@ pub fn DocxSession::fill_template(
 ///|
 pub fn DocxSession::export_pdf(
   self : DocxSession,
-  profile~ : Map[String, String] = Map([]),
   output_bytes? : Int32,
 ) -> Bytes raise @failure.Failure {
   match output_bytes {
-    Some(limit) => self.inner.export_pdf(profile~, output_bytes=limit)
-    None => self.inner.export_pdf(profile~)
+    Some(limit) => self.inner.export_pdf(output_bytes=limit)
+    None => self.inner.export_pdf()
   }
 }
 

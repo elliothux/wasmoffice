@@ -3,7 +3,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
-const int kExpectedAbiVersion = 19;
+const int kExpectedAbiVersion = 20;
 const String kExpectedSdkVersion = '0.0.5';
 const int kInputByteBudget = 268435456;
 

@@ -336,7 +336,7 @@ export async function runDeckCommand(
       const outPath = resolve(cwd, requireFlag(parsed, "out"));
       const renderDir = firstFlag(parsed, "render-dir");
       const scale = parseNumberFlag(parsed, "scale");
-      const fontDir = firstFlag(parsed, "font-dir");
+      const fontPack = firstFlag(parsed, "font-pack");
       const manager = await loadSnapshot(statePath, cwd);
       const built = manager.build();
       if (!built.ok) {
@@ -364,7 +364,8 @@ export async function runDeckCommand(
           {
             outDir: resolve(cwd, renderDir),
             scale,
-            fontDir: fontDir !== undefined ? resolve(cwd, fontDir) : undefined,
+            fontPack:
+              fontPack !== undefined ? resolve(cwd, fontPack) : undefined,
           },
         );
         thumbnails = rendered.map((r) => ({
@@ -393,7 +394,7 @@ export async function runDeckCommand(
       const outlinePath = firstFlag(parsed, "outline");
       const renderDir = firstFlag(parsed, "render-dir");
       const scale = parseNumberFlag(parsed, "scale");
-      const fontDir = firstFlag(parsed, "font-dir");
+      const fontPack = firstFlag(parsed, "font-pack");
 
       const rawSpec = await readJsonFile(specPath, cwd);
       const styleOverride = await loadStyleArg(styleArg, cwd);
@@ -455,7 +456,8 @@ export async function runDeckCommand(
           {
             outDir: resolve(cwd, renderDir),
             scale,
-            fontDir: fontDir !== undefined ? resolve(cwd, fontDir) : undefined,
+            fontPack:
+              fontPack !== undefined ? resolve(cwd, fontPack) : undefined,
           },
         );
         thumbnails = rendered.map((r) => ({
@@ -528,10 +530,10 @@ export async function runDeckCommand(
       const inputPath = resolve(cwd, requireFlag(parsed, "input"));
       const outDir = resolve(cwd, requireFlag(parsed, "out-dir"));
       const scale = parseNumberFlag(parsed, "scale");
-      const fontDir = firstFlag(parsed, "font-dir");
+      const fontPack = firstFlag(parsed, "font-pack");
       const files = await renderPptxFileThumbnails(inputPath, outDir, {
         scale,
-        fontDir: fontDir !== undefined ? resolve(cwd, fontDir) : undefined,
+        fontPack: fontPack !== undefined ? resolve(cwd, fontPack) : undefined,
       });
       return {
         ok: true,

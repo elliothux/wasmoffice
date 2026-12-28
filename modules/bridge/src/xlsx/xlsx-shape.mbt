@@ -45,7 +45,7 @@ let shape_handlers : Map[
       command.revision.value,
       command.sheet,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "insertShapeXlsx": (context, session, input) => {
@@ -58,7 +58,7 @@ let shape_handlers : Map[
       command.height.value,
       command.text,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "setShapeXlsx": (context, session, input) => {
@@ -69,7 +69,7 @@ let shape_handlers : Map[
       command.id,
       shape_settings_value(command.settings),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "deleteShapeXlsx": (context, session, input) => {
@@ -79,7 +79,7 @@ let shape_handlers : Map[
       command.sheet,
       command.id,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
 }

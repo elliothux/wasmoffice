@@ -61,7 +61,7 @@ let field_handlers : Map[
       command.page,
       field_spec_value(command.spec),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },
@@ -74,7 +74,7 @@ let field_handlers : Map[
       field_spec_value(command.spec),
       field_widgets_value(command.widgets),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
     .stringify()
   },
@@ -109,7 +109,7 @@ let field_handlers : Map[
         command.field,
         command.value,
         context.probe,
-        command.profile.value,
+        Map([]),
       ),
     )
     .stringify()

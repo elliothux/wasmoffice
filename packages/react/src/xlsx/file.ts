@@ -10,7 +10,7 @@ import type {
 import { checkDocumentInput, resolveDocumentInput } from "@wasmoffice/ui/file";
 import {
   documentFailure,
-  registerFonts,
+  initializeFontPull,
 } from "@wasmoffice/web-core/connection";
 import {
   DocumentError,
@@ -64,7 +64,6 @@ export async function prepareFile(
   let stage: DocumentStage = "worker";
   const abort = () => client?.dispose();
   signal.addEventListener("abort", abort, { once: true });
-  let profile: Record<string, string> = {};
   try {
     stage = "engine";
     const resources = await resolveBrowserResources(
@@ -72,7 +71,6 @@ export async function prepareFile(
       options.resources,
       signal,
     );
-    profile = { ...resources.profile };
     stage = "worker";
     const connection = (client = await XlsxClient.open(
       resources.engine,
@@ -121,19 +119,35 @@ export async function prepareFile(
       });
     }
     stage = "font";
-    await registerFonts(connection, resources.fonts, signal);
+    await initializeFontPull(
+      connection,
+      {
+        ...(resources.fontSources !== undefined
+          ? { fontSources: resources.fontSources }
+          : {}),
+        ...(resources.fontsManifestUrl !== undefined
+          ? { fontsManifestUrl: resources.fontsManifestUrl }
+          : {}),
+        ...(resources.bundledFontsManifestSha256 !== undefined
+          ? {
+              bundledFontsManifestSha256: resources.bundledFontsManifestSha256,
+            }
+          : {}),
+      },
+      resources.fonts,
+      signal,
+    );
     const recoveryStatus = await connection.enableRecovery({
       format: "xlsx",
       name: document.name,
       source,
-      profile,
       scope: options.recovery,
       signal,
     });
     stage = "layout";
     file = {
       format: "xlsx",
-      editor: await SpreadsheetEditor.mount(surface, connection, profile),
+      editor: await SpreadsheetEditor.mount(surface, connection),
     };
     if (contentVersion !== undefined) {
       file.editor.setContentVersion(contentVersion);
@@ -149,7 +163,6 @@ export async function prepareFile(
     return {
       ...opened,
       ...(originalBytes ? { originalBytes } : {}),
-      profile: Object.freeze({ ...profile }),
       originalName: isDelimited
         ? document.name.replace(/\.(csv|tsv)$/i, ".xlsx")
         : document.name,

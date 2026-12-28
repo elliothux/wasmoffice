@@ -24,11 +24,9 @@ export const docxMathCommands = {
     {
       revision,
       math,
-      profile = {},
     }: {
       revision: number;
       math: DocxMathEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxMathEdit(math);
@@ -36,7 +34,6 @@ export const docxMathCommands = {
       operation: "editDocxMath",
       revision,
       math,
-      profile,
     });
   },
   mathFractions(session: DocxRuntime, { revision }: { revision: number }) {
@@ -56,11 +53,9 @@ export const docxMathCommands = {
     {
       revision,
       fraction,
-      profile = {},
     }: {
       revision: number;
       fraction: DocxFractionEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxFractionEdit(fraction);
@@ -68,7 +63,6 @@ export const docxMathCommands = {
       operation: "editDocxMathFraction",
       revision,
       fraction,
-      profile,
     });
   },
   editMathScript(
@@ -76,11 +70,9 @@ export const docxMathCommands = {
     {
       revision,
       script,
-      profile = {},
     }: {
       revision: number;
       script: DocxScriptEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxScriptEdit(script);
@@ -88,7 +80,6 @@ export const docxMathCommands = {
       operation: "editDocxMathScript",
       revision,
       script,
-      profile,
     });
   },
 };

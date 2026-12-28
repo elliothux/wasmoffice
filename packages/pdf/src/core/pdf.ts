@@ -9,6 +9,7 @@ import type { WasmExports } from "@wasmoffice/wasm";
 import {
   WasmSession,
   checkByteInput,
+  isFontPendingResult,
   type InputLimits,
 } from "@wasmoffice/wasm/abi/session";
 
@@ -249,6 +250,7 @@ function decodePdfOutput<C extends PdfCommand>(
   value: unknown,
   decode: (slot: number) => Uint8Array,
 ): PdfResult<C> {
+  if (isFontPendingResult(value)) return value as PdfResult<C>;
   if (command.operation === "renderPdfPage") {
     const { spans, ...layout } = value as Omit<PdfLayout, "spans"> & {
       spans: [

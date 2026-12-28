@@ -33,13 +33,13 @@ USAGE:
   wasmoffice-agent tools [--mode compact|full] [--allow-writes] [--allow-screenshots] [--workspace <dir>] [--doc <path>] [--json]
   wasmoffice-agent skills [--skills-dir <dir>] [--get <name>] [--json]
   wasmoffice-agent mcp [--workspace <dir>] [--doc <path>...] [--allow-writes] [--allow-screenshots] [--mode compact|full] [--skills-dir <dir>]
-  wasmoffice-agent deck build --spec <file> --out <pptx> [--style <preset|file>] [--outline <file>] [--render-dir <dir>] [--scale <n>] [--font-dir <dir>] [--json]
+  wasmoffice-agent deck build --spec <file> --out <pptx> [--style <preset|file>] [--outline <file>] [--render-dir <dir>] [--scale <n>] [--font-pack <dir>] [--json]
   wasmoffice-agent deck start --style <preset|file> --outline <file> --state <state.json> [--json]
   wasmoffice-agent deck page --state <state.json> --index <n> (--spec <file> | --svg <file>) [--json]
   wasmoffice-agent deck commit --state <state.json> --out <pptx> [--render-dir <dir>] [--json]
   wasmoffice-agent deck replace --state <state.json> --index <n> (--spec <file> | --svg <file>) --out <pptx> [--json]
   wasmoffice-agent deck audit --state <state.json> [--json]
-  wasmoffice-agent deck render --input <pptx> --out-dir <dir> [--scale <n>] [--font-dir <dir>] [--json]
+  wasmoffice-agent deck render --input <pptx> --out-dir <dir> [--scale <n>] [--font-pack <dir>] [--json]
   wasmoffice-agent chat --prompt <text> [--provider deepseek|openai|custom] [--model <id>] [--base-url <url>] [--api-key-env <name>] [--mock-script <file>] [--workspace <dir>] [--doc <path>] [--allow-writes] [--max-turns <n>] [--skills-dir <dir>] [--skill <name>] [--json]
 `;
 
@@ -239,7 +239,7 @@ export async function runCli(
     if (command === "mcp") {
       const parsed = parseFlags(
         rest,
-        new Set(["workspace", "doc", "mode", "skills-dir", "font-dir"]),
+        new Set(["workspace", "doc", "mode", "skills-dir", "font-pack"]),
         BOOLEAN_FLAGS,
       );
       const workspaceDir = resolve(cwd, getOne(parsed, "workspace") ?? cwd);
@@ -258,7 +258,7 @@ export async function runCli(
       const runtime = createDocumentRuntime({
         workspace,
         skills: registry,
-        fontDir: getOne(parsed, "font-dir"),
+        fontPack: getOne(parsed, "font-pack"),
       });
       const policy = await runtime.buildPolicy({
         allowWrites,
@@ -299,7 +299,7 @@ export async function runCli(
           "index",
           "render-dir",
           "scale",
-          "font-dir",
+          "font-pack",
           "input",
         ]),
         BOOLEAN_FLAGS,

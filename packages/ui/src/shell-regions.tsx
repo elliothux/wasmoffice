@@ -6,12 +6,7 @@ import { Details, Zoom } from "./panels.js";
 import { Icon } from "./icons.js";
 import { AccentIcon, type AccentIconName } from "./accent-icons.js";
 import { messages } from "./messages.js";
-import {
-  editorFontProfile,
-  type EditorHost,
-  type EditorSlots,
-  type PanelSlot,
-} from "./types.js";
+import { type EditorHost, type EditorSlots, type PanelSlot } from "./types.js";
 import {
   EditorCommandButton,
   EditorCommandProvider,
@@ -510,8 +505,7 @@ function SaveButton<E extends EditorHost>({
 export function Notices<E extends EditorHost>({
   controller,
 }: Pick<ShellProps<E>, "controller">) {
-  const [dismissed, setDismissed] = useState<string>();
-  const { file, locale, loading, saving } = useEditorSlice(
+  const { locale, loading, saving } = useEditorSlice(
     controller.store,
     "shell",
     identity,
@@ -551,7 +545,6 @@ export function Notices<E extends EditorHost>({
       !!document?.paused ||
       document?.recoveryResult === "running",
   );
-  const documentId = file?.editor.getSnapshot().documentId;
   const t = messages(locale);
   const damaged = recoveryNeeded || viewDegraded;
   const recoveryText =
@@ -564,12 +557,6 @@ export function Notices<E extends EditorHost>({
           : result === "restored"
             ? t.recoveryRestored
             : undefined;
-  const warning =
-    documentId &&
-    dismissed !== documentId &&
-    Object.keys(editorFontProfile(controller)).some(
-      (key) => key === "*" || key.startsWith("*|"),
-    );
   return (
     <>
       {(damaged ||
@@ -618,21 +605,6 @@ export function Notices<E extends EditorHost>({
                 {t.saveConfirmed}
               </button>
             )}
-        </div>
-      )}
-      {warning && (
-        <div className="wasmoffice-notice">
-          <AccentIcon name="triangle-alert" />
-          <span role="status">{t.fontFallbackWarning}</span>
-          <button
-            type="button"
-            className="wasmoffice-icon-command"
-            aria-label={t.dismiss}
-            title={t.dismiss}
-            onClick={() => setDismissed(documentId)}
-          >
-            <Icon name="close" />
-          </button>
         </div>
       )}
     </>

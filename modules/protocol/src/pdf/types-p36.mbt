@@ -16,7 +16,6 @@ pub(all) struct ReadPdfScopeRequest {
   revision : @common.RequestInt
   page : @common.RequestInt?
   pageId : String?
-  profile : @common.RequestProfile?
   pagination : @common.ScopePagination?
 }
 
@@ -29,7 +28,6 @@ pub extend ReadPdfScopeRequest with @json.FromJson::{from_json}
 pub(all) struct AuditPdfRequest {
   revision : @common.RequestInt
   page : @common.RequestInt?
-  profile : @common.RequestProfile?
   budget : @common.AuditBudget?
 }
 

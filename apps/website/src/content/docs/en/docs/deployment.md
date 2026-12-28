@@ -12,12 +12,12 @@ Static hosts (such as Cloudflare Workers / R2, Nginx, or object storage) should 
   Content-Type: application/wasm
   Cache-Control: public, max-age=3600
 
-/wasmoffice/asset-manifest.json
+/wasmoffice/assets.manifest.json
   Content-Type: application/json; charset=utf-8
   Cache-Control: no-cache
 ```
 
-Keep unhashed manifest entrypoints revalidating, while versioned or hashed chunks can use long-lived immutable caching.
+Keep unhashed manifest entrypoints revalidating, while versioned or hashed chunks can use long-lived immutable caching. If you serve the slimmed offline fallback font (`LiberationSans-Regular.ttf`) instead of passing `--no-fonts`, revalidate `/wasmoffice/fonts/fonts.manifest.json` with `Cache-Control: no-cache` as well.
 
 ## Strict CSP policy
 
@@ -27,7 +27,7 @@ The following same-origin policy is verified in Chrome:
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-<per-response-nonce>'; connect-src 'self'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'
 ```
 
-Generate a fresh `nonce` on every HTML response and pass the same value to the editor `styleNonce` option for Shadow DOM styles and Base UI popovers. On-demand `collaboration.wasm` and `*-import.wasm` modules use the same `/*.wasm` MIME and cache rules; add your collaboration server origin (`wss://...`) to `connect-src` when enabling real-time collaboration.
+Generate a fresh `nonce` on every HTML response and pass the same value to the editor `styleNonce` option for Shadow DOM styles and Base UI popovers. On-demand `collaboration.wasm` and `*-import.wasm` modules use the same `/*.wasm` MIME and cache rules; add your collaboration server origin (`wss://...`) to `connect-src` when enabling real-time collaboration. When loading official font packs or hosted site fonts from `https://fonts.wasmoffice.dev` (as `wasmoffice.dev` does), include `https://fonts.wasmoffice.dev` in both `connect-src` and `font-src`.
 
 ## Remote HTTP Range documents
 

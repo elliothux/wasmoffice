@@ -128,7 +128,7 @@ fn Session::rebind_master_slides(
         continue
       }
       guard probe is Some(probe) &&
-        @layout.font_profile_identity(profile, key) is Some(identity) else {
+        probe.resolve_font_identity(key) is Some(identity) else {
         @failure.reject(
           "missing-font",
           "Missing replacement master font profile: " + key,

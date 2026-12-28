@@ -437,7 +437,6 @@ export class NodePluginHost {
 
 export interface TransactionOptions {
   readonly signal?: AbortSignal | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly attachments?: readonly Uint8Array[] | undefined;
   readonly trackingAuthor?: string | undefined;
   readonly trackingDate?: string | undefined;
@@ -481,7 +480,6 @@ export interface TransactionPreview extends TransactionResult {
   readonly baseRevision: number;
   readonly commands: readonly PluginCommandRecord[];
   readonly attachments: readonly Uint8Array[];
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly trackingAuthor?: string | undefined;
   readonly trackingDate?: string | undefined;
 }
@@ -490,7 +488,6 @@ export interface CollectedBatch {
   readonly baseRevision: number;
   readonly commands: PluginCommandRecord[];
   readonly attachments: Uint8Array[];
-  readonly profile: Readonly<Record<string, string>> | undefined;
   readonly trackingAuthor: string | undefined;
   readonly trackingDate: string | undefined;
 }
@@ -722,7 +719,6 @@ export async function collectBatchCommands(
     baseRevision,
     commands: finalCommands,
     attachments,
-    profile: options?.profile,
     trackingAuthor: options?.trackingAuthor,
     trackingDate: options?.trackingDate,
   };
@@ -736,7 +732,6 @@ export function buildBatchWireCommand(
   packedAttachments: Uint8Array | undefined,
   dryRun: boolean,
   candidateId: string | undefined,
-  profile: Readonly<Record<string, string>> | undefined,
   trackingAuthor?: string | undefined,
   trackingDate?: string | undefined,
 ): Record<string, unknown> {
@@ -750,9 +745,6 @@ export function buildBatchWireCommand(
       : {}),
     dryRun,
     ...(candidateId !== undefined ? { candidateId } : {}),
-    ...(profile !== undefined && (format === "docx" || format === "pptx")
-      ? { profile }
-      : {}),
     ...(format === "docx" && trackingAuthor !== undefined
       ? { trackingAuthor }
       : {}),

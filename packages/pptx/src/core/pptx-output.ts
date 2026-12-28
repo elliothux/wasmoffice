@@ -55,7 +55,6 @@ export type PptxOutputCommand =
       operation: "previewPptx";
       revision: number;
       slide: string;
-      profile: Record<string, string>;
       currentImages?: boolean;
     }
   | {
@@ -64,13 +63,11 @@ export type PptxOutputCommand =
       slide: string;
       action: "fillOpacity" | "strokeOpacity" | "imageOpacity";
       opacity: number;
-      profile: Record<string, string>;
     }
   | ({
       operation: "previewShapeAdjustmentPptx";
       revision: number;
       slide: string;
-      profile: Record<string, string>;
     } & Pick<
       Extract<PptxObjectEdit, { action: "shapeAdjustment" }>,
       "name" | "value"
@@ -80,7 +77,6 @@ export type PptxOutputCommand =
       resizeFrame?: boolean;
       revision: number;
       slide: string;
-      profile: Record<string, string>;
       crop: readonly [left: number, top: number, right: number, bottom: number];
     }
   | {
@@ -89,7 +85,6 @@ export type PptxOutputCommand =
       all: boolean;
       hidden: boolean;
       paper?: PptxPrintPaper;
-      profile: Record<string, string>;
     }
   | {
       operation: "exportPptxPdf";
@@ -97,6 +92,5 @@ export type PptxOutputCommand =
       all: boolean;
       hidden: boolean;
       paper?: PptxPrintPaper;
-      profile: Record<string, string>;
       outputBytes?: number | undefined;
     };

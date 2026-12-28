@@ -19,7 +19,6 @@ export type PresentationObjectChange =
 export function createPresentationObjectEdits(
   client: PptxClient,
   surface: PresentationCanvas,
-  profile: Record<string, string>,
   host: {
     state(): PptxQuery;
     changed(next: PptxQuery): Promise<void>;
@@ -34,7 +33,6 @@ export function createPresentationObjectEdits(
       operation: "editPptxObjects",
       revision: state.revision,
       change,
-      profile,
     });
     await host.changed(next);
   }

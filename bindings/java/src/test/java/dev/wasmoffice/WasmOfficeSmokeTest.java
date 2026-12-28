@@ -10,7 +10,7 @@ import java.util.Optional;
 public final class WasmOfficeSmokeTest {
     public static void main(String[] args) {
         WasmOfficeEngine engine = WasmOfficeEngine.load();
-        if (engine.abiVersion() != 19 || !WasmOfficeEngine.EXPECTED_SDK_VERSION.equals(engine.sdkVersion())) {
+        if (engine.abiVersion() != 20 || !WasmOfficeEngine.EXPECTED_SDK_VERSION.equals(engine.sdkVersion())) {
             throw new AssertionError("Unexpected ABI/SDK: " + engine.abiVersion() + " / " + engine.sdkVersion());
         }
 

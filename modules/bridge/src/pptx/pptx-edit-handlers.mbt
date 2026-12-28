@@ -10,7 +10,7 @@ let edit_handlers : Map[
       command.slide,
       pptx_slide_edit(context.inputs, command.change),
       probe=context.probe,
-      profile=command.profile.value,
+      profile=Map([]),
     )
   },
   "editPptxObjects": (context, session, input) => {
@@ -19,7 +19,7 @@ let edit_handlers : Map[
       command.revision.value,
       pptx_object_edit(context.inputs, command.change),
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "replacePptxObjectImage": (context, _session, input) => {
@@ -58,7 +58,7 @@ let edit_handlers : Map[
       command.revision.value,
       command.text,
       context.probe,
-      command.profile.value,
+      Map([]),
       candidate_id=command.candidateId.map(value => value.value),
       input_group=command.inputGroup.map(value => value.value),
     )
@@ -69,7 +69,7 @@ let edit_handlers : Map[
       command.revision.value,
       command.backward,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "undoPptx": (context, _session, input) => {
@@ -92,7 +92,7 @@ let edit_handlers : Map[
       command.revision.value,
       command.dateTime,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "followPptxHyperlink": (_context, session, input) => {
@@ -109,7 +109,7 @@ let edit_handlers : Map[
       command.revision.value,
       command.fragment,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "pastePptxObjects": (context, session, input) => {
@@ -118,7 +118,7 @@ let edit_handlers : Map[
       command.revision.value,
       command.fragment,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "objectFragmentImagesPptx": (context, session, input) => {

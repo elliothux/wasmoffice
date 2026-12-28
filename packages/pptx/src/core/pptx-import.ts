@@ -26,7 +26,6 @@ export type PptxImportCommand =
       bytes: Uint8Array;
       indices: number[];
       after: string;
-      profile: Record<string, string>;
     };
 
 export function checkPptxImportInput(

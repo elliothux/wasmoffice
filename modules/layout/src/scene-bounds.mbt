@@ -167,6 +167,11 @@ fn scene_paint_bounds(
             clip,
           )
         }
+      BitmapGlyph(image, ..) =>
+        bounds.add(
+          SceneBounds::rect(matrix, image.x, image.y, image.width, image.height),
+          clip,
+        )
       Path(path, _, stroke, width)
       | DashedPath(path, _, stroke, width, _)
       | RectangleDashedPath(path, _, stroke, width, _)

@@ -109,12 +109,10 @@ export const xlsxCommentCommands = {
     {
       revision,
       sheet,
-      profile,
       outputBytes,
     }: {
       revision?: number | undefined;
       sheet?: string | undefined;
-      profile?: Record<string, string> | undefined;
       outputBytes?: number | undefined;
     },
   ): Uint8Array {
@@ -122,7 +120,6 @@ export const xlsxCommentCommands = {
       operation: "exportXlsxDocumentPdf",
       ...(revision === undefined ? {} : { revision }),
       ...(sheet === undefined ? {} : { sheet }),
-      ...(profile === undefined ? {} : { profile }),
       ...(outputBytes === undefined ? {} : { outputBytes }),
     });
   },

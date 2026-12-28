@@ -95,6 +95,8 @@ pub const TextBoxTextUnits : Int32 = 32767
 
 pub const TextCommandUnits : Int32 = 65536
 
+pub fn decode_bitmap_glyph_rgba(@layout.TextProbe, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
+
 pub fn verifies_upload_raster(Bytes) -> Bool
 
 // Errors
@@ -617,7 +619,7 @@ pub fn Session::insert_section_break(Self, Int32, String, probe~ : @layout.TextP
 pub fn Session::insert_shape(Self, Int32, String, Double, Double, String, String, Double, text? : String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_table(Self, Int32, Selection, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_word_art(Self, Int32, String, String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::inspect_full(Self, profile? : Map[String, String], quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
+pub fn Session::inspect_full(Self, profile? : Map[String, String], probe? : @layout.TextProbe, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::list_catalog(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::list_custom_objects(Self, revision? : Int32, ns? : String) -> @json.Json raise @failure.Failure
 pub fn Session::markup_images(Self, Int32, String, String, mode? : String, encode_image? : (Bytes) -> @json.Json, prepare_pixels? : Bool) -> @json.Json raise @failure.Failure

@@ -23,7 +23,7 @@ import {
 } from "@wasmoffice/ui/file";
 import {
   documentFailure,
-  registerFonts,
+  initializeFontPull,
 } from "@wasmoffice/web-core/connection";
 import {
   buildCommitEventFromResult,
@@ -159,7 +159,6 @@ export async function prepareFile(
   let stage: DocumentStage = "worker";
   const abort = () => client?.dispose();
   signal.addEventListener("abort", abort, { once: true });
-  let profile: Record<string, string> = {};
   try {
     stage = "engine";
     const resources = await resolveBrowserResources(
@@ -167,7 +166,6 @@ export async function prepareFile(
       options.resources,
       signal,
     );
-    profile = { ...resources.profile };
     stage = "worker";
     const connection = (client = await FoundationClient.open(
       resources.engine,
@@ -229,7 +227,24 @@ export async function prepareFile(
       );
     }
     stage = "font";
-    await registerFonts(connection, resources.fonts, signal);
+    await initializeFontPull(
+      connection,
+      {
+        ...(resources.fontSources !== undefined
+          ? { fontSources: resources.fontSources }
+          : {}),
+        ...(resources.fontsManifestUrl !== undefined
+          ? { fontsManifestUrl: resources.fontsManifestUrl }
+          : {}),
+        ...(resources.bundledFontsManifestSha256 !== undefined
+          ? {
+              bundledFontsManifestSha256: resources.bundledFontsManifestSha256,
+            }
+          : {}),
+      },
+      resources.fonts,
+      signal,
+    );
     const recoveryScope =
       isMarkup && markupKind !== undefined
         ? deriveMarkupRecoveryScope(
@@ -244,14 +259,13 @@ export async function prepareFile(
       format: "docx",
       name: document.name,
       source,
-      profile,
       scope: recoveryScope,
       signal,
     });
     stage = "layout";
     file = {
       format: "docx",
-      editor: await DocumentEditor.create(surface, connection, profile, signal),
+      editor: await DocumentEditor.create(surface, connection, signal),
     };
     if (contentVersion !== undefined) {
       file.editor.setContentVersion(contentVersion);
@@ -285,7 +299,6 @@ export async function prepareFile(
     return {
       ...opened,
       ...(!isMarkup && originalBytes ? { originalBytes } : {}),
-      profile: Object.freeze({ ...profile }),
       originalName: isMarkup ? importedDocxName(document.name) : document.name,
       imported: isMarkup || pinned?.imported === true,
       draftCanSave: false,
@@ -310,7 +323,6 @@ export async function prepareFile(
       previewTransaction: (label, fn, txOptions) =>
         connection.previewTransaction(label, fn, {
           revision: opened.editor.getSnapshot().revision,
-          profile,
           ...(txOptions?.trackingAuthor !== undefined
             ? { trackingAuthor: txOptions.trackingAuthor }
             : {}),
@@ -321,7 +333,6 @@ export async function prepareFile(
       commitPreview: async (preview) => {
         const result = await connection.commitPreview(preview, {
           revision: opened.editor.getSnapshot().revision,
-          profile,
         });
         if (result.committed && result.changed) await opened.editor.resume();
         return result;

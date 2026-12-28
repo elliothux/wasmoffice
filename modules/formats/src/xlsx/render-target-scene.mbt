@@ -196,6 +196,7 @@ fn finish_render_scene(
   primitives : Array[@layout.PositionedPrimitive],
   fonts : Array[@layout.FontInfo],
   images_opt : @layout.Images?,
+  probe? : @layout.TextProbe,
   trailing_metadata_complete? : Bool,
 ) -> (Json, Bytes) raise @failure.Failure {
   let images = match images_opt {
@@ -221,12 +222,18 @@ fn finish_render_scene(
     clear=!transparent,
     stroke_raster=CoverageStroke,
     glyph_raster=CoverageGlyphs,
+    probe?,
   )
   let scene = @layout.flat_scene(regions, wide=true)
   let image_ids = document.drawing_images(images)
+  @layout.append_bitmap_glyph_images(image_ids, regions)
   let image_dims : Array[Json] = []
   for id in image_ids {
-    if !id.has_prefix("unavailable:") &&
+    if id.has_prefix("bmp:") {
+      if probe.bind(p => p.bitmap_glyph_dimensions(id)) is Some((w, h)) {
+        image_dims.push({ "key": Json(id), "width": Json(w), "height": Json(h) })
+      }
+    } else if !id.has_prefix("unavailable:") &&
       images.get_by_identity(id) is Some(resource) &&
       resource.width > 0 &&
       resource.height > 0 {
@@ -355,13 +362,29 @@ fn Session::resolve_render_fonts(
           subs.push(make_font_sub(fk, fallback_id, "missing-mapped-face"))
         }
       None =>
-        match @layout.font_profile_identity(profile, fk) {
+        match probe.resolve_font_identity(fk) {
           Some(id) => {
             if strict_fonts {
-              @failure.reject(
-                "missing-font",
-                "Missing exact font mapping in strict_fonts mode: " + fk,
-              )
+              let loaded_family = match
+                (Some(probe.font_index(id)) catch { _ => None }) {
+                Some(idx) => probe.font_family(idx) catch { _ => "" }
+                None => ""
+              }
+              let base_family = fk
+                .split("|")
+                .next()
+                .map(v => v.to_owned())
+                .unwrap_or(fk)
+              if id != fk &&
+                (
+                  loaded_family.is_empty() ||
+                  loaded_family.to_lower() != base_family.to_lower()
+                ) {
+                @failure.reject(
+                  "missing-font",
+                  "Missing exact font mapping in strict_fonts mode: " + fk,
+                )
+              }
             }
             if probe_has_font(probe, id) {
               subs.push(make_font_sub(fk, id, "profile-fallback"))

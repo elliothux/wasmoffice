@@ -164,13 +164,16 @@ test "R4 C-12 measure_text_range honors explicit bold font profile matching sele
     assert_true((mw - (max_x - min_x)).abs() < 1.0e-6)
     assert_true((mh - (max_y - min_y)).abs() < 1.0e-6)
   }
-  // Confirm bold profile differs from regular-only fallback metrics.
+  // Confirm bold face metrics differ from regular-only fallback metrics.
+  let reg_probe = @layout.TextProbe::new()
+  defer reg_probe.close()
+  ignore(reg_probe.add_font(regular_bytes, "liberation-sans"))
   let reg_measured = session.measure_text_range(
     1,
     object_path,
     55,
     59,
-    probe~,
+    probe=reg_probe,
     profile=Map([("Liberation Sans", "liberation-sans")]),
   )
   assert_true(reg_measured != measured)

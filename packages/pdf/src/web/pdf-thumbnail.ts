@@ -7,14 +7,12 @@ async function renderPdfThumbnailOnMainThread(
   client: PdfClient,
   revision: number,
   page: string,
-  profile: Record<string, string>,
   signal?: AbortSignal,
 ): Promise<ImageBitmap> {
   const layout = await client.execute({
     operation: "renderPdfPage",
     revision,
     page,
-    profile,
     activate: false,
     reuse: true,
   });
@@ -48,7 +46,6 @@ export async function pdfThumbnail(
   client: PdfClient,
   revision: number,
   page: string,
-  profile: Record<string, string>,
   signal?: AbortSignal,
 ): Promise<ImageBitmap> {
   try {
@@ -57,19 +54,12 @@ export async function pdfThumbnail(
         operation: "previewPdfBackground",
         revision,
         page,
-        profile,
       },
       signal,
     );
   } catch (error) {
     if (!isCanvasUnavailableError(error)) throw error;
     signal?.throwIfAborted();
-    return renderPdfThumbnailOnMainThread(
-      client,
-      revision,
-      page,
-      profile,
-      signal,
-    );
+    return renderPdfThumbnailOnMainThread(client, revision, page, signal);
   }
 }

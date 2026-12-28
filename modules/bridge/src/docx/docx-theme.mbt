@@ -21,11 +21,6 @@ fn Context::docx_theme_fonts(
     font: font.font,
   })
   let revision = command.revision.value
-  let result = session.set_theme_fonts(
-    revision,
-    changes,
-    self.probe,
-    command.profile.value,
-  )
+  let result = session.set_theme_fonts(revision, changes, self.probe, Map([]))
   self.clear_edit_layout(result, previous=revision)
 }

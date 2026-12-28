@@ -64,8 +64,8 @@ fn Session::digit_width(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  guard @layout.font_profile_identity(profile, self.normal_font)
-    is Some(identity) else {
+  ignore(profile)
+  guard probe.resolve_font_identity(self.normal_font) is Some(identity) else {
     @failure.reject(
       "missing-font",
       "Missing font profile mapping: " + self.normal_font,
@@ -566,7 +566,10 @@ fn Session::build_viewport(
     } else {
       IntegerGlyphs
     },
+    probe~,
   )
+  let image_ids = document.drawing_images(images)
+  @layout.append_bitmap_glyph_images(image_ids, regions)
   let binary_cells = compact_cells && key.binary_scene
   let grid : Grid = {
     id: self.grid_id,
@@ -622,7 +625,7 @@ fn Session::build_viewport(
     "headerHeight": header_height,
     "rtl": current.view.rtl,
     "outlines": probe.outline_resources(),
-    "images": document.drawing_images(images),
+    "images": image_ids,
     "cells": cells.map(pair => {
       let clip = if compact_cells { Json(pair.1) } else { Json(clips[pair.1]) }
       pair.0.viewport_json(clip, compact_cells, binary_cells)

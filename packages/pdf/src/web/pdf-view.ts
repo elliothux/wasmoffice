@@ -59,7 +59,6 @@ export class PdfView {
   private anchorPage = "";
   state: PdfQuery;
   layout: PdfLayout | undefined;
-  readonly profile: Record<string, string>;
   closing = false;
   closed = false;
   recoveryNeeded = false;
@@ -101,16 +100,13 @@ export class PdfView {
     readonly client: PdfClient,
     state: PdfQuery,
     private readonly root: HTMLElement,
-    profile: Record<string, string>,
     private readonly hooks: PdfViewHooks = {},
   ) {
     this.state = state;
     this.initialRevision = state.revision;
-    this.profile = profile;
     this.observable = createPdfEditorState(state);
     this.paintHost = {
       client: this.client,
-      profile: this.profile,
       singleBitmapCache: this.singleBitmapCache,
       semantics: this.semantics,
       reading: () => this.reading,
@@ -564,7 +560,6 @@ export class PdfView {
         operation: "extractPdfText",
         revision: this.state.revision,
         page,
-        profile: this.profile,
       }),
     );
   }
@@ -599,7 +594,6 @@ export class PdfView {
       this.reading = new PdfReading(
         this.client,
         this.viewport,
-        this.profile,
         mode,
         () => pdfAvailableWidth(this.root, this.viewport),
         (action) =>
@@ -643,7 +637,6 @@ export class PdfView {
       anchor,
       focusPage,
       focus,
-      profile: this.profile,
     });
     this.rangeSelection = result;
     this.reading?.selection(result.pages);
@@ -667,7 +660,6 @@ export class PdfView {
               revision,
               page,
               query: text,
-              profile: this.profile,
             },
             { lane: "background", signal },
           ),

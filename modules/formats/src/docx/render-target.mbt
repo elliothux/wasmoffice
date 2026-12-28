@@ -42,10 +42,11 @@ fn resolve_render_fonts(
   probe : @layout.TextProbe,
   strict_fonts : Bool,
 ) -> Array[RenderFontSubstitution] raise @failure.Failure {
+  ignore(profile)
   let substitutions : Array[RenderFontSubstitution] = []
   let seen : Set[String] = Set([])
   for font_key in collect_flow_fonts(flow) {
-    let resolved = match @layout.font_profile_identity(profile, font_key) {
+    let resolved = match probe.resolve_font_identity(font_key) {
       Some(identity) => identity
       None =>
         @failure.reject(
@@ -53,8 +54,19 @@ fn resolve_render_fonts(
           "Missing font profile mapping: " + font_key,
         )
     }
-    ignore(probe.font_index(resolved))
-    if profile.get(font_key) is None && !seen.contains(font_key) {
+    let idx = probe.font_index(resolved)
+    let loaded_family = probe.font_family(idx) catch { _ => "" }
+    let base_family = font_key
+      .split("|")
+      .next()
+      .map(v => v.to_owned())
+      .unwrap_or(font_key)
+    let is_fallback = resolved != font_key &&
+      (
+        loaded_family.is_empty() ||
+        loaded_family.to_lower() != base_family.to_lower()
+      )
+    if is_fallback && !seen.contains(font_key) {
       seen.insert(font_key)
       substitutions.push({
         requested: font_key,
@@ -153,7 +165,12 @@ pub fn Session::render_target(
     Some(existing) => (existing.fork_render_resources(), true)
     None => (@layout.TextProbe::new(), true)
   }
-  defer (if owns_probe { render_probe.close() })
+  defer (if owns_probe {
+    if probe is Some(existing) {
+      existing.merge_pending_requests(render_probe)
+    }
+    render_probe.close()
+  })
   let substitutions = resolve_render_fonts(
     flow, profile, render_probe, strict_fonts,
   )
@@ -240,6 +257,7 @@ pub fn Session::render_target(
             active_images,
             clear=!transparent,
             stroke_raster=@layout.FractionalStroke,
+            probe=render_probe,
           )[0]
         let transform : @layout.Matrix = {
           a: 1.0,
@@ -264,7 +282,9 @@ pub fn Session::render_target(
           commands,
           nodes: [],
         }
-        (clipped_region, transform, single_doc.drawing_images(active_images))
+        let images_out = single_doc.drawing_images(active_images)
+        @layout.append_bitmap_glyph_images(images_out, [clipped_region])
+        (clipped_region, transform, images_out)
       }
     }
     None => {
@@ -272,18 +292,27 @@ pub fn Session::render_target(
           active_images,
           clear=!transparent,
           stroke_raster=@layout.FractionalStroke,
+          probe=render_probe,
         )[0]
-      (
-        base_region,
-        @layout.Matrix::identity(),
-        single_doc.drawing_images(active_images),
-      )
+      let images_out = single_doc.drawing_images(active_images)
+      @layout.append_bitmap_glyph_images(images_out, [base_region])
+      (base_region, @layout.Matrix::identity(), images_out)
+    }
+  }
+  if probe is Some(existing) {
+    let bmp_keys = @layout.drawing_bitmap_glyph_keys([region])
+    if !bmp_keys.is_empty() {
+      existing.sync_bitmap_cache_from(render_probe, bmp_keys)
     }
   }
   let scene_bytes = @layout.flat_scene([region], wide=true)
   let image_dims : Array[Json] = []
   for id in images_out {
-    if !id.has_prefix("unavailable:") &&
+    if id.has_prefix("bmp:") {
+      if render_probe.bitmap_glyph_dimensions(id) is Some((w, h)) {
+        image_dims.push({ "key": Json(id), "width": Json(w), "height": Json(h) })
+      }
+    } else if !id.has_prefix("unavailable:") &&
       active_images.get_by_identity(id) is Some(resource) &&
       resource.width > 0 &&
       resource.height > 0 {

@@ -1,0 +1,13 @@
+{
+  "file": "core/variation.mbt",
+  "originalSha256": "bdcd2aba528b7b25035770f20170eac6c38983869d59b920ce13b6fdbc5067eb",
+  "patchedSha256": "8be24b4e77aa0d2baccb6676271e761121e94d8713400e20fb6db70f0d97871c",
+  "lineEdits": [
+    [
+      223,
+      1,
+      ["  // avar header: major u16, minor u16, reserved u16, axisCount u16"]
+    ],
+    [232, 1, ["  let count = variation_read_u16_be(table, 6).unwrap_or(-1)"]]
+  ]
+}

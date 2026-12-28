@@ -261,3 +261,13 @@ pub fn Session::decode_image_rgba(
   }
   (width, height, rgba)
 }
+
+///|
+/// Validate and decode a cached `bmp:` glyph PNG from `probe` to RGBA8 under `FontBudget` and `max_bytes`.
+pub fn decode_bitmap_glyph_rgba(
+  probe : @layout.TextProbe,
+  key : String,
+  max_bytes? : Int32,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  @image.decode_bitmap_glyph_rgba(probe, key, max_bytes?)
+}

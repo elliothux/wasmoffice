@@ -211,6 +211,7 @@ fn field_appearance(
   text : String,
   supplied : @layout.TextProbe,
   profile : Map[String, String],
+  font_identity~ : String? = None,
 ) -> @syntax.PdfObject raise {
   let document = tx.session.document
   let widget = tx.object(widget_id)
@@ -239,14 +240,18 @@ fn field_appearance(
     @failure.reject("invalid-text", "PDF field has no available text area")
   }
   let (font_name, size, color, alignment) = field_default_appearance(field)
-  let explicit = match @layout.font_profile_identity(profile, "form") {
+  let explicit = match font_identity {
     Some(identity) => Some(identity)
     None =>
-      field.attributes
-      .get("ODFont")
-      .bind(family => {
-        @layout.font_profile_identity(profile, pdf_text_string(family))
-      })
+      match supplied.resolve_font_identity("form") {
+        Some(identity) => Some(identity)
+        None =>
+          field.attributes
+          .get("ODFont")
+          .bind(family => {
+            supplied.resolve_font_identity(pdf_text_string(family))
+          })
+      }
   }
   let probe = if explicit is Some(_) {
     supplied
@@ -278,8 +283,7 @@ fn field_appearance(
     }
     probe.font_info()[index].identity
   }
-  let font_profile = profile.copy()
-  font_profile["form"] = identity
+  let font_profile : Map[String, String] = Map([])
   // A blank variable-text widget still needs an embedded default font.
   let text = if text.is_empty() { " " } else { text }
   let mut chosen : @layout.TextBlock? = None
@@ -291,7 +295,7 @@ fn field_appearance(
     if current < 4 || (size > 0 && attempt > 0) {
       break
     }
-    let style = @layout.TextStyle::new("form", current, color)
+    let style = @layout.TextStyle::new(identity, current, color)
     let text = if field.kind == "list" {
       let selected : Array[String] = match field.value {
         Array(values) =>

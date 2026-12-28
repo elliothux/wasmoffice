@@ -41,7 +41,7 @@ let chart_handlers : Map[
       command.revision.value,
       command.sheet,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "insertXlsxChart": (context, session, input) => {
@@ -59,7 +59,7 @@ let chart_handlers : Map[
       command.width.value,
       command.height.value,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "setXlsxChart": (context, session, input) => {
@@ -76,7 +76,7 @@ let chart_handlers : Map[
       command.id,
       settings,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "setXlsxChartColor": (context, session, input) => {
@@ -89,7 +89,7 @@ let chart_handlers : Map[
       command.point.value.map(index => index.value),
       command.color.value,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "insertRangeXlsxChart": (context, session, input) => {
@@ -103,7 +103,7 @@ let chart_handlers : Map[
       command.width.value,
       command.height.value,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "frameXlsxChart": (context, session, input) => {
@@ -118,7 +118,7 @@ let chart_handlers : Map[
       frame.name,
       frame.description,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "deleteXlsxChart": (context, session, input) => {
@@ -128,7 +128,7 @@ let chart_handlers : Map[
       command.sheet,
       command.id,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
 }

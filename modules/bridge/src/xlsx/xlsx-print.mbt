@@ -195,7 +195,7 @@ let print_handlers : Map[
       command.sheet,
       range,
       context.probe,
-      command.profile.value,
+      Map([]),
       setup?,
       sheets~,
     )
@@ -203,8 +203,11 @@ let print_handlers : Map[
       context.images,
       stroke_raster=CoverageStroke,
       glyph_raster=CoverageGlyphs,
+      probe=context.probe,
     )
     let outlines = context.probe.outline_resources()
+    let images = document.drawing_images(context.images)
+    @layout.append_bitmap_glyph_images(images, regions)
     guard context.layout_id < 2147483647 else {
       @failure.reject("limit-exceeded", "Print identity exhausted")
     }
@@ -217,7 +220,7 @@ let print_handlers : Map[
       revision: command.revision.value,
       sheet: command.sheet,
       sceneSlot: context.output.add(@layout.flat_scene(regions, wide=true)),
-      images: document.drawing_images(context.images),
+      images,
       outlines,
     }
     ToJson::to_json(result)
@@ -227,27 +230,17 @@ let print_handlers : Map[
     guard context.xlsx is Some(host) else {
       @failure.reject("session-required", "Open an XLSX workbook first")
     }
-    let profile = match command.profile {
-      Some(p) => p.value
-      None => Map([])
-    }
     let revision = command.revision.map(r => r.value)
     let bytes = match command.outputBytes {
       Some(limit) =>
         host.export_pdf(
           sheet?=command.sheet,
-          profile~,
           output_bytes=limit.value,
           revision?,
           images=context.images,
         )
       None =>
-        host.export_pdf(
-          sheet?=command.sheet,
-          profile~,
-          revision?,
-          images=context.images,
-        )
+        host.export_pdf(sheet?=command.sheet, revision?, images=context.images)
     }
     { "bytes": context.output.add(bytes) }
   },

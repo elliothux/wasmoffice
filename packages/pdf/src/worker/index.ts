@@ -1,12 +1,17 @@
 import {
   backgroundCheckpoint,
+  runCompositeDispatchFrame,
+  runWithFontReplay,
   serveDocument,
 } from "@wasmoffice/web-core/worker";
 import {
   readSourceRanges,
   type RangeSource,
 } from "@wasmoffice/wasm/range-source";
-import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  isFontPendingResult,
+} from "@wasmoffice/wasm/abi/session";
 import { writeStreamSave } from "@wasmoffice/wasm/range-session";
 import { writeSavePort } from "@wasmoffice/web-core/save-port";
 import type { PdfCommand, PdfResult } from "../core/pdf-types.js";
@@ -16,7 +21,6 @@ import type { PdfDecodeRequest, PdfFileCommand } from "../headless.js";
 import { pdfRasterEdit, type PdfRasterEdit } from "../core/pdf-media.js";
 import { decodeRaster } from "./decode-raster.js";
 import { pdfFileSource } from "./file-source.js";
-import { completeFrame } from "@wasmoffice/web-core/frame";
 import { rasterThumbnail } from "@wasmoffice/web-core/thumbnail";
 import type {
   PdfBitmapRequest,
@@ -166,38 +170,52 @@ serveDocument(
         return dispatch(pdfRasterEdit(command, image));
       }
       case "dispatchFrame":
-        return completeFrame(await dispatch(command.command), (state) =>
-          presentPdfFrame(
-            dispatch,
-            command.present,
-            state.revision,
-            command.present.page ?? state.page,
-            signal,
-          ),
+        return runCompositeDispatchFrame(
+          () => dispatch(command.command),
+          (opId) => {
+            const file = files.get(session);
+            const run = () => session.resumeFontOperation(opId);
+            return file
+              ? readFile(session, file, run, signal)
+              : Promise.resolve(run());
+          },
+          (state: { readonly revision: number; readonly page: string }) =>
+            presentPdfFrame(
+              dispatch,
+              command.present,
+              state.revision,
+              command.present.page ?? state.page,
+              signal,
+            ),
+          (opId) => session.cancelFontOperation(opId),
         );
       case "preparePdfBitmaps":
         return preparePdfBitmaps(dispatch, command, signal);
       case "searchPdfPage":
         await backgroundCheckpoint(signal);
         return dispatch(command);
-      case "previewPdfBackground": {
-        const { layout, bitmaps } = await presentPdf(
-          dispatch,
-          {
-            operation: "renderPdfPage",
-            revision: command.revision,
-            page: command.page,
-            profile: command.profile,
-            activate: false,
-            reuse: true,
+      case "previewPdfBackground":
+        return runWithFontReplay(
+          async () => {
+            const presented = await presentPdf(
+              dispatch,
+              {
+                operation: "renderPdfPage",
+                revision: command.revision,
+                page: command.page,
+                activate: false,
+                reuse: true,
+              },
+              signal,
+              true,
+              () => backgroundCheckpoint(signal),
+              "thumbnail",
+            );
+            if (isFontPendingResult(presented)) return presented;
+            return rasterThumbnail(presented.layout, presented.bitmaps, signal);
           },
-          signal,
-          true,
-          () => backgroundCheckpoint(signal),
-          "thumbnail",
+          (opId) => session.cancelFontOperation(opId),
         );
-        return rasterThumbnail(layout, bitmaps, signal);
-      }
       default:
         return execute(session, command, signal);
     }

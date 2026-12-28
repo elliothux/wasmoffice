@@ -54,6 +54,7 @@ function hasOpaqueBase(
       if (!command) break;
       if (
         command.op === "image" ||
+        command.op === "bitmapGlyph" ||
         command.op === "layer" ||
         command.op === "mask" ||
         command.op === "tile" ||

@@ -33,7 +33,6 @@ export interface PointerHost {
     layout: XlsxViewport | undefined;
     scale: number;
     disabled: boolean;
-    profile: Record<string, string>;
   };
   run<T>(action: () => Promise<T>, quiet?: boolean): Promise<T>;
   prepare(): Promise<void>;

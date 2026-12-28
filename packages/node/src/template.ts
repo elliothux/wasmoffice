@@ -33,7 +33,6 @@ export interface CompileTemplateOptions {
   readonly bindings?: unknown | undefined;
   readonly format?: TemplateFormat | undefined;
   readonly fonts?: readonly NodeFontSource[] | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly password?: string | undefined;
   readonly date?: string | undefined;
   readonly maxBytes?: number | undefined;
@@ -385,7 +384,6 @@ interface TemplateWorkerSlot {
 
 interface TemplateOpenConfig {
   readonly fonts?: readonly NodeFontSource[] | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly password?: string | undefined;
   readonly date?: string | undefined;
   readonly missing?: TemplateMissingPolicy | undefined;
@@ -401,7 +399,6 @@ async function openAndCompileSlot(
 ): Promise<{ slot: TemplateWorkerSlot; compiled: CompiledPlanWireResult }> {
   const { handle } = await NodeSessionHandle.open(format, sourceBytes, {
     ...(config.fonts !== undefined ? { fonts: config.fonts } : {}),
-    ...(config.profile !== undefined ? { profile: config.profile } : {}),
     ...(config.password !== undefined ? { password: config.password } : {}),
     ...(config.date !== undefined ? { date: config.date } : {}),
     ...(signal !== undefined ? { signal } : {}),
@@ -978,7 +975,6 @@ export async function compileTemplate(
     sourceBytes,
     {
       ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
-      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
       ...(options?.password !== undefined
         ? { password: options.password }
         : {}),

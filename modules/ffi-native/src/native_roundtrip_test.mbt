@@ -18,7 +18,7 @@ fn parse_err_code(response : String) -> String raise {
 
 ///|
 test "ffi-native round-trips DOCX, XLSX, PPTX, PDF through shared bridge with isolation" {
-  assert_eq(@ffi_native.native_abi_version(), 19)
+  assert_eq(@ffi_native.native_abi_version(), 20)
 
   // DOCX create -> save -> reopen -> double-close & closed-session error
   let docx = @ffi_native.native_new(@ffi_native.Docx)

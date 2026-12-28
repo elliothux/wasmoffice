@@ -139,6 +139,7 @@ fn measure_line(
       group.style.kerning == item.span.style.kerning &&
       group.style.fontLeading == item.span.style.fontLeading &&
       group.style.caps == item.span.style.caps &&
+      group.style.language == item.span.style.language &&
       group.level == bidi.levels[i] {
       groups[groups.length() - 1] = { ..group, end: next, }
     } else {
@@ -342,7 +343,7 @@ fn measure_line(
     let batch = probe.shape_paragraph(
       fragment,
       group.style.render_size(),
-      "und",
+      shape_run_language(group.style.language),
       group.font,
       bidi_slice(
         bidi,
@@ -361,8 +362,10 @@ fn measure_line(
       caps=group.style.caps,
       cell~,
     )
+    let allow_missing = missing_glyphs ||
+      probe.policy.mode is @fonts.Interactive
     guard batch.diagnostics.is_empty() ||
-      (missing_glyphs && batch.can_paint_missing_glyphs()) else {
+      (allow_missing && batch.can_paint_missing_glyphs()) else {
       @failure.reject(
         "missing-glyph", "Preview requires every glyph; unsupported or missing glyph in paragraph",
       )

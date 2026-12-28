@@ -72,7 +72,7 @@ fn Flow::number_lines(
   let mut last_section = -1
   let mut last_page = -1
   let mut ordinal = 0L
-  let labels : Map[(Int32, Int64), ShapeBatch] = Map([])
+  let labels : Map[(Int32, String, Int64), ShapeBatch] = Map([])
   pages.mapi((index, page) => {
     let mut lines = None
     for i, line in page.lines {
@@ -96,7 +96,11 @@ fn Flow::number_lines(
           .bind(run => run.glyphs.get(0))
           .map(glyph => glyph.font)
           .unwrap_or(0)
-        let label = probe.line_number_label(labels, font, number)
+        let language = base
+          .bind(run => run.bidi.get(0))
+          .map(run => run.language)
+          .unwrap_or("und")
+        let label = probe.line_number_label(labels, font, number, language~)
         let placed : PlacedRun = {
           start: line.start,
           sources: [],
@@ -128,19 +132,20 @@ fn Flow::number_lines(
 ///|
 fn TextProbe::line_number_label(
   self : TextProbe,
-  labels : Map[(Int32, Int64), ShapeBatch],
+  labels : Map[(Int32, String, Int64), ShapeBatch],
   font : Int32,
   number : Int64,
+  language~ : String = "und",
 ) -> ShapeBatch raise @failure.Failure {
-  if labels.get((font, number)) is Some(label) {
+  if labels.get((font, language, number)) is Some(label) {
     return label
   }
-  let label = self.shape(number.to_string(), 10, "und", primary=font, base=0)
+  let label = self.shape(number.to_string(), 10, language, primary=font, base=0)
   guard label.diagnostics.is_empty() else {
     @failure.reject("missing-glyph", "Line numbering requires decimal glyphs")
   }
   if labels.length() < 1024 {
-    labels[(font, number)] = label
+    labels[(font, language, number)] = label
   }
   label
 }

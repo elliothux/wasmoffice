@@ -115,7 +115,6 @@ export interface AiReviewControllerOptions {
   readonly transport?: AiTransport | undefined;
   readonly defaultTrackingAuthor?: string | undefined;
   readonly defaultTrackingDate?: (() => string) | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export const OUTLINE_OPS: Readonly<Record<TransactionFormat, string>> = {

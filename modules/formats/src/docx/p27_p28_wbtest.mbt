@@ -307,14 +307,52 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
     }
   }
   assert_true(bad_rect)
-  // strict_fonts rejects wildcard substitution.
+  // strict_fonts rejects fallback substitution when only a non-matching font family is loaded.
+  let sub_session = p27_build_package(
+    Map::from_array([
+      (
+        "[Content_Types].xml",
+        @utf8.encode(
+          "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+          "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+          "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+          "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
+          "</Types>",
+        ),
+      ),
+      (
+        "_rels/.rels",
+        @utf8.encode(
+          "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+          "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
+          "</Relationships>",
+        ),
+      ),
+      (
+        "word/document.xml",
+        @utf8.encode(
+          "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" +
+          "<w:p><w:r><w:rPr><w:rFonts w:ascii=\"MissingFamily\" w:hAnsi=\"MissingFamily\"/></w:rPr><w:t>Fallback check</w:t></w:r></w:p>" +
+          "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr>" +
+          "</w:body></w:document>",
+        ),
+      ),
+    ]),
+  )
+  defer sub_session.close()
+  let sub_probe = @layout.TextProbe::new()
+  defer sub_probe.close()
+  let fallback_bytes = @fs.read_file_to_bytes(
+    "../../examples/web-sdk/fonts/LiberationSans-Regular.ttf",
+  )
+  ignore(sub_probe.add_font(fallback_bytes, "preview-fallback"))
   let mut strict_rejected = false
   ignore(
-    session.render_target(
+    sub_session.render_target(
       1,
       profile=fallback_profile,
       strict_fonts=true,
-      probe~,
+      probe=sub_probe,
     ),
   ) catch {
     @failure.Failure(code~, ..) => {
@@ -324,11 +362,11 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   }
   assert_true(strict_rejected)
   // Non-strict records fontSubstitutions.
-  let (sub_meta, _) = session.render_target(
+  let (sub_meta, _) = sub_session.render_target(
     1,
     profile=fallback_profile,
     strict_fonts=false,
-    probe~,
+    probe=sub_probe,
   )
   guard sub_meta is { "fontSubstitutions": Array(sub_list), .. } else {
     fail("Expected fontSubstitutions")

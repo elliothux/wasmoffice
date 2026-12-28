@@ -40,27 +40,39 @@ fn TextProbe::math_delimiter(
     right = right.max(bounds.x_max.max(advance).to_double() * scale)
     bottom = bottom.min((offset + bounds.y_min.to_double()) * scale)
     top = top.max((offset + bounds.y_max.to_double()) * scale)
-    let funcs = @draw.DrawFuncs::new()
-    let append = (path : Array[PathSegment], segment) => {
+    let append = segment => {
       budget.val += 1
       if path.length() < 8192 && budget.val <= 65536 {
         path.push(segment)
       }
     }
-    funcs.set_move_to(
-      Some((path, _, x, y) => {
-        append(path, Move(x * scale, -(y + offset) * scale))
-      }),
-    )
-    funcs.set_line_to(
-      Some((path, _, x, y) => {
-        append(path, Line(x * scale, -(y + offset) * scale))
-      }),
-    )
-    funcs.set_cubic_to(
-      Some((path, _, x1, y1, x2, y2, x, y) => {
+    let current : Ref[(Double, Double)] = Ref((0.0, 0.0))
+    let callbacks : OutlinePenCallbacks = {
+      move_to: (x, y) => {
+        current.val = (x, y)
+        append(Move(x * scale, -(y + offset) * scale))
+      },
+      line_to: (x, y) => {
+        current.val = (x, y)
+        append(Line(x * scale, -(y + offset) * scale))
+      },
+      quad_to: (a, b, x, y) => {
+        let (p, q) = current.val
+        current.val = (x, y)
         append(
-          path,
+          Cubic(
+            (p + 2.0 * a) / 3 * scale,
+            -((q + 2.0 * b) / 3 + offset) * scale,
+            (x + 2.0 * a) / 3 * scale,
+            -((y + 2.0 * b) / 3 + offset) * scale,
+            x * scale,
+            -(y + offset) * scale,
+          ),
+        )
+      },
+      curve_to: (x1, y1, x2, y2, x, y) => {
+        current.val = (x, y)
+        append(
           Cubic(
             x1 * scale,
             -(y1 + offset) * scale,
@@ -70,10 +82,10 @@ fn TextProbe::math_delimiter(
             -(y + offset) * scale,
           ),
         )
-      }),
-    )
-    funcs.set_close_path(Some((path, _) => append(path, Close)))
-    guard font.font.draw_glyph_or_fail(glyph, funcs, path) is Ok(true) else {
+      },
+      close: () => append(Close),
+    }
+    guard draw_font_glyph_outline(font, glyph, callbacks) is Ok(true) else {
       @failure.reject("malformed-font", "Invalid delimiter glyph outline")
     }
     guard path.length() < 8192 && budget.val <= 65536 else {

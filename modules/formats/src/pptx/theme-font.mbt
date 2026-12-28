@@ -214,7 +214,7 @@ fn Session::set_theme_font(
         continue
       }
       for key in keys {
-        guard @layout.font_profile_identity(profile, key) is Some(identity) else {
+        guard probe.resolve_font_identity(key) is Some(identity) else {
           @failure.reject("missing-font", "Missing theme font profile: " + key)
         }
         ignore(probe.font_index(identity))

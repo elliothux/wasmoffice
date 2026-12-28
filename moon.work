@@ -1,5 +1,6 @@
 members = [
   "modules/core",
+  "modules/fonts",
   "modules/layout",
   "modules/formats",
   "modules/importers",

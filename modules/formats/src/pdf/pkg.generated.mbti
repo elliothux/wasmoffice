@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "wasmoffice/core/failure",
+  "wasmoffice/fonts",
   "wasmoffice/formats/internal/template",
   "wasmoffice/layout",
   "wasmoffice/pdflite",
@@ -58,6 +59,8 @@ pub fn decode_upload_raster(Bytes) -> (Int32, Int32, Bytes)?
 
 pub fn encode_image_for_pdf(@layout.ImageResource, Int32, white_transparent_rgb? : Bool) -> PdfEncodedImage raise @failure.Failure
 
+pub fn pdf_font_export_mode(Bytes, Int32, clean_fonts? : Bool, source_license? : @fonts.FontPermissions, host_policy? : @fonts.FontPermissions) -> Result[PdfFontExportMode, (String, String)]
+
 pub fn read_bounds(Array[Double]) -> (Double, Double, Double, Double)
 
 pub fn read_line_in_table(PdfReadLine, PdfReadTable) -> Bool
@@ -70,7 +73,7 @@ pub fn read_text_lines(PdfExtraction, Map[String, String], Array[String], Int32,
 
 pub fn read_warning(Array[String], String) -> Unit
 
-pub fn write(@layout.PositionedDocument, @layout.TextProbe, @layout.Images, Int32, clean_fonts? : Bool, text_groups? : Array[PdfTextGroup], image_smoothing? : Bool, white_transparent_rgb? : Bool, encoded_images? : Map[(String, Bool), PdfEncodedImage]) -> Bytes raise @failure.Failure
+pub fn write(@layout.PositionedDocument, @layout.TextProbe, @layout.Images, Int32, clean_fonts? : Bool, text_groups? : Array[PdfTextGroup], image_smoothing? : Bool, white_transparent_rgb? : Bool, encoded_images? : Map[(String, Bool), PdfEncodedImage], source_licenses? : Map[Int32, @fonts.FontPermissions], host_policy? : @fonts.FontPermissions, strict_fonts? : Bool, diagnostics? : Array[String]) -> Bytes raise @failure.Failure
 
 // Errors
 
@@ -346,6 +349,14 @@ pub(all) struct PdfFieldWidgetDesign {
 pub fn PdfFieldWidgetDesign::equal(Self, Self) -> Bool
 pub fn PdfFieldWidgetDesign::not_equal(Self, Self) -> Bool
 pub fn PdfFieldWidgetDesign::to_json(Self) -> @json.Json
+
+pub(all) enum PdfFontExportMode {
+  SubsetTrueType(face_index~ : Int32, read_only~ : Bool, is_cff2~ : Bool)
+  FullSingleFaceTrueType(read_only~ : Bool)
+  SubsetCff1(face_index~ : Int32, read_only~ : Bool)
+  FullSingleFaceCff1(read_only~ : Bool)
+  BitmapOnly(read_only~ : Bool)
+}
 
 type PdfHistory
 

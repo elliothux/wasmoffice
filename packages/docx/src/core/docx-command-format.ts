@@ -55,11 +55,9 @@ export const docxFormatCommands = {
     {
       revision,
       chart,
-      profile = {},
     }: {
       revision: number;
       chart: DocxChartEdit;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkDocxChartEdit(chart);
@@ -67,7 +65,6 @@ export const docxFormatCommands = {
       operation: "editDocxChart",
       revision,
       chart,
-      profile,
     });
   },
   shape(
@@ -154,11 +151,9 @@ export const docxFormatCommands = {
     {
       revision,
       fonts,
-      profile,
     }: {
       revision: number;
       fonts: DocxThemeFontEdit[];
-      profile: Record<string, string>;
     },
   ): EditState {
     checkDocxThemeFonts(fonts);
@@ -166,7 +161,6 @@ export const docxFormatCommands = {
       operation: "setDocxThemeFonts",
       revision,
       fonts,
-      profile,
     });
   },
   setThemeColor(
@@ -291,12 +285,10 @@ export const docxFormatCommands = {
       revision,
       selection,
       format,
-      profile = {},
     }: {
       revision: number;
       selection: DocxSelection;
       format: CopiedFormat;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     copiedFormat(format);
@@ -305,7 +297,6 @@ export const docxFormatCommands = {
       revision,
       selection,
       format,
-      profile,
     });
   },
   setCharacterFormat(
@@ -314,12 +305,10 @@ export const docxFormatCommands = {
       revision,
       selection,
       format,
-      profile = {},
     }: {
       revision: number;
       selection: DocxSelection;
       format: CharacterFormatPatch;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkFormatPatch(format);
@@ -328,7 +317,6 @@ export const docxFormatCommands = {
       revision,
       selection,
       format,
-      profile,
     });
   },
   setHyperlink(
@@ -360,12 +348,10 @@ export const docxFormatCommands = {
       revision,
       selection,
       format,
-      profile = {},
     }: {
       revision: number;
       selection: DocxSelection;
       format: ParagraphFormatPatch;
-      profile?: Record<string, string> | undefined;
     },
   ): EditState {
     checkFormatPatch(format, true);
@@ -374,7 +360,6 @@ export const docxFormatCommands = {
       revision,
       selection,
       format,
-      profile,
     });
   },
 };

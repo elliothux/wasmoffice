@@ -46,7 +46,6 @@ export interface XlsxRevealHost {
   readonly container: HTMLElement;
   readonly viewport: HTMLElement;
   readonly signal: AbortSignal;
-  readonly profile: Record<string, string>;
   readonly slicerHover: { object: string; index: number } | undefined;
   editingShapeText(sheet: string): string | undefined;
   assertOpen(): void;
@@ -440,7 +439,6 @@ export async function probeViewport(
       scrollY,
       width,
       height,
-      profile: host.profile,
       reveal: false,
       screenScale: scale * window.devicePixelRatio,
       ...(splitScroll ? { splitScroll } : {}),

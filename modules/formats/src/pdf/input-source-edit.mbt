@@ -414,22 +414,18 @@ pub fn PdfSession::replace_source_text(
       tx.reflow_source_text(page, target, run, spec, display.probe)
       return tx.commit(self.current)
     }
-    let profile = profile.copy()
     let source_fonts = display.probe.font_info()
-    if supplied.font_info().any(info => info.identity == spec.font) ||
+    let resolved_font : String? = if supplied
+      .font_info()
+      .any(info => info.identity == spec.font) ||
       source_fonts.any(info => info.identity == spec.font) {
-      profile[spec.font] = spec.font
+      Some(spec.font)
+    } else if spec.font == target.font && target.fontIndex is Some(index) {
+      Some(source_fonts[index].identity)
+    } else {
+      supplied.resolve_font_identity(spec.font)
     }
-    if spec.font == target.font &&
-      !profile.contains(spec.font) &&
-      target.fontIndex is Some(index) {
-      profile[spec.font] = source_fonts[index].identity
-    }
-    let combined = source_edit_probe(
-      supplied,
-      display.probe,
-      @layout.font_profile_identity(profile, spec.font),
-    )
+    let combined = source_edit_probe(supplied, display.probe, resolved_font)
     defer combined.close()
     let baseline = if target.kind == "text" {
       let original = source_placement(self, target)

@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.name = "wasmoffice"
   spec.version = WasmOffice::VERSION
   spec.authors = ["WasmOffice contributors"]
-  spec.summary = "Zero-dependency Ruby Fiddle bindings for the WasmOffice native C ABI (ABI 19)."
+  spec.summary = "Zero-dependency Ruby Fiddle bindings for the WasmOffice native C ABI (ABI 20)."
   spec.description = "Inspect, edit, convert, and extract DOCX, XLSX, PPTX, and PDF documents using libwasmoffice_native via Ruby's standard library Fiddle."
   spec.homepage = "https://wasmoffice.dev"
   spec.license = "Apache-2.0"

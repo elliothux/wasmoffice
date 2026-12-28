@@ -225,7 +225,8 @@ fn presentation_text_metrics(
         break
       }
     }
-    guard @layout.font_profile_identity(profile, style.font) is Some(identity) else {
+    ignore(profile)
+    guard probe.resolve_font_identity(style.font) is Some(identity) else {
       @failure.reject("missing-font", "Missing empty presentation line font")
     }
     return probe.presentation_metrics(probe.font_index(identity), style.size)

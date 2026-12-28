@@ -433,7 +433,7 @@ export class SpreadsheetHeaders {
     const row = axis === "rows";
     void this.host
       .run(async () => {
-        const { query, profile } = this.host.current();
+        const { query } = this.host.current();
         if (query.sheet !== sheet || query.revision !== revision)
           throw new Error("Worksheet header target changed");
         if (action === "fit") {
@@ -445,7 +445,6 @@ export class SpreadsheetHeaders {
               first: index,
               last: index,
               axis,
-              profile,
             }),
           );
         } else {

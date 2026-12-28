@@ -9,7 +9,7 @@ export type EditorFontChange = { family: string } | { size: number };
 export interface EditorFontControlsProps {
   readonly commands: Pick<EditorCommandApi, "captureTarget">;
   readonly locale: Locale;
-  readonly profile: Readonly<Record<string, string>>;
+  readonly families: readonly string[];
   readonly family: string | null;
   readonly size: number | null | undefined;
   readonly minSize: number;
@@ -33,16 +33,13 @@ const FontOptions = memo(function FontOptions({
 
 /** Native font controls. The host applies the change through its format transaction. */
 export function EditorFontControls(props: EditorFontControlsProps) {
-  const { commands, locale, family, profile, disabled, apply } = props;
+  const { commands, locale, family, families, disabled, apply } = props;
   const t = messages(locale);
-  const families = useMemo(
-    () =>
-      Object.keys(profile).filter(
-        (key) => key && key !== "*" && !key.includes("|"),
-      ),
-    [profile],
+  const filteredFamilies = useMemo(
+    () => families.filter((key) => key && key !== "*" && !key.includes("|")),
+    [families],
   );
-  const deferred = useDeferredValue(families);
+  const deferred = useDeferredValue(filteredFamilies);
   const target = commands.captureTarget();
   const scope = JSON.stringify([target?.documentId, target?.selection]);
   return (

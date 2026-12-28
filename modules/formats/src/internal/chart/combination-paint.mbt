@@ -37,11 +37,9 @@ fn CombinationAxis::label(
 ///|
 fn CombinationAxis::registered_style(
   self : CombinationAxis,
-  profile : Map[String, String],
+  probe : @layout.TextProbe,
 ) -> @layout.TextStyle? {
-  self.text.filter(style => {
-    @layout.font_profile_identity(profile, style.font) is Some(_)
-  })
+  self.text.filter(style => probe.resolve_font_identity(style.font) is Some(_))
 }
 
 ///|
@@ -325,7 +323,7 @@ fn CombinationChart::fit_inner_plot(
     let axis = self.axes[id]
     if !axis.hidden &&
       !axis.labels_hidden &&
-      axis.registered_style(profile) is Some(style) {
+      axis.registered_style(probe) is Some(style) {
       let (step, ticks) = scale.ticks()
       let mut extent = 0.0
       for at in 0..<=ticks {
@@ -352,7 +350,7 @@ fn CombinationChart::fit_inner_plot(
   let category = self.axes[self.groups[0].category_axis]
   if !category.hidden &&
     !category.labels_hidden &&
-    category.registered_style(profile) is Some(style) &&
+    category.registered_style(probe) is Some(style) &&
     categories.iter().find_first(text => !text.is_empty()) is Some(text) {
     let block = line_label(text, style, probe, profile)
     let extent = block.height +
@@ -503,7 +501,7 @@ fn CombinationChart::paint(
         ),
       )
     }
-    let label_style = axis.registered_style(profile)
+    let label_style = axis.registered_style(probe)
     let label_offset = label_style
       .map(style => 1.5 * line_offset(style, probe, profile))
       .unwrap_or(0)
@@ -570,7 +568,7 @@ fn CombinationChart::paint(
     )
   }
   if !axis.hidden && !axis.labels_hidden {
-    let label_style = axis.registered_style(profile)
+    let label_style = axis.registered_style(probe)
     let label_offset = label_style
       .map(style => axis.category_gap(style, probe, profile))
       .unwrap_or(3)

@@ -39,7 +39,6 @@ enum TypeExpr {
   TyString
   TyUnit
   TyJson
-  TyProfile
   TyAttachmentSlot
   TyNullableAttachmentSlot
   TyOutputSlot
@@ -125,7 +124,6 @@ fn parse_type_expr(
     "String" => TyString
     "Unit" => TyUnit
     "@json.Json" | "Json" => TyJson
-    "RequestProfile" => TyProfile
     "AttachmentSlot" => TyAttachmentSlot
     "NullableAttachmentSlot" => TyNullableAttachmentSlot
     "OutputSlot" => TyOutputSlot

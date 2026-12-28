@@ -321,7 +321,7 @@ pub fn Session::show_layout(
               id,
               media_fragment(
                 slide.objects.iter().find_first(object => object.id == id),
-                document.drawing(images, clear=id.is_empty())[0].commands,
+                document.drawing(images, clear=id.is_empty(), probe~)[0].commands,
               ),
             )
           }),
@@ -345,12 +345,18 @@ pub fn Session::show_layout(
         resources.push(identity)
       }
     }
+    let regions = document.drawing(
+      images,
+      glyph_raster=FractionalGlyphs,
+      probe~,
+    )
+    @layout.append_bitmap_glyph_images(resources, regions)
     let drawing : ShowDrawing = {
       id: 0,
       previous: None,
       frame: show,
       key,
-      regions: document.drawing(images, glyph_raster=FractionalGlyphs),
+      regions,
       parts,
       images: resources,
       texts,

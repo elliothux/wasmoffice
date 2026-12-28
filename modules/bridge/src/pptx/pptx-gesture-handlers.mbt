@@ -129,7 +129,7 @@ let gesture_handlers : Map[
       command.dx.value,
       command.dy.value,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "beginPptx": (_context, session, input) => {
@@ -188,7 +188,7 @@ let gesture_handlers : Map[
         center,
         start,
         context.probe,
-        command.profile.value,
+        Map([]),
       )
     }
     errdefer (if command.candidateId is Some(id) {
@@ -211,7 +211,7 @@ let gesture_handlers : Map[
       ),
     )
     errdefer discard_candidate(session, revision, id.value)
-    session.finish(revision, id.value, context.probe, command.profile.value)
+    session.finish(revision, id.value, context.probe, Map([]))
   },
   "commitPptxFrame": (context, session, input) => {
     let command : @proto.CommitPptxFrameRequest = @common.request(input)
@@ -232,7 +232,7 @@ let gesture_handlers : Map[
         query=false,
       ),
     )
-    session.finish(revision, id.value, context.probe, command.profile.value)
+    session.finish(revision, id.value, context.probe, Map([]))
   },
   "commitPptxTableDivider": (context, session, input) => {
     let command : @proto.PptxTableDividerDragRequest = @common.request(input)
@@ -246,10 +246,10 @@ let gesture_handlers : Map[
         command.dx.value,
         command.dy.value,
         context.probe,
-        command.profile.value,
+        Map([]),
       ),
     )
-    session.finish(revision, id, context.probe, command.profile.value)
+    session.finish(revision, id, context.probe, Map([]))
   },
   "previewTransformPptx": (_context, session, input) => {
     preview_object_drag(session, input, "transform")
@@ -270,7 +270,7 @@ let gesture_handlers : Map[
       command.shift.unwrap_or(false),
       command.center.unwrap_or(false),
       context.probe,
-      command.profile.value,
+      Map([]),
       context.images,
       start?=command.start.map(point => (point.x.value, point.y.value)),
       save_scene=bytes => context.output.add(bytes),
@@ -282,7 +282,7 @@ let gesture_handlers : Map[
       command.revision.value,
       command.candidateId.value,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
   "cancelPptx": (_context, session, input) => {

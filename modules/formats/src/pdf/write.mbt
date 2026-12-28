@@ -78,6 +78,10 @@ pub fn write(
   image_smoothing~ : Bool = true,
   white_transparent_rgb~ : Bool = false,
   encoded_images? : Map[(String, Bool), PdfEncodedImage],
+  source_licenses? : Map[Int32, @fonts.FontPermissions],
+  host_policy? : @fonts.FontPermissions,
+  strict_fonts~ : Bool = true,
+  diagnostics? : Array[String],
 ) -> Bytes raise @failure.Failure {
   guard !layout.pages.is_empty() &&
     output_limit > 0 &&
@@ -87,34 +91,38 @@ pub fn write(
     )
   }
   let fonts = collect_fonts(layout)
-  let sources : Map[Int32, Bytes] = Map([])
-  for index, _ in fonts {
-    sources[index] = probe.font_bytes(index)
-  }
+  let export_diagnostics : Array[String] = diagnostics.unwrap_or([])
   try {
     let document = @pdflite.pdf_document_empty()
     document.set_version(1, 4)
     let resources : Array[(String, @syntax.PdfObject)] = []
+    let installed_fonts : Map[Int32, PdfInstalledFont] = Map([])
+    // Batched per-instance subsetting: fetch and release one font's source bytes per iteration.
     for index, subset in fonts {
-      resources.push(
-        (
-          "F\{index}",
-          @syntax.PdfIndirect(
-            install_font(
-              document,
-              subset,
-              sources[index],
-              index,
-              layout.fonts[index],
-              clean_fonts~,
-              probe~,
-              subset.cids.map(cid => {
-                probe.glyph_width(index, cid.glyph.reinterpret_as_uint())
-              }),
-            ),
-          ),
-        ),
-      )
+      let installed = {
+        let source = probe.source_font_bytes(index)
+        let license = source_licenses.bind(map => map.get(index))
+        install_font(
+          document,
+          subset,
+          source,
+          index,
+          layout.fonts[index],
+          subset.cids.map(cid => {
+            probe.glyph_width(index, cid.glyph.reinterpret_as_uint())
+          }),
+          clean_fonts~,
+          probe~,
+          source_license?=license,
+          host_policy?,
+          strict_fonts~,
+          export_diagnostics,
+        )
+      }
+      installed_fonts[index] = installed
+      if installed.object_id is Some(obj_id) {
+        resources.push(("F\{index}", @syntax.PdfIndirect(obj_id)))
+      }
     }
     let pages : Array[@page.PdfPage] = []
     let installed_images : Map[(String, Bool), (String, @syntax.PdfObject)] = Map([],
@@ -456,78 +464,53 @@ pub fn write(
             ops.push(@content.Op_S)
           }
           Image(image, opacity) => {
-            guard !opacity.is_nan() &&
-              !opacity.is_inf() &&
-              opacity >= 0 &&
-              opacity <= 1 else {
-              @failure.reject(
-                "invalid-drawing", "Invalid positioned image opacity",
-              )
-            }
             let white = white_transparent_rgb && image.interpolate is None
             let key = (image.key, white)
-            let entry = if installed_images.get(key) is Some(entry) {
-              entry
-            } else {
-              let encoded = match encoded_images {
-                Some(preencoded) if preencoded.get(key) is Some(item) => item
-                _ =>
-                  encode_image_for_pdf(
-                    images.get(image.key),
-                    output_limit,
-                    white_transparent_rgb=white,
-                  )
-              }
-              let id = "I\{installed_images.length()}"
-              let common : Array[(String, @syntax.PdfObject)] = [
-                ("Type", tag("XObject")),
-                ("Subtype", tag("Image")),
-                ("Width", @syntax.PdfInteger(encoded.width)),
-                ("Height", @syntax.PdfInteger(encoded.height)),
-                ("BitsPerComponent", @syntax.PdfInteger(8)),
-                ("Interpolate", @syntax.PdfBoolean(image_smoothing)),
-                ("Filter", tag("FlateDecode")),
-              ]
-              let rgb_fields : Array[(String, @syntax.PdfObject)] = common +
-                [("ColorSpace", tag("DeviceRGB"))]
-              if encoded.alpha_flate is Some(alpha_bytes) {
-                let mask = document.add_object(
-                  stream(
-                    alpha_bytes,
-                    common + [("ColorSpace", tag("DeviceGray"))],
-                  ),
-                )
-                rgb_fields.push(("SMask", @syntax.PdfIndirect(mask)))
-              }
-              let object = document.add_object(
-                stream(encoded.rgb_flate, rgb_fields),
-              )
-              let entry = (id, @syntax.PdfIndirect(object))
-              installed_images[key] = entry
-              entry
-            }
-            if !image_objects.iter().any(item => item.0 == entry.0) {
-              image_objects.push(entry)
-            }
-            ops.push(@content.Op_q)
-            if opacity != 1 {
-              ops.push(
-                @content.Op_gs(name(positioned_alpha(alpha_states, opacity, 1))),
-              )
-            }
-            ops.push(
-              @content.Op_cm({
-                a: image.width,
-                b: 0,
-                c: 0,
-                d: image.height,
-                e: image.x,
-                f: frame.height - image.y - image.height,
-              }),
+            emit_pdf_image_op(
+              document,
+              installed_images,
+              image_objects,
+              alpha_states,
+              ops,
+              image,
+              opacity,
+              frame.height,
+              image_smoothing,
+              white,
+              () => {
+                match encoded_images {
+                  Some(preencoded) if preencoded.get(key) is Some(item) => item
+                  _ =>
+                    encode_image_for_pdf(
+                      images.get(image.key),
+                      output_limit,
+                      white_transparent_rgb=white,
+                    )
+                }
+              },
             )
-            ops.push(@content.Op_Do(name(entry.0)))
-            ops.push(@content.Op_Q)
           }
+          BitmapGlyph(image, ppem_x=_, ppem_y=_, opacity~) =>
+            emit_pdf_image_op(
+              document,
+              installed_images,
+              image_objects,
+              alpha_states,
+              ops,
+              image,
+              opacity,
+              frame.height,
+              image_smoothing,
+              false,
+              () => {
+                decode_bitmap_glyph_for_pdf(
+                  image.key,
+                  images,
+                  probe,
+                  output_limit,
+                )
+              },
+            )
           Text(line) => {
             if line.text.is_empty() &&
               line.runs.all(run => run.glyphs.is_empty()) {
@@ -557,11 +540,96 @@ pub fn write(
                     "invalid-drawing", "Invalid glyph outline stroke width",
                   )
                 }
-                let subset = fonts[glyph.font]
-                let cid = subset.codes[cid_key(
+                let installed = installed_fonts[glyph.font]
+                if installed.is_bitmap_only {
+                  let upem = layout.fonts[glyph.font].upem
+                  let target_ppem = (glyph.scale * upem.to_double())
+                    .round()
+                    .to_int()
+                    .max(1)
+                  match
+                    probe.extract_bitmap_glyph(
+                      glyph.font,
+                      glyph.id,
+                      target_ppem,
+                    ) {
+                    Ok(Some(bmp)) => {
+                      let placed = @layout.bitmap_glyph_placed_image(
+                        bmp,
+                        run.x + glyph.x,
+                        run.baseline + glyph.y,
+                        glyph.scale,
+                        upem,
+                      )
+                      emit_pdf_image_op(
+                        document,
+                        installed_images,
+                        image_objects,
+                        alpha_states,
+                        ops,
+                        placed,
+                        1.0,
+                        frame.height,
+                        image_smoothing,
+                        false,
+                        () => {
+                          decode_bitmap_glyph_for_pdf(
+                            placed.key,
+                            images,
+                            probe,
+                            output_limit,
+                          )
+                        },
+                      )
+                    }
+                    Ok(None) => ()
+                    Err(code) => {
+                      push_dedup_diag(export_diagnostics, code)
+                      if strict_fonts {
+                        @failure.reject(
+                          code, "Bitmap glyph extraction failed during PDF export",
+                        )
+                      }
+                    }
+                  }
+                  continue
+                }
+                guard installed.object_id is Some(_) else { continue }
+                let text = glyph_text(run, index)
+                if glyph.outline.is_empty() {
+                  if probe.resolve_colr_glyph(
+                      glyph.font,
+                      glyph.id,
+                      color,
+                      run.x + glyph.x,
+                      run.baseline + glyph.y,
+                      glyph.scale,
+                    )
+                    is (Some(colr_prims), _) {
+                    for cp in colr_prims {
+                      emit_pdf_colr_primitive(
+                        cp,
+                        frame.height,
+                        ops,
+                        alpha_states,
+                        document,
+                        gradients,
+                        gradient_masks,
+                        shading_objects,
+                      )
+                    }
+                  }
+                }
+                let cid = installed.code_for[cid_key(
                     glyph.id.reinterpret_as_int(),
-                    glyph_text(run, index),
+                    text,
                   )]
+                let need_override_actual = installed.is_cff1_cid &&
+                  !text.is_empty() &&
+                  installed.primary_text_by_cid.get(cid) != Some(text)
+                if need_override_actual {
+                  ops.push(actual_text(text))
+                }
                 let invisible = glyph.outline.is_empty()
                 if glyph.strokeWidth > 0 || invisible {
                   ops.push(@content.Op_q)
@@ -609,6 +677,9 @@ pub fn write(
                 ops.push(@content.Op_ET)
                 if glyph.strokeWidth > 0 || invisible {
                   ops.push(@content.Op_Q)
+                }
+                if need_override_actual {
+                  ops.push(@content.Op_EMC)
                 }
               }
             }

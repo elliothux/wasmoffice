@@ -42,7 +42,7 @@ defmodule WasmOffice.MixProject do
   end
 
   defp description do
-    "Elixir dirty-CPU NIF bindings for the WasmOffice native C ABI (ABI 19)."
+    "Elixir dirty-CPU NIF bindings for the WasmOffice native C ABI (ABI 20)."
   end
 
   defp package do

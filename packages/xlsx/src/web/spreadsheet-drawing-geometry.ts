@@ -540,7 +540,6 @@ export function deleteDrawingObject(
   revision: number,
   sheet: string,
   target: XlsxViewport["objects"][number],
-  profile: Record<string, string>,
 ) {
   if (target.timeline)
     return client.execute({
@@ -562,5 +561,5 @@ export function deleteDrawingObject(
       : target.kind === "chart"
         ? "deleteXlsxChart"
         : "deleteShapeXlsx";
-  return client.execute({ operation, revision, sheet, id: target.id, profile });
+  return client.execute({ operation, revision, sheet, id: target.id });
 }

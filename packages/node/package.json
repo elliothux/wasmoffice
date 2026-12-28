@@ -48,6 +48,7 @@
   },
   "dependencies": {
     "@wasmoffice/wasm": "0.0.5",
+    "@wasmoffice/fonts": "0.0.5",
     "@wasmoffice/docx": "0.0.5",
     "@wasmoffice/xlsx": "0.0.5",
     "@wasmoffice/pptx": "0.0.5",

@@ -29,8 +29,8 @@ export default defineConfig({
         replacement: path("../../packages/wasm/dist/engine-source.js"),
       },
       {
-        find: "@wasmoffice/wasm/asset-manifest",
-        replacement: path("../../packages/wasm/dist/asset-manifest.js"),
+        find: "@wasmoffice/wasm/assets.manifest",
+        replacement: path("../../packages/wasm/dist/assets.manifest.js"),
       },
       ...domains.flatMap((domain) => [
         {
@@ -54,16 +54,18 @@ export default defineConfig({
           replacement: `${path(`../../packages/${domain}/src/`)}`,
         },
       ]),
-      ...["ui", "wasm", "web-core", "ai-review", "devtools"].flatMap((name) => [
-        {
-          find: new RegExp(`^@wasmoffice/${name}$`),
-          replacement: path(`../../packages/${name}/src/index.ts`),
-        },
-        {
-          find: `@wasmoffice/${name}/`,
-          replacement: `${path(`../../packages/${name}/src/`)}`,
-        },
-      ]),
+      ...["fonts", "ui", "wasm", "web-core", "ai-review", "devtools"].flatMap(
+        (name) => [
+          {
+            find: new RegExp(`^@wasmoffice/${name}$`),
+            replacement: path(`../../packages/${name}/src/index.ts`),
+          },
+          {
+            find: `@wasmoffice/${name}/`,
+            replacement: `${path(`../../packages/${name}/src/`)}`,
+          },
+        ],
+      ),
       {
         find: /^\.\.\/dist\/styles\.js$/,
         replacement: `${path("../../packages/ui/src/styles/ui.css")}?inline`,

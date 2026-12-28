@@ -16,7 +16,6 @@ export class PresentationInput extends TextEditSession<PptxQuery> {
     client: PptxClient,
     host: Omit<NativeInputHost<PptxQuery>, "limit">,
     layoutId: () => number,
-    profile: Record<string, string>,
   ) {
     const textSelected = () => {
       const state = host.state();
@@ -42,7 +41,6 @@ export class PresentationInput extends TextEditSession<PptxQuery> {
             revision,
             candidateId,
             text,
-            profile,
           }),
         async commit(revision, candidateId, text) {
           if (!text)
@@ -56,7 +54,6 @@ export class PresentationInput extends TextEditSession<PptxQuery> {
               operation: "finishPptx",
               revision,
               candidateId,
-              profile,
             },
             text,
           );
@@ -68,7 +65,6 @@ export class PresentationInput extends TextEditSession<PptxQuery> {
             operation: "replacePptx",
             revision,
             text,
-            profile,
             inputGroup,
           }),
         delete: (revision, direction) =>
@@ -76,7 +72,6 @@ export class PresentationInput extends TextEditSession<PptxQuery> {
             operation: "deletePptx",
             revision,
             backward: direction === "backward",
-            profile,
           }),
         navigate: (revision, direction, extend) =>
           client.execute({

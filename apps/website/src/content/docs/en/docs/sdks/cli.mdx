@@ -100,12 +100,12 @@ Arch Linux (AUR) is not published. Choose any supported channel below:
 
 | Command | Purpose & Key Flags |
 | --- | --- |
-| `wasmoffice version` | Print CLI version, SDK version (`0.0.5`), and ABI (`19`) as JSON. |
-| `wasmoffice inspect <files...>` | Inspect metadata and structure. Flags: `--mode quick\|full`, `--password <pw>`, `--font-dir <dir>`, `--max-read-bytes N`, `--max-range-requests N`. |
-| `wasmoffice extract <files...>` | Extract blocks, plain text, sheet rows, or document outline. Flags: `--mode blocks\|text\|rows\|outline`, `--sheet <id>`, `--range <A1>`, `--from N`, `--to N`, `--password <pw>`, `--font-dir <dir>`, `--max-bytes N`. |
-| `wasmoffice exec <files...>` | Execute atomic JSON batch commands with optional dry-run and journaling. Flags: `--batch <json-path\|->`, `--dry-run`, `--out <path> \| --out-dir <dir>`, `--force`, `--journal <path>`, `--replay-journal <path>`, `--password <pw>`, `--font-dir <dir>`. |
-| `wasmoffice convert <files...>` | Convert documents across formats. Flags: `--to <pdf\|html\|md\|markdown\|csv\|docx\|xlsx\|pptx\|txt>`, `--out <path> \| --out-dir <dir>`, `--sheet <id>`, `--force`, `--password <pw>`, `--font-dir <dir>`. |
-| `wasmoffice render <file> --out <path>` | Rasterize pages, slides, or sheet ranges to PNG/RGBA. Flags: `--page N \| --slide N \| --sheet <id> [--range A1] [--sheet-page N]`, `--rect x,y,w,h`, `--scale S`, `--max-edge N`, `--format png\|rgba`, `--background white\|transparent`, `--strict-fonts`, `--allow-hidden`, `--max-edge-limit N`, `--max-pixels N`, `--max-working-set N`, `--tile-size N`, `--force`, `--password <pw>`, `--font-dir <dir>`. |
+| `wasmoffice version` | Print CLI version, SDK version (`0.0.5`), and ABI (`20` in workspace; `19` in published `0.0.5`) as JSON. |
+| `wasmoffice inspect <files...>` | Inspect metadata and structure. Flags: `--mode quick\|full`, `--password <pw>`, `--font-pack <dir>`, `--max-read-bytes N`, `--max-range-requests N`. |
+| `wasmoffice extract <files...>` | Extract blocks, plain text, sheet rows, or document outline. Flags: `--mode blocks\|text\|rows\|outline`, `--sheet <id>`, `--range <A1>`, `--from N`, `--to N`, `--password <pw>`, `--font-pack <dir>`, `--max-bytes N`. |
+| `wasmoffice exec <files...>` | Execute atomic JSON batch commands with optional dry-run and journaling. Flags: `--batch <json-path\|->`, `--dry-run`, `--out <path> \| --out-dir <dir>`, `--force`, `--journal <path>`, `--replay-journal <path>`, `--password <pw>`, `--font-pack <dir>`. |
+| `wasmoffice convert <files...>` | Convert documents across formats. Flags: `--to <pdf\|html\|md\|markdown\|csv\|docx\|xlsx\|pptx\|txt>`, `--out <path> \| --out-dir <dir>`, `--sheet <id>`, `--force`, `--password <pw>`, `--font-pack <dir>`. |
+| `wasmoffice render <file> --out <path>` | Rasterize pages, slides, or sheet ranges to PNG/RGBA. Flags: `--page N \| --slide N \| --sheet <id> [--range A1] [--sheet-page N]`, `--rect x,y,w,h`, `--scale S`, `--max-edge N`, `--format png\|rgba`, `--background white\|transparent`, `--strict-fonts`, `--allow-hidden`, `--max-edge-limit N`, `--max-pixels N`, `--max-working-set N`, `--tile-size N`, `--force`, `--password <pw>`, `--font-pack <dir>`. |
 
 ## Common Examples
 
@@ -117,7 +117,7 @@ wasmoffice version
 wasmoffice inspect report.docx --mode full
 
 # Convert DOCX to PDF with custom fonts
-wasmoffice convert report.docx --to pdf --font-dir ./fonts --out output.pdf
+wasmoffice convert report.docx --to pdf --font-pack ./fonts --out output.pdf
 
 # Render PDF page 1 at 2x scale
 wasmoffice render output.pdf --page 1 --scale 2 --out cover.png

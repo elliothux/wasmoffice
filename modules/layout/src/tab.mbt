@@ -172,11 +172,13 @@ fn LineGroup::tab_run(
       end: start + 1 - item.start,
       offset: 0,
     })
+  let language = shape_run_language(self.style.language)
   let glyphs = probe.tab_leader(
     leader,
     self.font,
     self.style.render_size(),
     width,
+    language~,
   )
   {
     start,
@@ -193,7 +195,7 @@ fn LineGroup::tab_run(
         level: self.level,
         font: glyphs.get(0).map(glyph => glyph.font).unwrap_or(self.font),
         script: "Zyyy",
-        language: "und",
+        language,
       },
     ],
     x,

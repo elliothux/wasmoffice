@@ -240,7 +240,7 @@ fn Context::docx_table(
       command.rows.value,
       command.columns.value,
       probe=self.probe,
-      profile=command.profile.value,
+      profile=Map([]),
       images=self.images,
     )
   } else {
@@ -250,10 +250,7 @@ fn Context::docx_table(
       selection_value(command.selection),
       docx_table_change(command.change),
       probe=self.probe,
-      profile=match command.profile {
-        Some(p) => p.value
-        None => Map([])
-      },
+      profile=Map([]),
       images=self.images,
     )
   }

@@ -1,12 +1,14 @@
 import {
   backgroundCheckpoint,
+  runCompositeDispatchFrame,
+  runWithFontReplay,
   serveDocument,
 } from "@wasmoffice/web-core/worker";
 import type { OfficeCommand } from "@wasmoffice/web-core/protocol";
 import type { PptxCommand } from "../core/pptx-command.js";
 import { instantiatePptx } from "../core/engine.js";
 import type { PptxSession } from "../core/pptx.js";
-import type { PptxQuery, PptxResult } from "../core/pptx.js";
+import type { PptxResult } from "../core/pptx.js";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import {
   forgetPptxFile,
@@ -31,7 +33,6 @@ import type {
   PptxPresentationRequest,
   PptxPreviewRequest,
 } from "../core/pptx-frame.js";
-import { completeFrame } from "@wasmoffice/web-core/frame";
 import {
   exportPptxPdf,
   preparePptxBitmaps,
@@ -250,12 +251,24 @@ serveDocument(
             text: command.compositionText,
           });
         }
-        return completeFrame(
-          (await dispatch(command.command)) as PptxQuery,
+        return runCompositeDispatchFrame(
+          () => dispatch(command.command),
+          (opId) =>
+            openedPptx(session)
+              ? readPptxFile(
+                  session,
+                  () => session.resumeFontOperation(opId),
+                  signal,
+                )
+              : Promise.resolve(session.resumeFontOperation(opId)),
           () => presentPptx(dispatch, command.present, signal),
+          (opId) => session.cancelFontOperation(opId),
         );
       case "presentPptx":
-        return presentPptx(dispatch, command, signal);
+        return runWithFontReplay(
+          () => presentPptx(dispatch, command, signal),
+          (opId) => session.cancelFontOperation(opId),
+        );
       case "preparePptxBitmaps":
         return preparePptxBitmaps(
           dispatch,
@@ -265,16 +278,23 @@ serveDocument(
           command.preview,
         );
       case "previewPptxBackground":
-        return previewPptx(
-          async (next) => {
-            await backgroundCheckpoint(signal);
-            return dispatch(next);
-          },
-          command,
-          signal,
+        return runWithFontReplay(
+          () =>
+            previewPptx(
+              async (next) => {
+                await backgroundCheckpoint(signal);
+                return dispatch(next);
+              },
+              command,
+              signal,
+            ),
+          (opId) => session.cancelFontOperation(opId),
         );
       case "exportPptxPdf":
-        return exportPptxPdf(dispatch, command, signal);
+        return runWithFontReplay(
+          () => exportPptxPdf(dispatch, command, signal),
+          (opId) => session.cancelFontOperation(opId),
+        );
       default:
         return execute(session, command, signal);
     }

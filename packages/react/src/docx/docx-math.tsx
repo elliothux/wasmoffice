@@ -1,4 +1,4 @@
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useState } from "react";
 import type {
   DocumentEditor,
@@ -137,12 +137,7 @@ export function DocxMath({
         draft.format.size > 409 ||
         !Number.isInteger(draft.format.size * 2)));
   const families = [
-    ...new Set([
-      draft.format?.family,
-      ...Object.keys(editorFontProfile(controller)).filter(
-        (key) => !key.includes("|"),
-      ),
-    ]),
+    ...new Set([draft.format?.family, ...editorFontFamilies(controller)]),
   ].filter((family): family is string => !!family);
   const stale = catalog?.revision !== editor.getSnapshot().revision;
   const selectItem = (item: Catalog["items"][number] | undefined) => {

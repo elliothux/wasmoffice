@@ -1,37 +1,68 @@
 ///|
 priv struct ParsedFonts {
-  faces : Map[(String, Bool), Font]
+  faces : Map[(String, Int32, String, Bool), Font]
+  buffers : Map[String, (Int32, Int32)]
+  budget : @fonts.FontBudget
   mut bytes : Int32
 }
 
 ///|
-let parsed_fonts : ParsedFonts = { faces: Map([]), bytes: 0, }
+let parsed_fonts : ParsedFonts = {
+  faces: Map([]),
+  buffers: Map([]),
+  budget: @fonts.FontBudget::browser_default(),
+  bytes: 0,
+}
+
+///|
+fn ParsedFonts::release_buffer(self : ParsedFonts, sha256 : String) -> Unit {
+  if self.buffers.get(sha256) is Some((refs, len)) {
+    if refs <= 1 {
+      self.buffers.remove(sha256)
+      self.bytes -= len
+    } else {
+      self.buffers[sha256] = (refs - 1, len)
+    }
+  }
+}
 
 ///|
 fn ParsedFonts::load(
   self : ParsedFonts,
   bytes : Bytes,
+  sha256 : String,
+  meta : @fonts.SfntFaceMeta,
+  face_index : Int32,
+  effective_coords : Array[@fonts.AxisCoord],
+  coords_key : String,
   unicode : Bool,
 ) -> Font raise @failure.Failure {
-  for (_, mode), entry in self.faces {
-    if mode == unicode && entry.bytes == bytes {
-      return entry
-    }
+  let key = (sha256, face_index, coords_key, unicode)
+  if self.faces.get(key) is Some(entry) {
+    return entry
   }
-  let hash = StringBuilder()
-  for byte in @crypto.sha256(bytes) {
-    hash.write_string(byte.to_int().to_string(radix=16).pad_start(2, '0'))
+  let font = parse_font(
+    bytes, sha256, meta, face_index, effective_coords, coords_key, unicode,
+  )
+  let delta_bytes = if self.buffers.contains(sha256) {
+    0
+  } else {
+    bytes.length()
   }
-  let key = (hash.to_string(), unicode)
-  let font = parse_font(bytes, key.0, unicode)
-  while self.faces.length() >= FontFaceCount ||
-        bytes.length() > FontInputBytes - self.bytes {
-    let oldest = self.faces.keys().next().unwrap()
-    self.bytes -= self.faces[oldest].bytes.length()
+  while self.faces.length() >= self.budget.max_active_faces_per_doc ||
+        delta_bytes > self.budget.max_resident_bytes - self.bytes {
+    guard self.faces.keys().next() is Some(oldest) else { break }
     self.faces.remove(oldest)
+    self.release_buffer(oldest.0)
   }
   self.faces[key] = font
-  self.bytes += bytes.length()
+  match self.buffers.get(sha256) {
+    Some((refs, len)) => self.buffers[sha256] = (refs + 1, len)
+    None => {
+      self.buffers[sha256] = (1, bytes.length())
+      self.bytes += bytes.length()
+    }
+  }
   font
 }
 

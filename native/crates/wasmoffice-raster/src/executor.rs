@@ -265,6 +265,25 @@ pub(crate) fn execute_single_command(
             let img = ctx.images.and_then(|m| m.get(key));
             surface.draw_rgba_image(img, *rect, *interpolate, *preserve_pixels, *crop)?;
         }
+        DrawCommand::BitmapGlyph {
+            rect,
+            key,
+            interpolate,
+            ppem_x: _,
+            ppem_y: _,
+            opacity,
+        } => {
+            if *opacity <= 0.0 {
+                return Ok(());
+            }
+            if let Some(img) = ctx.images.and_then(|m| m.get(key)) {
+                let prev_alpha = surface.style.fill_alpha;
+                surface.style.fill_alpha = prev_alpha * *opacity;
+                let res = surface.draw_rgba_image(Some(img), *rect, *interpolate, false, None);
+                surface.style.fill_alpha = prev_alpha;
+                res?;
+            }
+        }
         DrawCommand::ImageRow {
             key,
             interpolate,

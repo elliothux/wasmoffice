@@ -63,7 +63,6 @@ pub extend DocxSelectionViewRequest with @json.FromJson::{from_json}
 /// Request payload for `layout`.
 #derive(@json.FromJson)
 pub(all) struct LayoutRequest {
-  profile : @common.RequestProfile
   prepareImages : Bool?
   encodedImages : Bool?
   unavailableImages : Array[String]?

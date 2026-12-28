@@ -39,22 +39,11 @@ form.addEventListener("submit", async (event) => {
     const format = ["csv", "tsv"].includes(extension) ? "xlsx" : extension;
     if (!["docx", "xlsx", "pptx", "pdf"].includes(format))
       throw new Error("Choose DOCX, XLSX, CSV, TSV, PPTX or PDF");
-    const overrides = JSON.parse(document.querySelector("#profile").value);
-    if (
-      !overrides ||
-      Array.isArray(overrides) ||
-      typeof overrides !== "object" ||
-      Object.values(overrides).some((value) => typeof value !== "string")
-    )
-      throw new Error("Font profile must be an object of string values");
     const directory = document.querySelector("#host-save").checked
       ? await window.showDirectoryPicker({ mode: "readwrite" })
       : undefined;
-    const { fonts, profile } = await previewFonts(
-      document.querySelector("#fonts").files,
-      overrides,
-    );
-    // Bundled substitutes are host resources; document font declarations remain unchanged.
+    const fonts = await previewFonts(document.querySelector("#fonts").files);
+    // Bundled fonts are pulled on demand via fonts/fonts.manifest.json; user fonts are inline overrides.
     const assets = await loadDocumentAssets(
       format,
       new URL("./", import.meta.url),
@@ -70,7 +59,10 @@ form.addEventListener("submit", async (event) => {
               bytes: new Uint8Array(await file.arrayBuffer()),
             }
           : file,
-      resources: { ...assets, fonts, profile },
+      resources: {
+        ...assets,
+        ...(fonts.length > 0 ? { fonts } : {}),
+      },
       ...(styleNonce ? { styleNonce } : {}),
       locale: "en-US",
       ...(directory

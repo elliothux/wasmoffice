@@ -39,7 +39,8 @@
     { "id": 22, "name": "rectangleDashedPath", "rustConst": "OP_RECTANGLE_DASHED_PATH" },
     { "id": 23, "name": "textRule", "rustConst": "OP_TEXT_RULE" },
     { "id": 24, "name": "imageRow", "rustConst": "OP_IMAGE_ROW" },
-    { "id": 25, "name": "imageFrame", "rustConst": "OP_IMAGE_FRAME" }
+    { "id": 25, "name": "imageFrame", "rustConst": "OP_IMAGE_FRAME" },
+    { "id": 26, "name": "bitmapGlyph", "rustConst": "OP_BITMAP_GLYPH" }
   ],
   "pathSegments": [
     { "id": 0, "name": "move" },

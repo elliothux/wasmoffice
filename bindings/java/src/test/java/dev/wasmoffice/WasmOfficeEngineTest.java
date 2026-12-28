@@ -11,7 +11,7 @@ final class WasmOfficeEngineTest {
     @Test
     void loadsAndRoundTripsDocxAndImporter() {
         WasmOfficeEngine engine = WasmOfficeEngine.load();
-        assertEquals(19, engine.abiVersion());
+        assertEquals(20, engine.abiVersion());
         assertEquals(WasmOfficeEngine.EXPECTED_SDK_VERSION, engine.sdkVersion());
 
         WasmOfficeSession closedRef;

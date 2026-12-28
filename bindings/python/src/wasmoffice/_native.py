@@ -1,4 +1,4 @@
-"""Private ctypes loader and ownership wrapper around `wasmoffice.h` (ABI 19)."""
+"""Private ctypes loader and ownership wrapper around `wasmoffice.h` (ABI 20)."""
 
 from __future__ import annotations
 

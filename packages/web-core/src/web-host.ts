@@ -1,4 +1,5 @@
 import { DocumentError, type EngineHandle } from "@wasmoffice/wasm";
+import type { BrowserEditorResources } from "@wasmoffice/wasm/assets";
 import { packIndexedAttachments } from "@wasmoffice/wasm/abi/attachment-pack";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
 import type { EditorOutput, EditorSnapshot } from "./editor-state.js";
@@ -33,17 +34,21 @@ import {
 export interface WebEditorResources {
   readonly engine: EngineHandle;
   readonly workerUrl: URL;
-  readonly fonts?: readonly {
-    readonly identity: string;
-    readonly bytes: Uint8Array;
-  }[];
-  readonly profile?: Readonly<Record<string, string>>;
+  readonly fontsManifestUrl?: URL | undefined;
+  readonly bundledFontsManifestSha256?: string | undefined;
+  readonly fontSources?: BrowserEditorResources["fontSources"];
+  readonly fonts?:
+    | readonly {
+        readonly identity: string;
+        readonly bytes: Uint8Array;
+      }[]
+    | undefined;
 }
 
 export interface WebEditorMountOptions<DocumentInput> {
   readonly document: DocumentInput;
   readonly resources?:
-    WebEditorResources | { readonly directory: string | URL };
+    WebEditorResources | { readonly directory: string | URL } | undefined;
   readonly commands?: readonly CommandDefinition[];
   readonly plugins?: readonly WebHostPlugin[];
   readonly onPluginError?: PluginErrorHandler;
@@ -556,8 +561,6 @@ export async function mountWebHost<Host, DocumentInput>(
       snap.selection !== entry.selection ||
       preview.format !== entry.format ||
       preview.label !== entry.label ||
-      canonicalJson(preview.profile ?? null) !==
-        canonicalJson(entry.profile ?? null) ||
       preview.trackingAuthor !== entry.trackingAuthor ||
       preview.trackingDate !== entry.trackingDate
     ) {
@@ -606,7 +609,6 @@ export async function mountWebHost<Host, DocumentInput>(
       label: entry.label,
       commands: entry.commands,
       attachments: entry.attachments,
-      ...(entry.profile !== undefined ? { profile: entry.profile } : {}),
       ...(entry.trackingAuthor !== undefined
         ? { trackingAuthor: entry.trackingAuthor }
         : {}),

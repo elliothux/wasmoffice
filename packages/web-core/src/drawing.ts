@@ -525,6 +525,24 @@ export class CanvasRenderer {
             index += consumed;
             break;
           }
+          case "bitmapGlyph": {
+            if (command.opacity <= 0) break;
+            const img = images.get(command.image.key);
+            if (!img) break;
+            context.save();
+            context.globalAlpha =
+              context.globalAlpha * style.fillAlpha * command.opacity;
+            context.imageSmoothingEnabled = command.image.interpolate !== false;
+            context.drawImage(
+              img,
+              command.image.x,
+              command.image.y,
+              command.image.width,
+              command.image.height,
+            );
+            context.restore();
+            break;
+          }
           case "style":
             style = command.style;
             applyDrawingStyle(context, style);

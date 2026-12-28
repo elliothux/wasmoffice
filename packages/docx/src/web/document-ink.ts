@@ -202,7 +202,6 @@ export class DocumentInkGesture {
               ...draft.stroke,
               points: points.map(({ x, y }) => [x, y]),
             },
-            profile: this.host.ink().profile,
           });
           await this.host.selected(state);
         });

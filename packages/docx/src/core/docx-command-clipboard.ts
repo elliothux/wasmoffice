@@ -67,13 +67,11 @@ export const docxClipboardCommands = {
       revision,
       selection,
       html,
-      profile,
       mode = "source",
     }: {
       revision: number;
       selection: DocxSelection;
       html: string;
-      profile: Record<string, string>;
       mode?: DocxPasteMode | undefined;
     },
   ) {
@@ -84,7 +82,6 @@ export const docxClipboardCommands = {
       revision,
       selection,
       html,
-      profile,
       mode,
     });
   },
@@ -94,13 +91,11 @@ export const docxClipboardCommands = {
       revision,
       selection,
       markdown,
-      profile,
       mode = "source",
     }: {
       revision: number;
       selection: DocxSelection;
       markdown: string;
-      profile: Record<string, string>;
       mode?: DocxPasteMode | undefined;
     },
   ) {
@@ -111,7 +106,6 @@ export const docxClipboardCommands = {
       revision,
       selection,
       markdown,
-      profile,
       mode,
     });
   },
@@ -163,12 +157,10 @@ export const docxClipboardCommands = {
       revision,
       selection,
       fragment,
-      profile,
     }: {
       revision: number;
       selection: DocxSelection;
       fragment: string;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxTableEdit(
@@ -180,7 +172,6 @@ export const docxClipboardCommands = {
       revision,
       selection,
       fragment,
-      profile,
     });
   },
   tableClipboard(

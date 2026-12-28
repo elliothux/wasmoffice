@@ -1,4 +1,195 @@
 ///|
+fn font_covers_char(face : Font, painted : Char) -> Bool raise @failure.Failure {
+  let mapped = face.font.glyph_for_codepoint(painted.to_uint())
+  // HarfBuzz uses the selected face's space when its NBSP glyph is absent.
+  let mapped = if painted == '\u00a0' && mapped is Ok(None | Some(0U)) {
+    face.font.glyph_for_codepoint(32U)
+  } else {
+    mapped
+  }
+  match mapped {
+    Ok(Some(glyph)) => glyph != 0U
+    Err(_) => @failure.reject("malformed-font", "Font character mapping failed")
+    Ok(None) => false
+  }
+}
+
+///|
+fn font_covers_variation_pair(
+  face : Font,
+  base : UInt32,
+  selector : UInt32,
+) -> Bool {
+  match face.font.variation_glyph_for(base, selector) {
+    Ok((true, Some(glyph))) => glyph != 0U
+    Ok((true, None)) => true
+    _ => false
+  }
+}
+
+///|
+fn TextProbe::pick_cluster_font(
+  self : TextProbe,
+  chars : Array[Char],
+  c_start : Int32,
+  c_end : Int32,
+  cluster_offset : Int32,
+  primary : Int32,
+  caps : Bool,
+  diagnostics : Array[GlyphDiagnostic],
+) -> Int32 raise @failure.Failure {
+  let base_cps : Array[Char] = []
+  let vs_pairs : Array[(UInt32, UInt32)] = []
+  let mut has_zwj = false
+  let mut prev_base : UInt32? = None
+  for i in c_start..<c_end {
+    let ch = chars[i]
+    let u = ch.to_uint()
+    if bidi_control(u) {
+      continue
+    }
+    if u == 0x200DU {
+      has_zwj = true
+      continue
+    }
+    if u == 0x200CU {
+      continue
+    }
+    if @unicode.is_variation_selector(u) {
+      if prev_base is Some(base) {
+        vs_pairs.push((base, u))
+      }
+      continue
+    }
+    let painted = if caps { capital_char(ch) } else { ch }
+    base_cps.push(painted)
+    prev_base = Some(painted.to_uint())
+  }
+  if base_cps.is_empty() {
+    return primary
+  }
+  let mut first_all_base : Int32? = None
+  let mut best_font : Int32 = 0
+  let mut best_count : Int32 = 0
+  let mut best_missing : Char = base_cps[0]
+  for step in 0..<self.fonts.length() {
+    let index = if step == 0 {
+      primary
+    } else if step <= primary {
+      step - 1
+    } else {
+      step
+    }
+    let face = self.fonts[index]
+    if index != primary && face.source_scoped {
+      continue
+    }
+    let mut covered = 0
+    let mut first_missing : Char? = None
+    for cp in base_cps {
+      if font_covers_char(face, cp) {
+        covered += 1
+      } else if first_missing is None {
+        first_missing = Some(cp)
+      }
+    }
+    if covered == base_cps.length() {
+      let vs_ok = vs_pairs
+        .iter()
+        .all(pair => font_covers_variation_pair(face, pair.0, pair.1))
+      let zwj_ok = !has_zwj ||
+        font_covers_char(face, '\u200d') ||
+        (match face.font.gsub() {
+          Ok(Some(_)) => true
+          _ => false
+        })
+      if vs_ok && zwj_ok {
+        return index
+      }
+      if first_all_base is None {
+        first_all_base = Some(index)
+      }
+    } else if covered > best_count {
+      best_count = covered
+      best_font = index
+      best_missing = first_missing.unwrap_or(base_cps[0])
+    }
+  }
+  if first_all_base is Some(index) {
+    return index
+  }
+  diagnostics.push({
+    code: "missing-glyph",
+    cluster: cluster_offset,
+    codepoint: best_missing.to_int(),
+  })
+  if best_count > 0 {
+    best_font
+  } else {
+    0
+  }
+}
+
+///|
+
+///|
+fn shape_run_language(language : String) -> String {
+  if language.is_empty() {
+    "und"
+  } else {
+    language
+  }
+}
+
+///|
+/// Map a BCP-47 language tag to an OpenType LanguageSystemTag where known.
+pub fn resolve_shape_language(language : String) -> String {
+  if language.is_empty() {
+    return "und"
+  }
+  let normalized = language.replace_all(old="_", new="-").to_lower()
+  if normalized == "zh-hans" ||
+    normalized.has_prefix("zh-hans-") ||
+    normalized == "zh-cn" ||
+    normalized.has_prefix("zh-cn-") ||
+    normalized == "zh-sg" ||
+    normalized.has_prefix("zh-sg-") {
+    return "ZHS"
+  }
+  if normalized == "zh-hant" ||
+    normalized.has_prefix("zh-hant-") ||
+    normalized == "zh-tw" ||
+    normalized.has_prefix("zh-tw-") ||
+    normalized == "zh-hk" ||
+    normalized.has_prefix("zh-hk-") ||
+    normalized == "zh-mo" ||
+    normalized.has_prefix("zh-mo-") {
+    return "ZHT"
+  }
+  let primary = normalized
+    .split("-")
+    .next()
+    .map(v => v.to_owned())
+    .unwrap_or(normalized)
+  match primary {
+    "tr" => "TRK"
+    "ja" => "JAN"
+    "ko" => "KOR"
+    "vi" => "VIT"
+    "ar" => "ARA"
+    "he" | "iw" => "IWR"
+    "sr" => "SRB"
+    "bg" => "BGR"
+    "ru" => "RUS"
+    "de" => "DEU"
+    "fr" => "FRA"
+    "en" => "ENG"
+    "und" => "und"
+    _ => language
+  }
+}
+
+///|
 priv struct Run {
   start : Int32
   end : Int32
@@ -150,8 +341,9 @@ fn TextProbe::shape_paragraph(
     offset += if ch.to_int() > 0xffff { 2 } else { 1 }
   }
   offsets.push(offset)
+  let grapheme_ranges = @linebreak.grapheme_indices_uax29(text)
   let clusters = Array::make(text.length(), 0)
-  for (start, end) in @linebreak.grapheme_indices_uax29(text) {
+  for (start, end) in grapheme_ranges {
     for index in start..<end {
       clusters[index] = start
     }
@@ -160,74 +352,45 @@ fn TextProbe::shape_paragraph(
   let char_runs : Array[Int32] = []
   let diagnostics : Array[GlyphDiagnostic] = []
   let mut inherited = @common.Script::from_string("Latn")
-  for i, ch in chars {
-    let painted = if caps { capital_char(ch) } else { ch }
-    let script = @unicode.script(ch.to_uint())
-    let tag = script.to_iso15924_tag().to_string()
-    let script = if tag == "Zyyy" || tag == "Zinh" {
-      inherited
-    } else {
-      inherited = script
-      script
+  let mut c_start = 0
+  for (g_start, g_end) in grapheme_ranges {
+    let mut c_end = c_start
+    while c_end < chars.length() && offsets[c_end] < g_end {
+      c_end += 1
     }
-    let font = if bidi_control(ch.to_uint()) {
-      primary
-    } else {
-      for step in 0..<self.fonts.length() {
-        let index = if step == 0 {
-          primary
-        } else if step <= primary {
-          step - 1
-        } else {
-          step
-        }
-        let face = self.fonts[index]
-        let mapped = face.font.glyph_for_codepoint(painted.to_uint())
-        // HarfBuzz uses the selected face's space when its NBSP glyph is absent.
-        let mapped = if painted == '\u00a0' && mapped is Ok(None | Some(0U)) {
-          face.font.glyph_for_codepoint(32U)
-        } else {
-          mapped
-        }
-        match mapped {
-          Ok(Some(glyph)) if glyph != 0U => break index
-          Err(_) =>
-            @failure.reject("malformed-font", "Font character mapping failed")
-          _ => ()
-        }
-      } nobreak {
-        diagnostics.push({
-          code: "missing-glyph",
-          cluster: offsets[i],
-          codepoint: ch.to_int(),
-        })
-        0
+    if c_end <= c_start {
+      continue
+    }
+    let font = self.pick_cluster_font(
+      chars, c_start, c_end, g_start, primary, caps, diagnostics,
+    )
+    for i in c_start..<c_end {
+      let ch = chars[i]
+      let script = @unicode.script(ch.to_uint())
+      let tag = script.to_iso15924_tag().to_string()
+      let script = if tag == "Zyyy" || tag == "Zinh" {
+        inherited
+      } else {
+        inherited = script
+        script
       }
+      let level = paragraph.levels[i]
+      if runs.last() is Some(run) &&
+        run.font == font &&
+        run.level == level &&
+        run.script.to_tag() == script.to_tag() &&
+        (
+          kerning != "words" ||
+          (!ch.is_whitespace() && !chars[i - 1].is_whitespace())
+        ) &&
+        !spacing.contains(offsets[i]) {
+        runs[runs.length() - 1] = { ..run, end: i + 1, }
+      } else {
+        runs.push({ start: i, end: i + 1, font, level, script, })
+      }
+      char_runs.push(runs.length() - 1)
     }
-    if @unicode.is_emoji_presentation(ch.to_uint()) ||
-      ch.to_int() == 0x200d ||
-      @unicode.is_variation_selector(ch.to_uint()) {
-      diagnostics.push({
-        code: "unsupported-emoji",
-        cluster: offsets[i],
-        codepoint: ch.to_int(),
-      })
-    }
-    let level = paragraph.levels[i]
-    if runs.last() is Some(run) &&
-      run.font == font &&
-      run.level == level &&
-      run.script.to_tag() == script.to_tag() &&
-      (
-        kerning != "words" ||
-        (!ch.is_whitespace() && !chars[i - 1].is_whitespace())
-      ) &&
-      !spacing.contains(offsets[i]) {
-      runs[runs.length() - 1] = { ..run, end: i + 1, }
-    } else {
-      runs.push({ start: i, end: i + 1, font, level, script, })
-    }
-    char_runs.push(runs.length() - 1)
+    c_start = c_end
   }
   let visual : Array[Int32] = []
   for i in bidi_order(paragraph) {
@@ -306,7 +469,9 @@ fn TextProbe::shape_paragraph(
         },
       )
       buffer.set_script(run.script)
-      buffer.set_language(@common.Language::from_string(language))
+      buffer.set_language(
+        @common.Language::from_string(resolve_shape_language(language)),
+      )
       // shortcut: disable global fraction substitutions until the pinned shaper supports context masks.
       let features = buffer
         .gsub_features()
@@ -323,7 +488,19 @@ fn TextProbe::shape_paragraph(
         .collect()
       buffer.set_gsub_features(features)
       buffer.set_gpos_features(features)
-      match @shaper.shape(face.font, buffer, work~) {
+      // Route collections/fonts containing AAT morx through HarfBuzz AAT shaper.
+      let shape_result = if face.has_morx {
+        match @aat_shaper.shape(face.font, buffer) {
+          Ok(_) => Ok(())
+          Err(_) => {
+            dedup_push(self.color_diagnostics, "aat-shape-fallback")
+            @shaper.shape(face.font, buffer, work~)
+          }
+        }
+      } else {
+        @shaper.shape(face.font, buffer, work~)
+      }
+      match shape_result {
         Err(@buffer.Layout(@tables.LimitExceeded)) =>
           @failure.reject(
             "limit-exceeded", "OpenType substitution glyph budget exceeded",
@@ -459,7 +636,48 @@ fn TextProbe::shape_paragraph(
         values[index] = (width + advance + extra, gap)
       }
       if geometry && !control {
-        let (key, path, fresh) = self.outline(run.font, info.codepoint)
+        let (key, path, fresh) = match face.color_kind {
+          ColrV0 | ColrV1 =>
+            match
+              resolve_font_colr_primitives(
+                face,
+                info.codepoint,
+                "000000",
+                0.0,
+                0.0,
+                ratio,
+              ) {
+              (Some(_), colr_diags) => {
+                for code in colr_diags {
+                  dedup_push(self.color_diagnostics, code)
+                }
+                ("", "", false)
+              }
+              (None, colr_diags) => {
+                for code in colr_diags {
+                  dedup_push(self.color_diagnostics, code)
+                }
+                self.outline(run.font, info.codepoint) catch {
+                  _ => ("", "", false)
+                }
+              }
+            }
+          Sbix | Cbdt =>
+            match
+              self.extract_bitmap_glyph(
+                run.font,
+                info.codepoint,
+                size.round().to_int().max(1),
+              ) {
+              Ok(Some(_)) => ("", "", false)
+              Ok(None) =>
+                self.outline(run.font, info.codepoint) catch {
+                  _ => ("", "", false)
+                }
+              Err(_) => ("", "", false)
+            }
+          None => self.outline(run.font, info.codepoint)
+        }
         if fresh {
           inserted.push(key)
           outlines.push({ key, path, })

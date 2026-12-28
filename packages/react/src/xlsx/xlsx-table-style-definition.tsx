@@ -1,4 +1,4 @@
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useEffect, useState } from "react";
 import { xlsxTableStyleStripeSize } from "@wasmoffice/wasm/engine-source";
 import {
@@ -199,9 +199,7 @@ export function XlsxTableStyleDefinitions(props: PanelProps) {
                 format={element.format}
                 onChange={(format) => update({ ...element, format })}
                 state={props.state}
-                families={Object.keys(
-                  editorFontProfile(props.controller),
-                ).filter((key) => !key.includes("|"))}
+                families={editorFontFamilies(props.controller)}
                 prefix={t.tableStyleDefinition + ": "}
               />
               {(["vertical", "horizontal"] as const).map((side) => (

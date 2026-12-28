@@ -320,7 +320,6 @@ export type PdfImage = {
 type PageRequest = {
   revision: number;
   page: string;
-  profile: Record<string, string>;
 };
 export type PdfCommand =
   | {
@@ -337,14 +336,12 @@ export type PdfCommand =
       pages: string[];
       format: "docx" | "xlsx" | "pptx";
       acceptLoss: boolean;
-      profile: Record<string, string>;
       budget: Budget;
     }
   | {
       operation: "previewPdfRedaction" | "exportPdfRedaction";
       revision: number;
       regions: PdfRedactionRegion[];
-      profile: Record<string, string>;
     }
   | { operation: "defaultPdfBudget" }
   | {
@@ -359,14 +356,12 @@ export type PdfCommand =
       operation: "pdfObjects";
       revision: number;
       page: string;
-      profile: Record<string, string>;
     }
   | {
       operation: "addPdfText" | "setPdfPageNumbers";
       revision: number;
       pages: string[];
       spec: PdfTextSpec;
-      profile: Record<string, string>;
     }
   | {
       operation: "replacePdfText";
@@ -374,11 +369,9 @@ export type PdfCommand =
       page: string;
       object: string;
       spec: PdfTextSpec;
-      profile: Record<string, string>;
     }
   | {
       operation: "addPdfImage";
-      profile: Record<string, string>;
       replace?: string;
       revision: number;
       page: string;
@@ -393,11 +386,9 @@ export type PdfCommand =
       page: string;
       object: string;
       crop: PdfImageCrop;
-      profile: Record<string, string>;
     }
   | {
       operation: "movePdfObject";
-      profile: Record<string, string>;
       revision: number;
       page: string;
       object: string;
@@ -405,7 +396,6 @@ export type PdfCommand =
     }
   | {
       operation: "deletePdfObject";
-      profile: Record<string, string>;
       revision: number;
       page: string;
       object: string;
@@ -417,12 +407,10 @@ export type PdfCommand =
       anchor: number;
       focusPage: string;
       focus: number;
-      profile: Record<string, string>;
     }
   | {
       operation: "selectedPdfRange";
       revision: number;
-      profile: Record<string, string>;
     }
   | {
       operation: "cropPdfPage";
@@ -486,7 +474,6 @@ export type PdfCommand =
       revision: number;
       page: string;
       spec: PdfFieldDesign;
-      profile: Record<string, string>;
     }
   | { operation: "splitPdfFiles"; revision: number; groups: string[][] }
   | {
@@ -541,7 +528,6 @@ export type PdfCommand =
       field: string;
       spec: PdfFieldDesign;
       widgets: PdfFieldWidgetDesign[];
-      profile: Record<string, string>;
     }
   | {
       operation: "splitPdfPage";
@@ -570,7 +556,6 @@ export type PdfCommand =
       revision: number;
       pages: string[];
       format: "html" | "markdown";
-      profile: Record<string, string>;
     }
   | { operation: "pdfMetadata" }
   | {
@@ -589,7 +574,6 @@ export type PdfCommand =
       revision?: number | undefined;
       page?: number | undefined;
       pageId?: string | undefined;
-      profile?: Record<string, string> | undefined;
     }
   | {
       operation: "searchPdfDocument";
@@ -598,7 +582,6 @@ export type PdfCommand =
       page?: number | undefined;
       pageId?: string | undefined;
       matchCase?: boolean | undefined;
-      profile?: Record<string, string> | undefined;
     }
   | {
       operation: "rotatePdfDocumentPages";
@@ -681,7 +664,6 @@ export type PdfCommand =
       revision: number;
       field: string;
       value: string | boolean | string[];
-      profile: Record<string, string>;
     }
   | { operation: "undoPdf" | "redoPdf"; revision: number }
   | { operation: "savePdf"; revision: number; maxBytes?: number | undefined }

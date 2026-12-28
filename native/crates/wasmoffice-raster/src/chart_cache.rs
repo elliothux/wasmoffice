@@ -59,6 +59,7 @@ fn has_opaque_base(commands: &[DrawCommand], matrix: SceneMatrix, box_rect: Scen
     for cmd in commands {
         match cmd {
             DrawCommand::Image { .. }
+            | DrawCommand::BitmapGlyph { .. }
             | DrawCommand::ImageRow { .. }
             | DrawCommand::Layer { .. }
             | DrawCommand::Mask { .. }

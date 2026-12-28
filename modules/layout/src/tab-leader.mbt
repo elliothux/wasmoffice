@@ -6,6 +6,7 @@ fn TextProbe::tab_leader(
   font : Int32,
   size : Double,
   width : Double,
+  language~ : String = "und",
 ) -> Array[Glyph] raise @failure.Failure {
   let symbol = match leader {
     "dot" => "."
@@ -17,7 +18,7 @@ fn TextProbe::tab_leader(
   if width <= 0.01 {
     return []
   }
-  let batch = self.shape(symbol, size, "und", primary=font)
+  let batch = self.shape(symbol, size, language, primary=font)
   guard batch.diagnostics.is_empty() && batch.width > 0 else {
     @failure.reject("missing-glyph", "Tab leader requires a visible font glyph")
   }

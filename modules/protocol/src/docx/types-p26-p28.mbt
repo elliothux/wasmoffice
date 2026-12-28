@@ -2,7 +2,6 @@
 /// Request payload for `inspectDocxFull`.
 #derive(@json.FromJson)
 pub(all) struct InspectDocxFullRequest {
-  profile : @common.RequestProfile?
   quickOnly : Bool?
   maxMetadataInflateBytes : @common.RequestInt?
   maxReadBytes : @common.RequestInt?
@@ -33,7 +32,6 @@ pub extend DocxRenderRect with @json.FromJson::{from_json}
 #derive(@json.FromJson)
 pub(all) struct RenderDocxTargetRequest {
   page : @common.RequestInt
-  profile : @common.RequestProfile?
   rect : DocxRenderRect?
   transparent : Bool?
   strictFonts : Bool?

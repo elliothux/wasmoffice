@@ -1,4 +1,5 @@
 import { DocumentError, type EngineHandle } from "@wasmoffice/wasm";
+import type { FontControlOptions } from "@wasmoffice/web-core/connection";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type {
   RecoverableConnection,
@@ -283,6 +284,13 @@ export class XlsxWorkerSession {
 
   async addFont(bytes: Uint8Array, identity: string): Promise<void> {
     await this.connection.request({ operation: "font", bytes, identity });
+  }
+
+  configureFonts(
+    options: FontControlOptions,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.connection.configureFonts(options, signal);
   }
 
   inputLimits(): XlsxInputLimits {

@@ -1,0 +1,427 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/fonts"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/failure",
+}
+
+// Values
+pub fn compute_source_key(String, String, String) -> String
+
+pub fn coverage_has_block(Bytes, Int32) -> Bool
+
+pub fn effective_permissions(FontPermissions, FontPermissions, FontPermissions, FontPermissions) -> FontPermissions
+
+pub fn font_permissions_from_os2(Int32?, Int32?, is_collection? : Bool) -> (FontPermissions, Array[String])
+
+pub fn inspect_sfnt_bytes(BytesView) -> SfntFaceMeta raise @failure.Failure
+
+pub fn inspect_ttc_face(BytesView, Int32) -> SfntFaceMeta raise @failure.Failure
+
+pub fn match_font_candidates(Array[CatalogEntry], FontRequest, FontPolicy) -> Array[CatalogEntry]
+
+pub fn normalize_family_name(String) -> String
+
+pub fn parse_fonts_manifest(String, String, SourceKind, String, FontBudget) -> ParsedManifest raise @failure.Failure
+
+pub fn sha256_hex(BytesView) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AxisCoord {
+  tag : String
+  value : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AxisRange {
+  tag : String
+  min : Double
+  default_value : Double
+  max : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CatalogEntry {
+  source_face : SourceFace
+  content_face : ContentFace?
+  file_id : String
+  face_index : Int32
+  source_priority : Int32
+  trust_level : TrustLevel
+  is_embedded : Bool
+  is_host_override : Bool
+  families : Array[String]
+  localized_families : Map[String, String]
+  metric_equivalents : Array[String]
+  weight : Int32
+  stretch : Double
+  italic : Bool
+  oblique_angle : Double
+  generic : GenericFamily
+  color_kind : ColorKind
+  scripts : Array[String]
+  coverage_blocks : Bytes?
+  permissions : FontPermissions
+  os2_version : Int32?
+  fs_type_raw : Int32?
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ColorKind {
+  None
+  ColrV0
+  ColrV1
+  Sbix
+  Cbdt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommitPhase {
+  PreCommit
+  PostCommitView
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct ContentFace {
+  sfnt_key : String
+  face_index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoverageBlocks {
+  encoding : String
+  byte_len : Int32
+  bits : Bytes
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct FaceHandle(Int32)
+pub fn FaceHandle::id(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontBudget {
+  max_active_faces_per_doc : Int32
+  max_resident_bytes : Int32
+  max_single_file_bytes : Int32
+  max_decompressed_woff2_bytes : Int32
+  max_in_flight_decode_bytes : Int32
+  max_catalog_faces : Int32
+  max_bitmap_pixels : Int32
+  max_bitmap_batch_bytes : Int32
+  max_concurrent_fetches : Int32
+  max_fetch_rounds_per_stage : Int32
+}
+pub fn FontBudget::browser_default() -> Self
+pub fn FontBudget::node_default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FontFailureKind {
+  SourceFailed
+  InvalidContent
+  TransientNetwork
+  BudgetExceeded
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FontFileFormat {
+  Ttf
+  Otf
+  Ttc
+  Otc
+  Woff2
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontInstance {
+  content_face : ContentFace
+  design_coords : Array[AxisCoord]
+  normalized_coords : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FontMode {
+  Interactive
+  Strict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontPermissions {
+  display_source : Bool
+  edit_new_text : Bool
+  embed_subset : Bool
+  embed_full_single_face : Bool
+  embed_native_bitmap : Bool
+  redaction_rebuild : Bool
+  read_only_annotation : Bool
+}
+pub fn FontPermissions::all_allowed() -> Self
+pub fn FontPermissions::display_only() -> Self
+pub fn FontPermissions::intersect(Self, Self) -> Self
+pub fn FontPermissions::none() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontPolicy {
+  mode : FontMode
+  allow_synthetic_bold : Bool
+  allow_metric_equivalents : Bool
+  aliases : Map[String, Array[String]]
+  default_sans : Array[String]
+  default_serif : Array[String]
+  default_mono : Array[String]
+  default_cjk : Array[String]
+  default_math : Array[String]
+  default_emoji : Array[String]
+  strict_allowed_aliases : Array[String]
+  strict_allowed_metric_equivalents : Array[String]
+  strict_allowed_synthetic_bold : Array[String]
+}
+pub fn FontPolicy::default() -> Self
+
+type FontRegistry
+pub fn FontRegistry::buffer_ref_count(Self, String) -> Int32
+pub fn FontRegistry::bump_catalog_epoch(Self) -> Int32
+pub fn FontRegistry::bump_font_epoch(Self) -> Int32
+pub fn FontRegistry::catalog_epoch(Self) -> Int32
+pub fn FontRegistry::content_failure(Self, ContentFace) -> String?
+pub fn FontRegistry::face_handle_info(Self, FaceHandle) -> (SourceFace, ContentFace?, TrustLevel, FontPermissions, Bool)?
+pub fn FontRegistry::font_epoch(Self) -> Int32
+pub fn FontRegistry::get_buffer(Self, String) -> Bytes?
+pub fn FontRegistry::install_buffer(Self, FaceHandle, ContentFace, Bytes) -> Unit raise @failure.Failure
+pub fn FontRegistry::instance_info(Self, InstanceHandle) -> (SourceFace, FontInstance)?
+pub fn FontRegistry::is_pinned(Self, FaceHandle) -> Bool
+pub fn FontRegistry::is_resident(Self, FaceHandle) -> Bool
+pub fn FontRegistry::mark_content_failed(Self, ContentFace, String) -> Unit
+pub fn FontRegistry::mark_source_failed(Self, SourceFace, String) -> Unit
+pub fn FontRegistry::new(FontBudget) -> Self
+pub fn FontRegistry::pin(Self, FaceHandle, PinScope, String) -> Unit raise @failure.Failure
+pub fn FontRegistry::register_instance(Self, FaceHandle, FontInstance) -> InstanceHandle raise @failure.Failure
+pub fn FontRegistry::register_source_face(Self, SourceFace, TrustLevel, FontPermissions, ContentFace?) -> FaceHandle
+pub fn FontRegistry::resident_bytes(Self) -> Int64
+pub fn FontRegistry::resident_face_count(Self) -> Int32
+pub fn FontRegistry::set_budget(Self, FontBudget) -> Unit
+pub fn FontRegistry::snapshot_id(Self, Array[InstanceHandle]) -> String raise @failure.Failure
+pub fn FontRegistry::source_failure(Self, SourceFace) -> String?
+pub fn FontRegistry::touch(Self, FaceHandle) -> Unit
+pub fn FontRegistry::unpin(Self, FaceHandle, PinScope, String) -> Unit
+pub fn FontRegistry::unpin_owner(Self, PinScope, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontRequest {
+  family : String
+  lang : String
+  script : String
+  generic : GenericFamily
+  weight : Int32
+  stretch : Double
+  italic : Bool
+  oblique_angle : Double
+  prefer_color : Bool
+  embedded_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontResourceRequest {
+  request_id : Int32
+  operation_id : Int32
+  source_key : String
+  file_id : String
+  sfnt_key : String?
+  offset : Int32?
+  length : Int32?
+  stage : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FvarAxis {
+  tag : String
+  min : Double
+  default_value : Double
+  max : Double
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum GenericFamily {
+  SansSerif
+  Serif
+  Monospace
+  Cjk
+  Math
+  Emoji
+  Symbol
+  Unknown
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct InstanceHandle(Int32)
+pub fn InstanceHandle::id(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManifestFace {
+  face_id : String
+  file_id : String
+  face_index : Int32
+  families : Array[String]
+  localized_families : Map[String, String]
+  metric_equivalents : Array[String]
+  weight : Int32
+  stretch : Double
+  italic : Bool
+  oblique_angle : Double
+  axes : Array[AxisRange]
+  generic : GenericFamily
+  color_kind : ColorKind
+  scripts : Array[String]
+  coverage_blocks : CoverageBlocks?
+  os2_version : Int32?
+  fs_type_raw : Int32?
+  unicode_version : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManifestFile {
+  file_id : String
+  file : String
+  bytes : Int32
+  format : FontFileFormat
+  file_sha256 : String
+  sfnt_sha256 : String?
+  woff2_decoder : String?
+  license : String?
+  attribution_url : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NameEntry {
+  platform_id : Int32
+  encoding_id : Int32
+  language_id : Int32
+  name_id : Int32
+  value : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedManifest {
+  source_key : String
+  source_kind : SourceKind
+  pack_id : String
+  version : String
+  unicode_version : String?
+  notice_file : String?
+  files : Array[ManifestFile]
+  faces : Array[ManifestFace]
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PinScope {
+  Layout
+  Draw
+  Export
+  Pending
+}
+
+type PullCoordinator
+pub fn PullCoordinator::advance(Self, Int32, Array[ResourceSpec], registry? : FontRegistry?) -> PullState
+pub fn PullCoordinator::begin(Self, Int32, Int32, CommitPhase, Array[ResourceSpec]) -> (Int32, PullState)
+pub fn PullCoordinator::cancel(Self, Int32, registry? : FontRegistry?) -> Unit
+pub fn PullCoordinator::complete(Self, Int32, registry? : FontRegistry?) -> Unit
+pub fn PullCoordinator::fail(Self, Int32, registry? : FontRegistry?) -> Unit
+pub fn PullCoordinator::has_pending_request(Self, Int32, Int32) -> Bool
+pub fn PullCoordinator::is_active(Self, Int32) -> Bool
+pub fn PullCoordinator::new(max_fetch_rounds_per_stage? : Int32) -> Self
+pub fn PullCoordinator::pending_count(Self, Int32) -> Int32
+pub fn PullCoordinator::pin_owner(Self, Int32) -> String?
+pub fn PullCoordinator::set_max_fetch_rounds(Self, Int32) -> Unit
+pub fn PullCoordinator::supply(Self, Int32, Int32, Int32, Int32, SupplyStatus, bytes? : Bytes?, registry? : FontRegistry?, source_face? : SourceFace?, content_face? : ContentFace?) -> Result[Unit, (String, String)]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PullState {
+  Complete
+  Pending(operation_id~ : Int32, commit_phase~ : CommitPhase, requests~ : Array[FontResourceRequest])
+  Error(code~ : String, message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceSpec {
+  source_key : String
+  file_id : String
+  sfnt_key : String?
+  offset : Int32?
+  length : Int32?
+  stage : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfntFaceMeta {
+  kind : SfntKind
+  face_count : Int32
+  face_index : Int32
+  dir_offset : Int32
+  tables : Array[SfntTableEntry]
+  upem : Int32?
+  os2_version : Int32?
+  fs_type_raw : Int32?
+  weight_class : Int32?
+  width_class : Int32?
+  fs_selection : Int32?
+  is_variable : Bool
+  axes : Array[FvarAxis]
+  color_kind : ColorKind
+  has_morx : Bool
+  is_cff : Bool
+  family_names : Array[String]
+  subfamily_names : Array[String]
+  names : Array[NameEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SfntKind {
+  TrueType
+  Cff
+  Collection
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfntTableEntry {
+  tag : String
+  offset : Int32
+  length : Int32
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct SourceFace {
+  source_key : String
+  face_id : String
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SourceKind {
+  Embedded
+  System
+  OfficialPack
+  HttpPack
+  LocalPack
+  DshHost
+  BrowserLocal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupplyStatus {
+  Supplied
+  Unavailable(FontFailureKind, String)
+  Cancelled
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum TrustLevel {
+  Verified
+  LocalTrusted
+  Unverified
+}
+
+// Type aliases
+
+// Traits

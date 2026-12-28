@@ -451,6 +451,23 @@ function executeCommandSource(
         });
         break;
       }
+      case "bitmapGlyph": {
+        if (command.opacity <= 0) break;
+        const img = ctx.images.get(command.image.key);
+        if (!img) break;
+        const prevAlpha = surface.style.fillAlpha;
+        surface.style.fillAlpha = prevAlpha * command.opacity;
+        try {
+          surface.drawRgbaImage(img, command.image, {
+            interpolate: command.image.interpolate,
+            preservePixels: false,
+            crop: undefined,
+          });
+        } finally {
+          surface.style.fillAlpha = prevAlpha;
+        }
+        break;
+      }
       case "path":
         executePathCommand(surface, ctx, command);
         break;

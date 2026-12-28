@@ -176,6 +176,7 @@ fn RunStyle::formatted(
       ),
       size: format_value(self.fonts.size, inherited.fonts.size, patch.size),
     },
+    language: self.language,
     size: format_value(self.size, inherited.size, patch.size),
     kerning: self.kerning,
     spacing: format_value(self.spacing, inherited.spacing, patch.spacing),

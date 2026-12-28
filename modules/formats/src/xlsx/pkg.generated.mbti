@@ -202,6 +202,8 @@ pub fn chart_workbook(@layout.ChartData, @archive.Budget) -> Bytes raise @failur
 
 pub fn compare_xlsx_session(Session, Session, diff_budget? : XlsxDiffBudget, right_revision? : Int32) -> XlsxDiffSession raise @failure.Failure
 
+pub fn decode_bitmap_glyph_rgba(@layout.TextProbe, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
+
 // Errors
 
 // Types and methods

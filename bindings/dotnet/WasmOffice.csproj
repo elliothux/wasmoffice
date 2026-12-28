@@ -13,7 +13,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>wasmoffice;office;docx;xlsx;pptx;pdf;native</PackageTags>
-    <Description>.NET P/Invoke SafeHandle bindings for the WasmOffice native C ABI (ABI 19).</Description>
+    <Description>.NET P/Invoke SafeHandle bindings for the WasmOffice native C ABI (ABI 20).</Description>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests\**\*;native\**\*</DefaultItemExcludes>
   </PropertyGroup>
 

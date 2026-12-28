@@ -29,14 +29,19 @@ from .errors import (
     error_from_bridge,
 )
 from .io_helpers import (
+    DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE,
     MAX_RANGE_STEPS,
     MAX_SINGLE_RANGE_BYTES,
     BytesRangeReader,
     FileRangeReader,
+    FontPackSource,
+    FontPendingEnvelope,
     RangeReader,
     _random_seed_32,
     atomic_write_bytes,
-    load_font_dir,
+    is_font_pending_envelope,
+    load_font_pack,
+    parse_pending_envelope,
     parse_range_required,
     verify_output_bytes,
 )
@@ -110,7 +115,8 @@ class DocumentSession:
         self._handle = handle
         self._format_code = format_code
         self._format = doc_format
-        self._profile: dict[str, str] = {}
+        self._font_packs: dict[str, FontPackSource] = {}
+        self._max_fetch_rounds_per_stage = DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE
         self._domains: dict[str, tuple[int, object]] = {}
         self._source_path: Path | None = None
 
@@ -134,10 +140,6 @@ class DocumentSession:
     def is_closed(self) -> bool:
         return self._handle.is_closed()
 
-    @property
-    def profile(self) -> dict[str, str]:
-        return dict(self._profile)
-
     def __enter__(self) -> DocumentSession:
         return self
 
@@ -146,26 +148,148 @@ class DocumentSession:
 
     def close(self) -> None:
         self._domains.clear()
+        self._font_packs.clear()
         self._handle.close()
 
     def add_font(self, font_bytes: bytes, identity: str) -> dict[str, object]:
         raw = self._handle.add_font(font_bytes, identity)
-        val = self._parse_envelope(raw)
-        if isinstance(val, dict):
-            return cast(dict[str, object], val)
+        outcome = self._parse_outcome(raw)
+        if isinstance(outcome, FontPendingEnvelope):
+            raise InternalError("Unexpected pending envelope from add_font", code="unexpected-pending")
+        if isinstance(outcome, dict):
+            return cast(dict[str, object], outcome)
         return {}
 
-    def load_font_dir(self, font_dir: str | os.PathLike[str]) -> dict[str, str]:
-        fonts, profile = load_font_dir(font_dir)
-        for identity, data in fonts:
-            self.add_font(data, identity)
-        self._profile = dict(profile)
-        return dict(profile)
+    def set_font_catalog(
+        self,
+        source_key: str,
+        kind: str,
+        manifest_json: str,
+        *,
+        trust: str | None = None,
+    ) -> dict[str, object]:
+        req: dict[str, object] = {
+            "operation": "setFontCatalog",
+            "sourceKey": source_key,
+            "kind": kind,
+            "manifestJson": manifest_json,
+        }
+        if trust is not None:
+            req["trust"] = trust
+        val = self._call_control(req)
+        return cast(dict[str, object], val) if isinstance(val, dict) else {}
 
-    def set_profile(self, profile: Mapping[str, str]) -> None:
-        self._profile = dict(profile)
+    def set_font_policy(
+        self,
+        *,
+        mode: str | None = None,
+        allow_synthetic_bold: bool | None = None,
+        allow_fallback: bool | None = None,
+        allowed_aliases: Sequence[str] | None = None,
+        budget: Mapping[str, int] | None = None,
+    ) -> dict[str, object]:
+        req: dict[str, object] = {"operation": "setFontPolicy"}
+        if mode is not None:
+            req["mode"] = mode
+        if allow_synthetic_bold is not None:
+            req["allowSyntheticBold"] = allow_synthetic_bold
+        if allow_fallback is not None:
+            req["allowFallback"] = allow_fallback
+        if allowed_aliases is not None:
+            req["allowedAliases"] = list(allowed_aliases)
+        if budget is not None:
+            req["budget"] = dict(budget)
+            rounds = budget.get("maxFetchRoundsPerStage")
+            if isinstance(rounds, int) and not isinstance(rounds, bool) and rounds >= 1:
+                self._max_fetch_rounds_per_stage = min(rounds, 64)
+        val = self._call_control(req)
+        return cast(dict[str, object], val) if isinstance(val, dict) else {}
 
-    def _parse_envelope(self, raw: bytes) -> object:
+    def get_font_snapshot(self) -> dict[str, object]:
+        val = self._call_control({"operation": "getFontSnapshot"})
+        return cast(dict[str, object], val) if isinstance(val, dict) else {}
+
+    def supply_font_resource(
+        self,
+        operation_id: int,
+        request_id: int,
+        status: str,
+        *,
+        data: bytes | None = None,
+        reason: str | None = None,
+    ) -> dict[str, object]:
+        req: dict[str, object] = {
+            "operation": "supplyFontResource",
+            "operationId": operation_id,
+            "requestId": request_id,
+            "status": status,
+        }
+        attachments: tuple[bytes, ...] = ()
+        if data is not None:
+            req["bytes"] = 0
+            attachments = (data,)
+        if reason is not None:
+            req["reason"] = reason
+        val = self._call_control(req, attachments)
+        return cast(dict[str, object], val) if isinstance(val, dict) else {}
+
+    def resume_font_operation(self, operation_id: int) -> object:
+        outcome = self._call_raw_outcome(
+            {"operation": "resumeFontOperation", "operationId": operation_id},
+            (),
+        )
+        if isinstance(outcome, FontPendingEnvelope):
+            return {
+                "pending": {
+                    "operationId": outcome.operation_id,
+                    "commitPhase": outcome.commit_phase,
+                    "catalogEpoch": outcome.catalog_epoch,
+                    "requests": [
+                        {
+                            "requestId": item.request_id,
+                            "operationId": item.operation_id,
+                            "sourceKey": item.source_key,
+                            "fileId": item.file_id,
+                            "sfntKey": item.sfnt_key,
+                            "offset": item.offset,
+                            "length": item.length,
+                            "stage": item.stage,
+                        }
+                        for item in outcome.requests
+                    ],
+                }
+            }
+        return outcome
+
+    def cancel_font_operation(self, operation_id: int) -> dict[str, object]:
+        val = self._call_control({"operation": "cancelFontOperation", "operationId": operation_id})
+        return cast(dict[str, object], val) if isinstance(val, dict) else {}
+
+    def register_font_pack(self, pack: FontPackSource) -> dict[str, object]:
+        result = self.set_font_catalog(
+            pack.source_key,
+            pack.kind,
+            pack.manifest_json,
+            trust=pack.trust,
+        )
+        canonical_key = result.get("sourceKey")
+        key = canonical_key if isinstance(canonical_key, str) and canonical_key else pack.source_key
+        self._font_packs[key] = pack
+        return result
+
+    def load_font_pack(
+        self,
+        font_dir: str | os.PathLike[str],
+        *,
+        source_key: str | None = None,
+        kind: str = "local-pack",
+        trust: str | None = None,
+    ) -> FontPackSource:
+        pack = load_font_pack(font_dir, source_key=source_key, kind=kind, trust=trust)
+        self.register_font_pack(pack)
+        return pack
+
+    def _parse_outcome(self, raw: bytes) -> object | FontPendingEnvelope:
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -179,10 +303,13 @@ class DocumentSession:
         if parsed.get("ok") is True:
             value: object = parsed.get("value")
             return self._hydrate_domains(value)
+        pending = parse_pending_envelope(parsed)
+        if pending is not None:
+            return pending
         err = parsed.get("error")
         if isinstance(err, dict):
             raise error_from_bridge(err)
-        raise InternalError("Bridge response missing ok/error envelope", code="invalid-bridge-envelope")
+        raise InternalError("Bridge response missing ok/error/pending envelope", code="invalid-bridge-envelope")
 
     def _hydrate_domains(self, value: object) -> object:
         if isinstance(value, list):
@@ -230,6 +357,119 @@ class DocumentSession:
             return {str(k): self._hydrate_domains(v) for k, v in value.items()}
         return value
 
+    def _call_raw_outcome(
+        self,
+        request: Mapping[str, object],
+        attachments: Sequence[bytes] = (),
+    ) -> object | FontPendingEnvelope:
+        req_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
+        raw = self._handle.call(req_bytes, attachments)
+        return self._parse_outcome(raw)
+
+    def _call_control(
+        self,
+        request: Mapping[str, object],
+        attachments: Sequence[bytes] = (),
+    ) -> object:
+        outcome = self._call_raw_outcome(request, attachments)
+        if isinstance(outcome, FontPendingEnvelope):
+            try:
+                self._call_raw_outcome(
+                    {"operation": "cancelFontOperation", "operationId": outcome.operation_id},
+                    (),
+                )
+            except Exception:
+                pass
+            raise InternalError(
+                "Bridge returned unexpected font pending envelope for control operation",
+                code="unexpected-pending",
+            )
+        return outcome
+
+    def _drive_pull(
+        self,
+        initial: FontPendingEnvelope,
+        *,
+        cancel: CancelToken | None = None,
+    ) -> object:
+        rounds: dict[str, int] = {"pre-commit": 0, "post-commit-view": 0}
+        current = initial
+        active_op: int | None = current.operation_id
+        try:
+            while True:
+                rounds[current.commit_phase] += 1
+                if rounds[current.commit_phase] > self._max_fetch_rounds_per_stage:
+                    raise BudgetExceededError(
+                        f"Font pull exceeded maxFetchRoundsPerStage ({self._max_fetch_rounds_per_stage}) "
+                        f"in {current.commit_phase}",
+                        code="font-budget-exceeded",
+                    )
+                for item in current.requests:
+                    if cancel is not None:
+                        cancel.check()
+                    pack = self._font_packs.get(item.source_key)
+                    if pack is None:
+                        self.supply_font_resource(
+                            current.operation_id,
+                            item.request_id,
+                            "unavailable",
+                            reason="font-source-not-registered",
+                        )
+                        continue
+                    try:
+                        if item.offset is not None and item.length is not None:
+                            data = pack.read_range(item.file_id, item.offset, item.length)
+                        elif item.offset is None and item.length is None:
+                            data = pack.read_file(item.file_id)
+                        else:
+                            raise InvalidArgumentError("Invalid font range request")
+                    except InputError as err:
+                        reason = err.code if err.code == "woff2-decoder-unavailable" else err.message
+                        self.supply_font_resource(
+                            current.operation_id,
+                            item.request_id,
+                            "unavailable",
+                            reason=reason,
+                        )
+                        continue
+                    except Exception as exc:
+                        self.supply_font_resource(
+                            current.operation_id,
+                            item.request_id,
+                            "unavailable",
+                            reason=str(exc) or "font-fetch-failed",
+                        )
+                        continue
+                    if cancel is not None:
+                        cancel.check()
+                    self.supply_font_resource(
+                        current.operation_id,
+                        item.request_id,
+                        "supplied",
+                        data=data,
+                    )
+                if cancel is not None:
+                    cancel.check()
+                outcome = self._call_raw_outcome(
+                    {"operation": "resumeFontOperation", "operationId": current.operation_id},
+                    (),
+                )
+                if isinstance(outcome, FontPendingEnvelope):
+                    current = outcome
+                    active_op = outcome.operation_id
+                    continue
+                active_op = None
+                return outcome
+        finally:
+            if active_op is not None:
+                try:
+                    self._call_raw_outcome(
+                        {"operation": "cancelFontOperation", "operationId": active_op},
+                        (),
+                    )
+                except Exception:
+                    pass
+
     def call_json(
         self,
         request: Mapping[str, object],
@@ -239,9 +479,10 @@ class DocumentSession:
     ) -> object:
         if cancel is not None:
             cancel.check()
-        req_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
-        raw = self._handle.call(req_bytes, attachments)
-        return self._parse_envelope(raw)
+        outcome = self._call_raw_outcome(request, attachments)
+        if isinstance(outcome, FontPendingEnvelope):
+            return self._drive_pull(outcome, cancel=cancel)
+        return outcome
 
     def call_with_ranges(
         self,
@@ -464,7 +705,7 @@ def inspect(
     mode: Literal["quick", "full"] = "quick",
     filename: str = "document",
     password: str | None = None,
-    font_dir: str | os.PathLike[str] | None = None,
+    font_pack: str | os.PathLike[str] | None = None,
     max_read_bytes: int | None = None,
     max_range_requests: int | None = None,
     cancel: CancelToken | None = None,
@@ -530,14 +771,12 @@ def inspect(
         full_bytes,
         format=detected,
         password=password,
-        font_dir=font_dir,
+        font_pack=font_pack,
         cancel=cancel,
         library_path=library_path,
     ) as session:
         if detected == "docx":
             full_req: dict[str, object] = {"operation": "inspectDocxFull", "quickOnly": False}
-            if session.profile:
-                full_req["profile"] = session.profile
         elif detected == "xlsx":
             full_req = {"operation": "inspectXlsxFull", "quickOnly": False}
         elif detected == "pptx":
@@ -558,8 +797,7 @@ def create_document(
     *,
     width: float = 612.0,
     height: float = 792.0,
-    font_dir: str | os.PathLike[str] | None = None,
-    profile: Mapping[str, str] | None = None,
+    font_pack: str | os.PathLike[str] | None = None,
     library_path: str | os.PathLike[str] | None = None,
 ) -> DocumentSession:
     """Create a blank isolated document session for `docx`, `xlsx`, `pptx`, or `pdf`."""
@@ -567,10 +805,8 @@ def create_document(
     code = _FORMAT_TO_CODE[format]
     session = DocumentSession(lib.create_context(code), code, format)
     try:
-        if font_dir is not None:
-            session.load_font_dir(font_dir)
-        if profile is not None:
-            session.set_profile(profile)
+        if font_pack is not None:
+            session.load_font_pack(font_pack)
         if format == "docx":
             budget = session.call_json({"operation": "budget"})
             session.call_json({"operation": "createDocx", "budget": budget})
@@ -595,8 +831,7 @@ def open_document(
     format: Format | None = None,
     password: str | None = None,
     filename: str | None = None,
-    font_dir: str | os.PathLike[str] | None = None,
-    profile: Mapping[str, str] | None = None,
+    font_pack: str | os.PathLike[str] | None = None,
     cancel: CancelToken | None = None,
     library_path: str | os.PathLike[str] | None = None,
 ) -> DocumentSession:
@@ -649,10 +884,8 @@ def open_document(
     session = DocumentSession(lib.create_context(code), code, detected)
     session._source_path = source_path
     try:
-        if font_dir is not None:
-            session.load_font_dir(font_dir)
-        if profile is not None:
-            session.set_profile(profile)
+        if font_pack is not None:
+            session.load_font_pack(font_pack)
         session._open_bytes(raw_bytes, password=password, cancel=cancel)
         return session
     except BaseException:
@@ -723,10 +956,13 @@ def import_external(
 
 __all__ = [
     "BytesRangeReader",
+    "DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE",
     "DocumentSession",
     "EXPECTED_ABI_VERSION",
     "EXPECTED_SDK_VERSION",
     "FileRangeReader",
+    "FontPackSource",
+    "FontPendingEnvelope",
     "ImportResult",
     "RangeReader",
     "WASMOFFICE_INPUT_BYTE_BUDGET",
@@ -734,8 +970,10 @@ __all__ = [
     "create_document",
     "import_external",
     "inspect",
-    "load_font_dir",
+    "is_font_pending_envelope",
+    "load_font_pack",
     "open_document",
+    "parse_pending_envelope",
     "parse_range_required",
     "verify_output_bytes",
 ]

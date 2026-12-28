@@ -42,7 +42,6 @@ type PresentationTransform =
 async function transformPresentationSelection(
   client: PptxClient,
   state: PptxQuery,
-  profile: Record<string, string>,
   change: PresentationTransform,
 ): Promise<PptxQuery> {
   const { revision } = state;
@@ -70,7 +69,6 @@ async function transformPresentationSelection(
     return client.execute({
       operation: "commitPptxFrame",
       revision,
-      profile,
       x,
       y,
       width: locked && axis === "height" ? (value * width) / height : width,
@@ -81,7 +79,6 @@ async function transformPresentationSelection(
   return client.execute({
     operation: "commitPptxDrag",
     revision,
-    profile,
     kind: "transform",
     ...change,
   });
@@ -89,7 +86,6 @@ async function transformPresentationSelection(
 
 export function createPresentationTransforms(
   client: PptxClient,
-  profile: Record<string, string>,
   host: {
     state(): PptxQuery;
     enqueue(operation: () => Promise<void>, kind?: "input"): Promise<void>;
@@ -100,12 +96,7 @@ export function createPresentationTransforms(
   const apply = async (change: PresentationTransform) => {
     try {
       await host.display(
-        await transformPresentationSelection(
-          client,
-          host.state(),
-          profile,
-          change,
-        ),
+        await transformPresentationSelection(client, host.state(), change),
       );
     } catch (error) {
       await host.recover();

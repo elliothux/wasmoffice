@@ -478,9 +478,8 @@ pub fn PdfSession::create_field(
       exportStates,
       needAppearances: false,
     }
-    let profile = profile.copy()
-    profile["form"] = @layout.font_profile_identity(profile, spec.font).unwrap_or(
-      spec.font,
+    let font_identity : String? = Some(
+      supplied.resolve_font_identity(spec.font).unwrap_or(spec.font),
     )
     let mut form = form
     if spec.kind == "text" || spec.kind == "choice" || spec.kind == "list" {
@@ -490,14 +489,27 @@ pub fn PdfSession::create_field(
         }
         for (number, _) in widgets {
           let appearance = field_appearance(
-            tx, field, number, page, text, supplied, profile,
+            tx,
+            field,
+            number,
+            page,
+            text,
+            supplied,
+            profile,
+            font_identity~,
           )
           tx.objects[number] = tx
             .object(number)
             .with_entry(pdf_name("AP"), dict([("N", appearance)]))
         }
       } else {
-        tx.fill_option_field(field, spec.value, supplied, profile)
+        tx.fill_option_field(
+          field,
+          spec.value,
+          supplied,
+          profile,
+          font_identity~,
+        )
       }
       let ap = raw(raw(tx.object(widgets[0].0), "AP"), "N")
       guard ap is PdfIndirect(apNumber) else {

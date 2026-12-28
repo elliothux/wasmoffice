@@ -32,17 +32,12 @@ let search_handlers : Map[
     guard context.pptx is Some(host) else {
       @failure.reject("session-required", "Open a PPTX presentation first")
     }
-    let profile = match command.profile {
-      Some(p) => p.value
-      None => Map([])
-    }
     let (replacements, state) = host.replace_all_text(
       command.text,
       command.replacement,
       slide?=command.slide,
       match_case=command.matchCase.unwrap_or(true),
       whole_word=command.wholeWord.unwrap_or(false),
-      profile~,
       revision=command.revision.value,
     )
     { "replacements": replacements, "state": state }
@@ -66,7 +61,7 @@ let search_handlers : Map[
       command.replacement,
       index,
       context.probe,
-      command.profile.value,
+      Map([]),
     )
   },
 }

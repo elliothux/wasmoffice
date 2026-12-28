@@ -89,7 +89,12 @@ fn prepare_paragraph(
     let font = if span.drawing is Some({ anchor: None, .. }) {
       -1
     } else {
-      guard font_profile_identity(profile, span.style.font) is Some(identity) else {
+      ignore(profile)
+      guard probe.resolve_font_identity(
+          span.style.font,
+          language=span.style.language,
+        )
+        is Some(identity) else {
         @failure.reject(
           "missing-font",
           "Missing font profile mapping: " + span.style.font,

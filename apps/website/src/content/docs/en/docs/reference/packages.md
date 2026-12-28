@@ -17,6 +17,7 @@ All 17 packages below are published on npm at `0.0.5` (ABI `19`). Pin matching v
 | `@wasmoffice/xlsx` | `./core`, `./headless`, `./web`, `./worker`, `./udf-host` | XLSX types, protocol, formula/UDF host, and Worker |
 | `@wasmoffice/pptx` | `./core`, `./headless`, `./web`, `./worker` | PPTX types, protocol, presentation host, custom objects, and Worker |
 | `@wasmoffice/pdf` | `./core`, `./headless`, `./web`, `./worker` | PDF viewing, editing, OCR, signatures, redaction, conversion, and Worker |
+| `@wasmoffice/fonts` | `.`, `./node`, `./dsh` | On-demand `fonts.manifest.json` (v1) validation, `FontHub` deduplication, offline bundled/local/system/DSH/HTTP font adapters (workspace; next npm release) |
 | `@wasmoffice/wasm` | `.`, `./assets`, `./importers`, `./collaboration`, `./loader`, `wasmoffice-assets` | Per-format WasmGC engines, `inspect.wasm`, `collaboration.wasm`, 5 importers, loader, and asset CLI |
 | `@wasmoffice/web-core` | Internal / shared | Command queue, native input, Canvas, generic Renderer, providers, and overlays |
 | `@wasmoffice/ui` | Internal / shared | Shadow DOM default shell, controls, l10n, plugin host, and themes |
@@ -37,7 +38,7 @@ All channels below correspond to release `0.0.5` (ABI `19`). Arch Linux (AUR) is
 | Channel | Artifacts / Coordinates | Platforms |
 | --- | --- | --- |
 | **npm** | 17 `@wasmoffice/*@0.0.5` packages (incl. `@wasmoffice/web-element`) | Browser (Chrome/Chromium), Node.js >=24 |
-| **Cloudflare (`wasmoffice.dev`)** | `/wasmoffice/asset-manifest.json` (11 entries), `/wasmoffice.git`, `/sdk?go-get=1`, `/mcp`, docs | Web / CDN / Redirects |
+| **Cloudflare (`wasmoffice.dev`)** | `/wasmoffice/asset-manifest.json` (`0.0.5` published baseline; workspace uses `--no-fonts` `assets.manifest.json` with fonts on `https://fonts.wasmoffice.dev`), `/wasmoffice.git`, `/sdk?go-get=1`, `/mcp`, docs | Web / CDN / Redirects |
 | **mooncakes.io** | 8 modules: `core`, `protocol`, `importers`, `collaboration`, `layout`, `formats`, `sdk`, `bridge` (`0.0.5`) | MoonBit (WasmGC & Native) |
 | **crates.io** | 5 crates: `wasmoffice`, `wasmoffice-host`, `wasmoffice-raster`, `wasmoffice-sys`, `wasmoffice-cli` | 4 platforms |
 | **PyPI** | `wasmoffice==0.0.5` (`sdist` + 4 wheels: `manylinux_2_28_x86_64`, `manylinux_2_28_aarch64`, `macosx_13_0_arm64`, `win_amd64`) | 4 platforms |

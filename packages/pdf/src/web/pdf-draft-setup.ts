@@ -19,10 +19,8 @@ function currentPage(state: PdfQuery) {
   return page;
 }
 
-function fontFamily(profile: Readonly<Record<string, string>>): string {
-  return profile["*"]
-    ? "Arial"
-    : (Object.keys(profile).find((name) => !name.includes("|")) ?? "Arial");
+function fontFamily(): string {
+  return "Arial";
 }
 
 export function imageCropDraft(page: string, id: string) {
@@ -34,11 +32,7 @@ export function imageCropDraft(page: string, id: string) {
   );
 }
 
-export function textDraft(
-  state: PdfQuery,
-  profile: Readonly<Record<string, string>>,
-  role: PdfTextSpec["role"],
-) {
+export function textDraft(state: PdfQuery, role: PdfTextSpec["role"]) {
   const page = currentPage(state);
   const bottom = role === "footer" || role === "page-number";
   return draftState(
@@ -59,7 +53,7 @@ export function textDraft(
           height: bottom ? 30 : 60,
           rotation: 0,
         },
-        font: fontFamily(profile),
+        font: fontFamily(),
         size: 14,
         color: "000000",
         foreground: role !== "watermark",
@@ -142,7 +136,6 @@ function newField(
 
 export function fieldDraft(
   state: PdfQuery,
-  profile: Readonly<Record<string, string>>,
   kind: PdfFieldDesign["kind"],
   textUnits: number,
 ) {
@@ -167,7 +160,7 @@ export function fieldDraft(
           ),
           rotation: 0,
         },
-        font: fontFamily(profile),
+        font: fontFamily(),
         size: 12,
         color: "000000",
         foreground: true,

@@ -9,7 +9,7 @@ let show_handlers : Map[
       command.revision.value,
       command.time.value,
       context.probe,
-      command.profile.value,
+      Map([]),
       context.images,
     )
   },

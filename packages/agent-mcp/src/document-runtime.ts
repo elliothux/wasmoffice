@@ -44,7 +44,7 @@ export interface DocumentRuntimeOptions {
   readonly catalog?: ToolCatalog | undefined;
   readonly policy?: Partial<ToolPolicy> | undefined;
   readonly nativeCliPath?: string | undefined;
-  readonly fontDir?: string | undefined;
+  readonly fontPack?: string | undefined;
   readonly deckOutputDir?: string | undefined;
   readonly defaultRenderOutDir?: string | undefined;
   readonly clock?: (() => string) | undefined;
@@ -834,7 +834,7 @@ export function createDocumentRuntime(
     deckOutputDir: options.deckOutputDir,
     defaultRenderOutDir: options.defaultRenderOutDir,
     nativeCliPath: options.nativeCliPath,
-    fontDir: options.fontDir,
+    fontPack: options.fontPack,
     registerIfMissing,
     makeReceipt: (revision, summary, receiptOptions) =>
       makeReceipt(nextReceiptId, clock, revision, summary, receiptOptions),

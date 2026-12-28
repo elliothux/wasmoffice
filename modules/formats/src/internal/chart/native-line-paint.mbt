@@ -232,13 +232,15 @@ fn line_font(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Int32 raise @failure.Failure {
-  let identity = @layout.font_profile_identity(profile, style.font).unwrap_or_else(() => {
+  ignore(profile)
+  let identity = probe
+    .resolve_font_identity(style.font)
+    .unwrap_or_else(() => {
       @failure.reject(
         "missing-font",
         "Missing native chart font: " + style.font,
       )
-    },
-  )
+    })
   probe.font_index(identity)
 }
 

@@ -2,7 +2,7 @@ defmodule WasmOfficeTest do
   use ExUnit.Case
 
   test "opens engine, round-trips DOCX and RTF importer" do
-    assert WasmOffice.abi_version() == 19
+    assert WasmOffice.abi_version() == 20
     assert WasmOffice.sdk_version() == "0.0.5"
 
     closed_ref =

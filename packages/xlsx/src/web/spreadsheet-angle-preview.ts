@@ -17,7 +17,6 @@ export interface DrawingPreviewHost extends SpreadsheetHost {
 /** Paints the focused field's draft on the current grid without replacing its hit-test layout. */
 export function createAnglePreview(
   client: XlsxClient,
-  profile: Record<string, string>,
   surface: SpreadsheetCanvas,
   host: DrawingPreviewHost,
 ) {
@@ -69,7 +68,6 @@ export function createAnglePreview(
             operation: "drawingGestureXlsx",
             revision: draft.layout.revision,
             layout: draft.layout.id,
-            profile,
             gesture: {
               handle: rotationHandle,
               rotation: draft.rotation,

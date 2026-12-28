@@ -46,8 +46,9 @@ fn check_changed_source_fonts(
     if previous.contains(key) {
       continue
     }
+    ignore(profile)
     guard probe is Some(probe) &&
-      @layout.font_profile_identity(profile, key) is Some(identity) else {
+      probe.resolve_font_identity(key) is Some(identity) else {
       @failure.reject("missing-font", "Missing source font profile: " + key)
     }
     ignore(probe.font_index(identity))
@@ -121,7 +122,7 @@ fn Session::reflow_source(
         )
       }
       for key in slide_font_keys([{ ..slide, objects: [object], }]) {
-        guard @layout.font_profile_identity(profile, key) is Some(identity) else {
+        guard probe.resolve_font_identity(key) is Some(identity) else {
           @failure.reject("missing-font", "Missing source font profile: " + key)
         }
         ignore(probe.font_index(identity))

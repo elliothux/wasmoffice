@@ -33,13 +33,13 @@ fn strip_line_comment(line : String) -> String {
 }
 
 ///|
-fn parse_recovery_ops(src : String) -> Array[String] raise {
+fn parse_shared_ops(src : String, fn_name : String) -> Array[String] raise {
   let ops : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   let mut in_fn = false
   for lv in src.split("\n") {
     let raw = strip_line_comment(lv.to_owned())
-    if raw.has_prefix("pub fn is_recovery_step(") {
+    if raw.has_prefix("pub fn \{fn_name}(") {
       in_fn = true
     } else if in_fn {
       if raw == "}" {
@@ -49,11 +49,11 @@ fn parse_recovery_ops(src : String) -> Array[String] raise {
       while cursor.find("operation == \"") is Some(i) {
         let rest = cursor[i + 14:].to_owned()
         guard rest.find("\"") is Some(q) else {
-          fail("Unterminated string literal in recovery.mbt: \{raw}")
+          fail("Unterminated string literal in \{fn_name}: \{raw}")
         }
         let op = rest[:q].to_owned()
         guard !seen.contains(op) else {
-          fail("Duplicate recovery op in recovery.mbt: \{op}")
+          fail("Duplicate shared op in \{fn_name}: \{op}")
         }
         seen[op] = true
         ops.push(op)
@@ -61,8 +61,18 @@ fn parse_recovery_ops(src : String) -> Array[String] raise {
       }
     }
   }
-  guard !ops.is_empty() else { fail("No recovery ops found in recovery.mbt") }
+  guard !ops.is_empty() else { fail("No ops found in \{fn_name}") }
   ops
+}
+
+///|
+fn parse_recovery_ops(src : String) -> Array[String] raise {
+  parse_shared_ops(src, "is_recovery_step")
+}
+
+///|
+fn parse_font_control_ops(src : String) -> Array[String] raise {
+  parse_shared_ops(src, "is_font_control_op")
 }
 
 ///|
@@ -73,10 +83,14 @@ async fn collect_bridge_handlers(
   let dir = "modules/bridge/src/\{format}"
   let handlers : Map[String, Bool] = Map([])
   let mut has_recovery = false
+  let mut has_font_control = false
   for name in list_mbt_files(dir) {
     let text = @fs.read_file("\{dir}/\{name}").text()
     if text.contains("@common.is_recovery_step(") {
       has_recovery = true
+    }
+    if text.contains("@common.preserves_output_on_font_control(") {
+      has_font_control = true
     }
     let mut st = 0
     for lv in text.split("\n") {
@@ -99,10 +113,10 @@ async fn collect_bridge_handlers(
       }
     }
   }
-  if has_recovery {
+  if has_recovery || has_font_control {
     for op_name in recovery_ops {
       guard !handlers.contains(op_name) else {
-        fail("Duplicate recovery bridge handler in \{format}: \{op_name}")
+        fail("Duplicate shared bridge handler in \{format}: \{op_name}")
       }
       handlers[op_name] = true
     }
@@ -139,7 +153,7 @@ fn verify_bridge_parity(
 let scalar_structs : Array[String] = [
   "OperationSpec", "AttachmentField", "RequestInt", "RequestInt64", "DecimalOffset64",
   "RequestNumber", "Utf16Offset", "AttachmentSlot", "NullableAttachmentSlot", "OutputSlot",
-  "NullableOutputSlot", "SceneSlot", "RequestProfile",
+  "NullableOutputSlot", "SceneSlot",
 ]
 
 ///|

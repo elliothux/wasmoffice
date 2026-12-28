@@ -61,7 +61,6 @@ fn prepare_pages(
   let families : Map[String, String] = Map([])
   let registered : Map[String, Bool] = Map([])
   for index, info in supplied.font_info() {
-    ignore(probe.add_source_font(supplied.font_bytes(index), info.identity))
     registered[info.identity] = true
     families[info.identity] = supplied.font_family(index)
   }
@@ -402,8 +401,11 @@ pub fn convert(
   guard source.revision == revision else {
     @failure.reject("stale-revision", "PDF revision changed")
   }
-  let probe = @layout.TextProbe::new()
-  defer probe.close()
+  let probe = supplied.fork_render_resources()
+  defer {
+    supplied.merge_pending_requests(probe)
+    probe.close()
+  }
   let warnings : Array[String] = []
   let diagnostics : Array[ConversionDiagnostic] = []
   let mapping : Array[PageMap] = []

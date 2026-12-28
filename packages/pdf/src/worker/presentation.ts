@@ -6,7 +6,11 @@ import {
   imageDiagnostic,
   imageTargets,
 } from "@wasmoffice/web-core/image";
-import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type FontPendingResult,
+} from "@wasmoffice/wasm/abi/session";
 import type {
   PdfBitmapRequest,
   PdfFramePresentation,
@@ -100,10 +104,11 @@ export async function presentPdf(
   release: boolean,
   checkpoint?: () => Promise<void>,
   imageScale?: number | "thumbnail",
-): Promise<PdfPresentation> {
+): Promise<PdfPresentation | FontPendingResult> {
   if (checkpoint) await checkpoint();
   signal.throwIfAborted();
   const layout = await dispatch(request);
+  if (isFontPendingResult(layout)) return layout;
   const region = layout.regions[0];
   const scale =
     imageScale === "thumbnail"
@@ -141,7 +146,7 @@ export async function presentPdfFrame(
   revision: number,
   page: string,
   signal: AbortSignal,
-): Promise<PdfFramePresentation> {
+): Promise<PdfFramePresentation | FontPendingResult> {
   const reading = request.readingPages !== undefined;
   const render = (id: string) =>
     presentPdf(
@@ -150,7 +155,6 @@ export async function presentPdfFrame(
         operation: "renderPdfPage",
         revision,
         page: id,
-        profile: request.profile,
         ...(reading ? { activate: false, reuse: true } : {}),
       },
       signal,
@@ -159,20 +163,35 @@ export async function presentPdfFrame(
       request.imageScale,
     );
   const active = await render(page);
+  if (isFontPendingResult(active)) return active;
   const views: PdfPresentation[] = [];
   const limitedPages: string[] = [];
   try {
-    if (reading)
-      await dispatch({
+    if (reading) {
+      const sel = await dispatch({
         operation: "selectPdf",
         layoutId: active.layout.id,
         anchor: 0,
         focus: 0,
       });
+      if (isFontPendingResult(sel)) return sel;
+    }
     for (const id of request.readingPages ?? []) {
       if (id === page) continue;
       try {
-        views.push(await render(id));
+        const nextView = await render(id);
+        if (isFontPendingResult(nextView)) {
+          for (const view of [active, ...views]) {
+            closeSurfaceBitmaps(view.bitmaps);
+            if (!view.layout.reused)
+              await dispatch({
+                operation: "releasePdfView",
+                layoutId: view.layout.id,
+              });
+          }
+          return nextView;
+        }
+        views.push(nextView);
       } catch (error) {
         if (
           !(error instanceof DocumentError) ||

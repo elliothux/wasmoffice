@@ -12,6 +12,6 @@ export async function previewResources(
   );
   return {
     ...assets,
-    ...(await previewFonts([], {})),
+    ...(await previewFonts([])),
   };
 }

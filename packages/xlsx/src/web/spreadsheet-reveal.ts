@@ -263,7 +263,6 @@ export class XlsxRevealController {
                   this.host.client,
                   restored.revision,
                   restored.hasDrawing ? [restored.sheet] : [],
-                  this.host.profile,
                   undefined,
                   vp.zoom,
                 );
@@ -357,7 +356,6 @@ export class XlsxRevealController {
               this.host.client,
               targetQuery.revision,
               targetQuery.hasDrawing ? [targetQuery.sheet] : [],
-              this.host.profile,
               combinedSignal,
               probeZoom,
             );

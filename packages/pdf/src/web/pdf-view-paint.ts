@@ -10,7 +10,6 @@ import type { PdfClient } from "./pdf.js";
 
 export interface PdfViewPaintHost {
   readonly client: PdfClient;
-  readonly profile: Record<string, string>;
   readonly singleBitmapCache: PdfBitmapCache;
   readonly semantics: HTMLElement;
   reading(): PdfReading | undefined;
@@ -122,7 +121,6 @@ export async function paintPdfView(
         operation: "renderPdfPage",
         revision: host.state().revision,
         page,
-        profile: host.profile,
         ...(shouldRun ? { activate: false, reuse: true } : {}),
       }));
     let candidateId: number | undefined =
@@ -202,7 +200,6 @@ export async function paintPdfView(
           operation: "renderPdfPage",
           revision: prevState.revision,
           page,
-          profile: host.profile,
           activate: true,
           reuse: true,
         })

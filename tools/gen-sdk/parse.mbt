@@ -243,7 +243,6 @@ fn map_mbt_type(
     "AttachmentSlot" | "OutputSlot" => ("Uint8Array", false)
     "NullableAttachmentSlot" | "NullableOutputSlot" =>
       ("Uint8Array | null", false)
-    "RequestProfile" => ("Readonly<Record<string, string>>", false)
     "PdfPageRef" => ("string | number", false)
     "ProtocolError" => ("ProtocolError", false)
     _ if known_structs.contains(t) => ("Protocol\{t}", false)

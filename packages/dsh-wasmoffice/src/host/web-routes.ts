@@ -1,16 +1,24 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { AgentError } from "@wasmoffice/agent-core";
-import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
+import { assetsManifest } from "@wasmoffice/wasm/assets.manifest";
+import { parseWorkerPackagesManifest } from "@wasmoffice/wasm/parse-assets-manifest";
 import {
   WASMOFFICE_API_PREFIX,
   WASMOFFICE_SUPPORTED_EXTENSIONS,
   type LiveSseEvent,
 } from "../live-protocol.js";
 import type { DshConnectionTrust, DshWebPeer } from "./dsh-host-types.js";
+import {
+  DEFAULT_DSH_FONT_ROUTE_LIMITS,
+  createDshFontRouteState,
+  handleDshFontRoute,
+  type DshFontCatalogProvider,
+  type DshFontRouteLimits,
+} from "./font-routes.js";
 import type { WasmOfficeLiveHub } from "./live-hub.js";
 
 const LOOPBACK_IPS: ReadonlySet<string> = new Set([
@@ -52,6 +60,10 @@ export interface WasmOfficeWebRouterOptions {
     sessionId: string,
   ) => Promise<string | undefined> | string | undefined;
   readonly connection?: DshConnectionTrust | undefined;
+  readonly fontProvider?: DshFontCatalogProvider | undefined;
+  readonly fontLimits?: Partial<DshFontRouteLimits> | undefined;
+  readonly isFontSessionActive?:
+    ((sessionId: string) => Promise<boolean> | boolean) | undefined;
 }
 
 function contentTypeForAsset(relativePath: string): string {
@@ -75,27 +87,32 @@ function contentTypeForAsset(relativePath: string): string {
   }
 }
 
+function isSafeRelativeAsset(rel: string): boolean {
+  return (
+    rel.length > 0 &&
+    !rel.includes("..") &&
+    !rel.includes("\\") &&
+    !rel.startsWith("/") &&
+    !rel.includes("\0") &&
+    !rel.includes("?") &&
+    !rel.includes("#")
+  );
+}
+
 function buildAssetAllowlist(): Map<string, AllowedAssetEntry> {
   const req = createRequire(import.meta.url);
   const map = new Map<string, AllowedAssetEntry>();
   let wasmDistDir: string | undefined;
   try {
     wasmDistDir = path.dirname(
-      req.resolve("@wasmoffice/wasm/asset-manifest.json"),
+      req.resolve("@wasmoffice/wasm/assets.manifest.json"),
     );
   } catch {
     return map;
   }
 
   const registerFromWasmDist = (rel: string | undefined): void => {
-    if (
-      !rel ||
-      rel.includes("..") ||
-      rel.includes("\\") ||
-      rel.startsWith("/")
-    ) {
-      return;
-    }
+    if (!rel || !isSafeRelativeAsset(rel)) return;
     const candidate = path.join(wasmDistDir, rel);
     if (!existsSync(candidate)) return;
     map.set(rel, {
@@ -104,29 +121,61 @@ function buildAssetAllowlist(): Map<string, AllowedAssetEntry> {
     });
   };
 
-  registerFromWasmDist("asset-manifest.json");
-  const manifest = assetManifest as unknown as {
-    engines?: Record<string, { file?: string }>;
-    inspect?: { file?: string };
-    collaboration?: { file?: string };
-    importers?: Record<string, { file?: string }>;
-    workers?: Record<string, { file?: string; exportPath?: string }>;
-    fonts?: readonly { file?: string }[];
-  };
+  registerFromWasmDist("assets.manifest.json");
+  for (const entry of Object.values(assetsManifest.engines)) {
+    registerFromWasmDist(entry.file);
+  }
+  registerFromWasmDist(assetsManifest.inspect.file);
+  registerFromWasmDist(assetsManifest.collaboration.file);
+  for (const entry of Object.values(assetsManifest.importers)) {
+    registerFromWasmDist(entry.file);
+  }
 
-  for (const entry of Object.values(manifest.engines ?? {})) {
-    registerFromWasmDist(entry?.file);
+  const fontsManifestPath = path.join(wasmDistDir, "fonts/fonts.manifest.json");
+  if (existsSync(fontsManifestPath)) {
+    registerFromWasmDist("fonts/fonts.manifest.json");
+    registerFromWasmDist("fonts/NOTICE");
+    registerFromWasmDist("fonts/LICENSE-OFL.txt");
+    try {
+      const parsed: unknown = JSON.parse(
+        readFileSync(fontsManifestPath, "utf8"),
+      );
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "files" in parsed &&
+        Array.isArray((parsed as { files?: unknown }).files)
+      ) {
+        for (const item of (parsed as { files: readonly unknown[] }).files) {
+          if (
+            typeof item === "object" &&
+            item !== null &&
+            "file" in item &&
+            typeof (item as { file?: unknown }).file === "string"
+          ) {
+            registerFromWasmDist(`fonts/${(item as { file: string }).file}`);
+          }
+        }
+      }
+    } catch {
+      /* Ignore unreadable optional bundled font pack manifest. */
+    }
   }
-  registerFromWasmDist(manifest.inspect?.file);
-  registerFromWasmDist(manifest.collaboration?.file);
-  for (const entry of Object.values(manifest.importers ?? {})) {
-    registerFromWasmDist(entry?.file);
+
+  let workerPackages;
+  try {
+    const wpPath = req.resolve(
+      "@wasmoffice/wasm/worker-packages.generated.json",
+    );
+    workerPackages = parseWorkerPackagesManifest(
+      JSON.parse(readFileSync(wpPath, "utf8")) as unknown,
+    );
+  } catch {
+    workerPackages = undefined;
   }
-  for (const font of manifest.fonts ?? []) {
-    registerFromWasmDist(font?.file);
-  }
-  for (const worker of Object.values(manifest.workers ?? {})) {
-    if (!worker?.file) continue;
+
+  for (const [format, worker] of Object.entries(assetsManifest.workers)) {
+    if (!isSafeRelativeAsset(worker.file)) continue;
     const wasmDistCandidate = path.join(wasmDistDir, worker.file);
     if (existsSync(wasmDistCandidate)) {
       map.set(worker.file, {
@@ -135,9 +184,10 @@ function buildAssetAllowlist(): Map<string, AllowedAssetEntry> {
       });
       continue;
     }
-    if (worker.exportPath) {
+    const pkgEntry = workerPackages?.[format as keyof typeof workerPackages];
+    if (pkgEntry) {
       try {
-        const resolvedWorker = req.resolve(worker.exportPath);
+        const resolvedWorker = req.resolve(pkgEntry.exportPath);
         if (existsSync(resolvedWorker)) {
           map.set(worker.file, {
             filePath: resolvedWorker,
@@ -222,18 +272,44 @@ export function createWasmOfficeWebHandler(
   options: WasmOfficeWebRouterOptions,
 ) {
   const assetAllowlist = buildAssetAllowlist();
+  const fontRouteState = createDshFontRouteState();
+  const fontRouteCtx = {
+    provider: options.fontProvider,
+    limits: {
+      ...DEFAULT_DSH_FONT_ROUTE_LIMITS,
+      ...options.fontLimits,
+    },
+    resolveWorkspaceRoot: options.resolveWorkspaceRoot,
+    isSessionActive: options.isFontSessionActive,
+    sendJson,
+  };
 
   return async (
     request: IncomingMessage,
     response: ServerResponse,
     peer?: DshWebPeer,
   ): Promise<void> => {
-    if (!admitRequest(request, response, peer, options.connection)) {
-      return;
-    }
     const method = (request.method ?? "GET").toUpperCase();
     const url = new URL(request.url ?? "/", "http://localhost");
     const subPath = extractApiSubpath(url.pathname);
+
+    if (
+      await handleDshFontRoute(
+        method,
+        subPath,
+        url,
+        response,
+        peer,
+        fontRouteCtx,
+        fontRouteState,
+      )
+    ) {
+      return;
+    }
+
+    if (!admitRequest(request, response, peer, options.connection)) {
+      return;
+    }
 
     if (method === "GET" && subPath === "/health") {
       sendJson(response, 200, {

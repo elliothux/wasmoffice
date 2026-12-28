@@ -42,6 +42,69 @@ priv struct FailureResponse {
 }
 
 ///|
+#derive(ToJson)
+priv struct PendingFontRequestItem {
+  requestId : Int32
+  operationId : Int32
+  sourceKey : String
+  fileId : String
+  sfntKey : String?
+  offset : Int32?
+  length : Int32?
+  stage : String
+}
+
+///|
+#derive(ToJson)
+priv struct PendingPayload {
+  operationId : Int32
+  commitPhase : String
+  catalogEpoch : Int32
+  requests : Array[PendingFontRequestItem]
+}
+
+///|
+#derive(ToJson)
+priv struct PendingResponse {
+  ok : Bool
+  pending : PendingPayload
+}
+
+///|
+/// Encode the ABI 20 Pull pending envelope without publishing output slots.
+pub fn pending_response(
+  operation_id : Int32,
+  commit_phase : @fonts.CommitPhase,
+  catalog_epoch : Int32,
+  requests : Array[@fonts.FontResourceRequest],
+) -> String {
+  let phase = match commit_phase {
+    PreCommit => "pre-commit"
+    PostCommitView => "post-commit-view"
+  }
+  let items = requests.map(req => {
+    requestId: req.request_id,
+    operationId: req.operation_id,
+    sourceKey: req.source_key,
+    fileId: req.file_id,
+    sfntKey: req.sfnt_key,
+    offset: req.offset,
+    length: req.length,
+    stage: req.stage,
+  })
+  let envelope : PendingResponse = {
+    ok: false,
+    pending: {
+      operationId: operation_id,
+      commitPhase: phase,
+      catalogEpoch: catalog_epoch,
+      requests: items,
+    },
+  }
+  ToJson::to_json(envelope).stringify()
+}
+
+///|
 pub fn response(operation : () -> Json raise @failure.Failure) -> String {
   let result = try {
     let result : SuccessResponse = { ok: true, value: operation(), }

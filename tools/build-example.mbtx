@@ -60,7 +60,7 @@ async fn main {
     .check()
   }
   @shell.Cmd("cp", [
-    "packages/wasm/dist/asset-manifest.json", "examples/web-sdk/dist/asset-manifest.json",
+    "packages/wasm/dist/assets.manifest.json", "examples/web-sdk/dist/assets.manifest.json",
   ])
   .output()
   .check()
@@ -70,7 +70,7 @@ async fn main {
   .output()
   .check()
   @shell.Cmd("cp", [
-    "-R", "examples/web-sdk/fonts", "examples/web-sdk/dist/fonts",
+    "-R", "packages/wasm/dist/fonts", "examples/web-sdk/dist/fonts",
   ])
   .output()
   .check()

@@ -62,12 +62,10 @@ export const docxPageCommands = {
       revision,
       section,
       numbering,
-      profile,
     }: {
       revision: number;
       section: number;
       numbering: DocxPageNumbering | null;
-      profile: Record<string, string>;
     },
   ) {
     checkPageSection(section);
@@ -77,20 +75,15 @@ export const docxPageCommands = {
       revision,
       section,
       numbering,
-      profile,
     });
   },
   updateBodyPageFields(
     session: DocxRuntime,
-    {
-      revision,
-      profile,
-    }: { revision: number; profile: Record<string, string> },
+    { revision }: { revision: number },
   ) {
     return session.call<EditState>({
       operation: "updateBodyPageFields",
       revision,
-      profile,
     });
   },
   setRunningLink(
@@ -101,14 +94,12 @@ export const docxPageCommands = {
       kind,
       variant,
       linked,
-      profile,
     }: {
       revision: number;
       section: number;
       kind: DocxRunningKind;
       variant: DocxRunningVariant;
       linked: boolean;
-      profile: Record<string, string>;
     },
   ) {
     checkPageSection(section);
@@ -123,7 +114,6 @@ export const docxPageCommands = {
       kind,
       variant,
       linked,
-      profile,
     });
   },
   setRunningOptions(
@@ -133,13 +123,11 @@ export const docxPageCommands = {
       section,
       first,
       even,
-      profile,
     }: {
       revision: number;
       section: number;
       first: boolean;
       even: boolean;
-      profile: Record<string, string>;
     },
   ) {
     checkPageSection(section);
@@ -150,7 +138,6 @@ export const docxPageCommands = {
       section,
       first,
       even,
-      profile,
     });
   },
   pageSetup(
@@ -173,12 +160,10 @@ export const docxPageCommands = {
       revision,
       section,
       columns,
-      profile,
     }: {
       revision: number;
       section: number;
       columns: DocxColumns | null;
-      profile: Record<string, string>;
     },
   ) {
     checkPageSection(section);
@@ -188,7 +173,6 @@ export const docxPageCommands = {
       revision,
       section,
       columns,
-      profile,
     });
   },
   setPageSetup(
@@ -240,12 +224,10 @@ export const docxPageCommands = {
       revision,
       section,
       value,
-      profile,
     }: {
       revision: number;
       section: number;
       value: DocxWatermark | null;
-      profile: Record<string, string>;
     },
   ) {
     checkPageSection(section);
@@ -254,7 +236,6 @@ export const docxPageCommands = {
       revision,
       section,
       value: encodeDocxWatermark(value),
-      profile,
     });
   },
   setCoverPage(
@@ -262,11 +243,9 @@ export const docxPageCommands = {
     {
       revision,
       cover,
-      profile,
     }: {
       revision: number;
       cover: DocxCoverPage | null;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxCoverPage(cover);
@@ -274,7 +253,6 @@ export const docxPageCommands = {
       operation: "setCoverPage",
       revision,
       cover,
-      profile,
     });
   },
   setPageBorders(
@@ -328,7 +306,6 @@ export const docxPageCommands = {
       variant,
       content,
       distance,
-      profile,
     }: {
       revision: number;
       section: number;
@@ -336,7 +313,6 @@ export const docxPageCommands = {
       variant: DocxRunningVariant;
       content: DocxRunningContent[];
       distance: number;
-      profile: Record<string, string>;
     },
   ) {
     checkPageSection(section);
@@ -349,7 +325,6 @@ export const docxPageCommands = {
       variant,
       content,
       distance,
-      profile,
     });
   },
 };
