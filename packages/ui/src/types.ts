@@ -3,6 +3,7 @@ import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   BrowserEditorResources,
   EditorResourceInput,
+  FontPolicyControlRequest,
 } from "@wasmoffice/wasm/assets";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type {
@@ -244,6 +245,7 @@ export interface EditorResources {
   readonly fontsManifestUrl?: URL | undefined;
   readonly bundledFontsManifestSha256?: string | undefined;
   readonly fontSources?: BrowserEditorResources["fontSources"];
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
   readonly fonts?: readonly {
     readonly identity: string;
     readonly bytes: Uint8Array;
@@ -573,6 +575,37 @@ export const mime: Record<EditorOutput["format"], string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   pdf: "application/pdf",
 };
+export const DEFAULT_OFFICE_FONT_FAMILIES: readonly string[] = Object.freeze([
+  "Arial",
+  "Calibri",
+  "Cambria",
+  "Cambria Math",
+  "Courier New",
+  "Georgia",
+  "Liberation Sans",
+  "Noto Sans",
+  "Tahoma",
+  "Times New Roman",
+  "Trebuchet MS",
+  "Verdana",
+  "宋体",
+  "黑体",
+  "微软雅黑",
+]);
+export function collectEditorFontFamilies(options?: {
+  readonly catalogFamilies?: readonly string[] | undefined;
+  readonly policyAliases?:
+    Readonly<Record<string, readonly string[]>> | undefined;
+}): readonly string[] {
+  const seen = new Set<string>(DEFAULT_OFFICE_FONT_FAMILIES);
+  for (const name of options?.catalogFamilies ?? []) {
+    if (name && name !== "*" && !name.includes("|")) seen.add(name);
+  }
+  for (const name of Object.keys(options?.policyAliases ?? {})) {
+    if (name && name !== "*" && !name.includes("|")) seen.add(name);
+  }
+  return Object.freeze([...seen]);
+}
 const emptyFontFamilies: readonly string[] = Object.freeze([]);
 export function editorFontFamilies(controller: {
   readonly getUiSnapshot: () => {

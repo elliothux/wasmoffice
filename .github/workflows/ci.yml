@@ -891,7 +891,7 @@ jobs:
           nfpm package --config .temp/nfpm/nfpm.yaml --packager rpm --target "${stage}/wasmoffice-${version}-1.x86_64.rpm"
 
           # Rust crate archive
-          cargo package --manifest-path native/Cargo.toml -p wasmoffice-host --no-verify --allow-dirty
+          cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
           cp "native/target/package/wasmoffice-host-${version}.crate" "${stage}/"
 
           # Python wheel + pytest + isolated import smoke
@@ -1316,7 +1316,7 @@ jobs:
             nfpm package --config .temp/nfpm/nfpm.yaml --packager rpm --target "${stage}/wasmoffice-${version}-1.aarch64.rpm"
           fi
 
-          cargo package --manifest-path native/Cargo.toml -p wasmoffice-host --no-verify --allow-dirty
+          cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
           cp "native/target/package/wasmoffice-host-${version}.crate" "${stage}/"
 
           # Python wheel + pytest + isolated import smoke

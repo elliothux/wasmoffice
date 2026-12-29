@@ -166,6 +166,10 @@ export class RecoverableConnection<
     for (const listener of this.listeners) listener();
   };
 
+  get fontPullController() {
+    return this.connection.fontPullController;
+  }
+
   async configureFonts(
     options: FontControlOptions,
     signal?: AbortSignal,

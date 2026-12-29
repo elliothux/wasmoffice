@@ -79,6 +79,7 @@ export class FontPullController {
   readonly hub: FontHub;
   private readonly manifestFiles = new Map<string, FontManifestFile>();
   private readonly canonicalToSourceId = new Map<string, string>();
+  private readonly catalogFamiliesSet = new Set<string>();
   private readonly registeredCatalogs: SetFontCatalogControl[] = [];
   private policy: FontPolicyControlRequest | undefined;
 
@@ -122,6 +123,10 @@ export class FontPullController {
     return this.registeredCatalogs;
   }
 
+  get families(): readonly string[] {
+    return [...this.catalogFamiliesSet];
+  }
+
   get fontPolicy(): FontPolicyControlRequest | undefined {
     return this.policy;
   }
@@ -133,6 +138,14 @@ export class FontPullController {
     for (const file of manifest.files) {
       this.manifestFiles.set(manifestFileKey(sourceKey, file.fileId), file);
     }
+    for (const face of manifest.faces) {
+      for (const name of face.families) {
+        if (name) this.catalogFamiliesSet.add(name);
+      }
+      for (const name of face.metricEquivalents ?? []) {
+        if (name) this.catalogFamiliesSet.add(name);
+      }
+    }
   }
 
   async registerAll(
@@ -142,6 +155,7 @@ export class FontPullController {
     this.registeredCatalogs.length = 0;
     this.manifestFiles.clear();
     this.canonicalToSourceId.clear();
+    this.catalogFamiliesSet.clear();
     for (const source of this.hub.listSources()) {
       signal?.throwIfAborted();
       const manifestJson = await this.hub.loadManifest(source.id, signal);
@@ -251,6 +265,10 @@ export class FontPullController {
       "pre-commit": 0,
       "post-commit-view": 0,
     };
+    const unavailableInDrive = new Map<
+      string,
+      { readonly file: string; readonly reason: string }
+    >();
     let current = initial;
     for (;;) {
       rounds[current.commitPhase] += 1;
@@ -315,6 +333,12 @@ export class FontPullController {
             signal,
           );
         } else {
+          const key = manifestFileKey(req.sourceKey, req.fileId);
+          const meta = this.manifestFiles.get(key);
+          unavailableInDrive.set(key, {
+            file: meta?.file ?? req.fileId,
+            reason: fetched.reason,
+          });
           await sendControl(
             {
               operation: "supplyFontResource",
@@ -329,12 +353,51 @@ export class FontPullController {
         }
       }
 
-      const resumed = await sendResume(
-        current.operationId,
-        current.commitPhase,
-      );
+      let resumed: unknown;
+      try {
+        resumed = await sendResume(current.operationId, current.commitPhase);
+      } catch (error) {
+        if (
+          error instanceof DocumentError &&
+          (error.code === "pull-cycle-detected" ||
+            error.code === "missing-font") &&
+          unavailableInDrive.size > 0
+        ) {
+          const first = unavailableInDrive.values().next().value!;
+          throw new DocumentError(
+            "font",
+            `Cannot load preview font ${first.file}: ${first.reason}`,
+            "font",
+            -1,
+            "font",
+          );
+        }
+        throw error;
+      }
       if (!isFontPendingResult(resumed)) {
         return resumed;
+      }
+      if (
+        resumed.pending.requests.length > 0 &&
+        resumed.pending.requests.every((req) =>
+          unavailableInDrive.has(manifestFileKey(req.sourceKey, req.fileId)),
+        )
+      ) {
+        await sendControl({
+          operation: "cancelFontOperation",
+          operationId: resumed.pending.operationId,
+        }).catch(() => undefined);
+        const firstReq = resumed.pending.requests[0]!;
+        const first = unavailableInDrive.get(
+          manifestFileKey(firstReq.sourceKey, firstReq.fileId),
+        )!;
+        throw new DocumentError(
+          "font",
+          `Cannot load preview font ${first.file}: ${first.reason}`,
+          "font",
+          -1,
+          "font",
+        );
       }
       current = resumed.pending;
     }

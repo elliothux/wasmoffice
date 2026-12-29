@@ -98,6 +98,7 @@ export interface FontPolicyControlRequest {
   readonly mode?: string | undefined;
   readonly allowSyntheticBold?: boolean | undefined;
   readonly allowFallback?: boolean | undefined;
+  readonly aliases?: Readonly<Record<string, readonly string[]>> | undefined;
   readonly allowedAliases?: readonly string[] | undefined;
   readonly budget?: FontPolicyBudgetOverrides | undefined;
 }
@@ -446,6 +447,7 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
       ...(request.allowFallback !== undefined
         ? { allowFallback: request.allowFallback }
         : {}),
+      ...(request.aliases !== undefined ? { aliases: request.aliases } : {}),
       ...(request.allowedAliases !== undefined
         ? { allowedAliases: request.allowedAliases }
         : {}),

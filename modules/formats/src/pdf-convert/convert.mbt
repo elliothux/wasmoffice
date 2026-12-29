@@ -56,6 +56,11 @@ fn prepare_pages(
   warnings : Array[String],
   diagnostics : Array[ConversionDiagnostic],
 ) -> Array[Page] raise @failure.Failure {
+  let has_supplied_fonts = match supplied.font_snapshot_json() {
+    { "residentFaces": Number(r, ..), "catalogFaces": Number(c, ..), .. } =>
+      r > 0.0 || c > 0.0
+    _ => !supplied.font_info().is_empty()
+  }
   let families : Map[String, String] = Map([])
   let registered : Map[String, Bool] = Map([])
   for index, info in supplied.font_info() {
@@ -95,6 +100,7 @@ fn prepare_pages(
           probe.add_source_font(
             extracted.probe.font_bytes(index),
             info.identity,
+            source_scoped=has_supplied_fonts,
           ),
         )
         registered[info.identity] = true

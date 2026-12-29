@@ -9,10 +9,11 @@ import {
 } from "@wasmoffice/docx/web";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
-import type {
-  MarkupImportOptions,
-  OfficeDocument,
-  ResolvedDocumentInput,
+import {
+  collectEditorFontFamilies,
+  type MarkupImportOptions,
+  type OfficeDocument,
+  type ResolvedDocumentInput,
 } from "@wasmoffice/ui/types";
 import {
   checkDocumentInput,
@@ -227,11 +228,14 @@ export async function prepareFile(
       );
     }
     stage = "font";
-    await initializeFontPull(
+    const catalogFamilies = await initializeFontPull(
       connection,
       {
         ...(resources.fontSources !== undefined
           ? { fontSources: resources.fontSources }
+          : {}),
+        ...(resources.fontPolicy !== undefined
+          ? { fontPolicy: resources.fontPolicy }
           : {}),
         ...(resources.fontsManifestUrl !== undefined
           ? { fontsManifestUrl: resources.fontsManifestUrl }
@@ -245,6 +249,10 @@ export async function prepareFile(
       resources.fonts,
       signal,
     );
+    const fontFamilies = collectEditorFontFamilies({
+      catalogFamilies,
+      policyAliases: resources.fontPolicy?.aliases,
+    });
     const recoveryScope =
       isMarkup && markupKind !== undefined
         ? deriveMarkupRecoveryScope(
@@ -299,6 +307,7 @@ export async function prepareFile(
     return {
       ...opened,
       ...(!isMarkup && originalBytes ? { originalBytes } : {}),
+      fontFamilies,
       originalName: isMarkup ? importedDocxName(document.name) : document.name,
       imported: isMarkup || pinned?.imported === true,
       draftCanSave: false,

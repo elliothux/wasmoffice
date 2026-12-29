@@ -1,5 +1,5 @@
 import { sdkVersion } from "@wasmoffice/wasm/engine-source";
-import { DocumentError } from "./abi/session.js";
+import { DocumentError, type FontPolicyControlRequest } from "./abi/session.js";
 import type { EngineHandle } from "./loader.js";
 
 /** Aligned with `DEFAULT_BROWSER_FONT_BUDGET` in `@wasmoffice/fonts`. */
@@ -37,6 +37,7 @@ export interface BrowserEditorResources {
   readonly fontsManifestUrl?: URL | undefined;
   readonly bundledFontsManifestSha256?: string | undefined;
   readonly fontSources?: readonly FontSourceLike[] | undefined;
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
   readonly fonts?:
     | readonly {
         readonly identity: string;
@@ -48,6 +49,7 @@ export interface BrowserEditorResources {
 export interface StaticAssetsOptions {
   readonly directory: string | URL;
   readonly fontSources?: readonly FontSourceLike[] | undefined;
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
 }
 
@@ -58,6 +60,7 @@ export interface CdnAssetsOptions {
   /** Optional same-origin Worker script URL when loading engines/fonts from a cross-origin CDN. */
   readonly workerUrl?: string | URL;
   readonly fontSources?: readonly FontSourceLike[] | undefined;
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
 }
 
@@ -65,6 +68,7 @@ export interface StaticAssetsConfig {
   readonly kind: "static";
   readonly directory: string | URL;
   readonly fontSources?: readonly FontSourceLike[] | undefined;
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
 }
 
@@ -77,6 +81,7 @@ export interface CdnAssetsConfig {
   /** Optional validated same-origin Worker script URL override for cross-origin CDN setups. */
   readonly workerUrl?: URL;
   readonly fontSources?: readonly FontSourceLike[] | undefined;
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
   readonly fonts?: BrowserEditorResources["fonts"];
 }
 
@@ -283,6 +288,9 @@ export function staticAssets(options: StaticAssetsOptions): StaticAssetsConfig {
     ...(options.fontSources !== undefined
       ? { fontSources: options.fontSources }
       : {}),
+    ...(options.fontPolicy !== undefined
+      ? { fontPolicy: options.fontPolicy }
+      : {}),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
   });
 }
@@ -388,6 +396,9 @@ export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
     ...(workerUrl !== undefined ? { workerUrl } : {}),
     ...(options.fontSources !== undefined
       ? { fontSources: options.fontSources }
+      : {}),
+    ...(options.fontPolicy !== undefined
+      ? { fontPolicy: options.fontPolicy }
       : {}),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
   });

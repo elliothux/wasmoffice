@@ -161,6 +161,7 @@ fn Ref::read_math(
       highlight: "",
       script: "baseline",
       spacing: 0,
+      language: "",
     },
     operator => {
       if "∫∬∭∮∯∰".contains(operator) {

@@ -7,7 +7,7 @@ import {
   sdkVersion,
 } from "@wasmoffice/wasm/engine-source";
 import { assetsManifest } from "@wasmoffice/wasm/assets.manifest";
-import { DocumentError } from "./abi/session.js";
+import { DocumentError, type FontPolicyControlRequest } from "./abi/session.js";
 import type { ImporterFamily } from "./importers.js";
 import {
   evictCachedEngine,
@@ -47,6 +47,7 @@ export {
   type CdnAssetsConfig,
   type CdnAssetsOptions,
   type EditorResourceInput,
+  type FontPolicyControlRequest,
   type FontSourceKindLike,
   type FontSourceLike,
   type InspectResourceInput,
@@ -356,6 +357,7 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
   readonly base: URL;
   readonly workerUrl?: URL;
   readonly fontSources?: BrowserEditorResources["fontSources"];
+  readonly fontPolicy?: BrowserEditorResources["fontPolicy"];
   readonly fonts?: BrowserEditorResources["fonts"];
 } {
   if (!input) {
@@ -367,6 +369,9 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
       workerUrl: input.workerUrl,
       ...(input.fontSources !== undefined
         ? { fontSources: input.fontSources }
+        : {}),
+      ...(input.fontPolicy !== undefined
+        ? { fontPolicy: input.fontPolicy }
         : {}),
       ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
     };
@@ -394,6 +399,9 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
         ...(input.fontSources !== undefined
           ? { fontSources: input.fontSources }
           : {}),
+        ...(input.fontPolicy !== undefined
+          ? { fontPolicy: input.fontPolicy }
+          : {}),
         ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
       };
     }
@@ -401,6 +409,9 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
       base: directoryUrl(input.directory),
       ...(input.fontSources !== undefined
         ? { fontSources: input.fontSources }
+        : {}),
+      ...(input.fontPolicy !== undefined
+        ? { fontPolicy: input.fontPolicy }
         : {}),
       ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
     };
@@ -631,6 +642,9 @@ export async function resolveBrowserResources(
         : {}),
       ...(resolved.fontSources !== undefined
         ? { fontSources: resolved.fontSources }
+        : {}),
+      ...(resolved.fontPolicy !== undefined
+        ? { fontPolicy: resolved.fontPolicy }
         : {}),
       ...(resolved.fonts !== undefined ? { fonts: resolved.fonts } : {}),
     };

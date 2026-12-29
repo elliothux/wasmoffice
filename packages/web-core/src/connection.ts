@@ -116,6 +116,8 @@ export async function registerFonts(
 
 export async function initializeFontPull(
   connection: {
+    readonly fontPullController?:
+      { readonly families: readonly string[] } | undefined;
     configureFonts(
       options: FontControlOptions,
       signal?: AbortSignal,
@@ -127,7 +129,7 @@ export async function initializeFontPull(
     | readonly { readonly identity: string; readonly bytes: Uint8Array }[]
     | undefined,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<readonly string[]> {
   signal.throwIfAborted();
   try {
     await connection.configureFonts(options, signal);
@@ -136,6 +138,7 @@ export async function initializeFontPull(
     throw documentFailure("font", cause);
   }
   await registerFonts(connection, inlineFonts, signal);
+  return connection.fontPullController?.families ?? [];
 }
 
 interface PendingRequest {

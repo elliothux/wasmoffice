@@ -3,9 +3,10 @@ import { output, clipboard } from "./actions.js";
 import { PptxClient, PresentationEditor } from "@wasmoffice/pptx/web";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
-import type {
-  OfficeDocument,
-  ResolvedDocumentInput,
+import {
+  collectEditorFontFamilies,
+  type OfficeDocument,
+  type ResolvedDocumentInput,
 } from "@wasmoffice/ui/types";
 import { checkDocumentInput, resolveDocumentInput } from "@wasmoffice/ui/file";
 import {
@@ -100,11 +101,14 @@ export async function prepareFile(
       });
     }
     stage = "font";
-    await initializeFontPull(
+    const catalogFamilies = await initializeFontPull(
       connection,
       {
         ...(resources.fontSources !== undefined
           ? { fontSources: resources.fontSources }
+          : {}),
+        ...(resources.fontPolicy !== undefined
+          ? { fontPolicy: resources.fontPolicy }
           : {}),
         ...(resources.fontsManifestUrl !== undefined
           ? { fontsManifestUrl: resources.fontsManifestUrl }
@@ -118,6 +122,10 @@ export async function prepareFile(
       resources.fonts,
       signal,
     );
+    const fontFamilies = collectEditorFontFamilies({
+      catalogFamilies,
+      policyAliases: resources.fontPolicy?.aliases,
+    });
     const recoveryStatus = await connection.enableRecovery({
       format: "pptx",
       name: document.name,
@@ -144,6 +152,7 @@ export async function prepareFile(
     return {
       ...opened,
       ...(originalBytes ? { originalBytes } : {}),
+      fontFamilies,
       originalName: document.name,
       imported: pinned?.imported === true,
       draftCanSave: true,
