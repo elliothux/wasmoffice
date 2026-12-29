@@ -548,7 +548,6 @@ export class NodeSessionHandle {
       { signal: options?.signal },
     );
     if (isFontPendingResult(raw)) {
-      this._fontGeneration += 1;
       raw = await this.fontPull.drivePending(
         this.slot,
         this.sessionId,
@@ -568,6 +567,15 @@ export class NodeSessionHandle {
     }
     const result = raw as T;
     this.assertReaderVersion();
+    const op =
+      typeof effectiveCommand === "object" &&
+      effectiveCommand !== null &&
+      "operation" in effectiveCommand
+        ? (effectiveCommand as { operation?: unknown }).operation
+        : undefined;
+    if (op === "font" || op === "setFontPolicy" || op === "setFontCatalog") {
+      this._fontGeneration += 1;
+    }
     if (pluginHost?.hasOnCommit) {
       const nextRev = extractRevision(result);
       if (nextRev !== undefined && nextRev !== prevRev) {
@@ -873,9 +881,7 @@ export class NodeSessionHandle {
             this.assertReaderVersion();
             return reply;
           },
-          () => {
-            this._fontGeneration += 1;
-          },
+          () => {},
           options?.signal,
         ),
       options,
