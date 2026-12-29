@@ -35,9 +35,9 @@ The table below lists the **Linux `0.0.6` pre-publish candidate sizes** from `pa
 | Artifact | Size (Bytes) | Hard Budget |
 | --- | ---: | ---: |
 | `docx.wasm` | 5,592,223 | 16 MiB (16,777,216 B) |
-| `xlsx.wasm` | 4,795,560 | 16 MiB (16,777,216 B) |
+| `xlsx.wasm` | 4,795,682 | 16 MiB (16,777,216 B) |
 | `pptx.wasm` | 5,390,170 | 16 MiB (16,777,216 B) |
-| `pdf.wasm` | 9,027,185 | 16 MiB (16,777,216 B) |
+| `pdf.wasm` | 9,027,315 | 16 MiB (16,777,216 B) |
 | `inspect.wasm` | 257,048 | 4 MiB (4,194,304 B) |
 | `collaboration.wasm` | 407,912 | 4 MiB (4,194,304 B) |
 | `odf-import.wasm` | 246,566 | 4 MiB (4,194,304 B) |
