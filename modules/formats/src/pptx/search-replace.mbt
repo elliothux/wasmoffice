@@ -100,7 +100,6 @@ pub fn Session::replace_matches(
   replacement : String,
   index : Int32?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -187,9 +186,7 @@ pub fn Session::replace_matches(
     }
     let mut candidate = original
     if !plain.is_empty() {
-      let (next, edit) = self.prepare_fitted(
-        candidate, plain, plain_ids, probe, profile,
-      )
+      let (next, edit) = self.prepare_fitted(candidate, plain, plain_ids, probe)
       bytes += edit.payload_bytes()
       guard bytes <= 4194304 else {
         @failure.reject("limit-exceeded", "Replacement history exceeds budget")
@@ -211,13 +208,7 @@ pub fn Session::replace_matches(
           focus,
         }
         let changes = text_changes(candidate.object(id), selection, replacement).0
-        let (next, edit) = self.prepare_fitted(
-          candidate,
-          changes,
-          [id],
-          probe,
-          profile,
-        )
+        let (next, edit) = self.prepare_fitted(candidate, changes, [id], probe)
         bytes += edit.payload_bytes()
         guard bytes <= 4194304 else {
           @failure.reject(
@@ -231,10 +222,10 @@ pub fn Session::replace_matches(
     for id in ids {
       let target = candidate.object(id)
       if target.table is Some(_) {
-        ignore(target.paint_table(probe, profile))
+        ignore(target.paint_table(probe))
         continue
       }
-      ignore(fit_text(target, target.geometry.unwrap(), probe, profile))
+      ignore(fit_text(target, target.geometry.unwrap(), probe))
     }
     if index is Some(index) && found[index].slide == i {
       let item = found[index]

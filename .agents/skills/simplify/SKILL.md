@@ -13,7 +13,7 @@ Start with the requested diff and trace its producers, consumers, and existing e
 
 ## Preserve the project boundaries
 
-- Keep document state, editing, layout, and serialization in MoonBit. Keep platform events, Worker communication, and rendering in TypeScript. See the [SDK contract](../../../docs/references/sdk.md).
+- Keep document state, editing, layout, and serialization in MoonBit. Keep platform events, Worker communication, and rendering in TypeScript. See the [SDK contract](../../../internal/docs/references/sdk.md).
 - Derive host views from core results. Remove independently editable copies of the document model.
 - Preserve necessary Worker and Wasm ABI boundaries. Simplify redundant forwarding within a layer without removing ordering, revision checks, cancellation, or disposal behavior.
 - Convert data once at its owning boundary. Reuse source types and existing APIs where they fit.
@@ -22,4 +22,4 @@ Start with the requested diff and trace its producers, consumers, and existing e
 
 ## Finish
 
-Review the diff for the requested behavior and orphaned callers. Use the smallest sufficient checks from the root rules and [testing guide](../../../docs/references/testing.md). Leave code unchanged when simplification would add complexity or lacks a demonstrated benefit.
+Review the diff for the requested behavior and orphaned callers. Use the smallest sufficient checks from the root rules and [testing guide](../../../internal/docs/references/testing.md). Leave code unchanged when simplification would add complexity or lacks a demonstrated benefit.

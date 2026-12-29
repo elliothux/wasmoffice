@@ -1,7 +1,7 @@
 import { shapeProperties, XlsxShapeFrame } from "./xlsx-shape-frame.js";
 import { useXlsxDrawingCatalog } from "./xlsx-drawing-catalog.js";
 import { xlsxMessage } from "./xlsx-message.js";
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "@wasmoffice/xlsx/web";
 import {
@@ -66,11 +66,7 @@ export function XlsxShapes({
       valid = false;
     }
   }
-  const families = new Set(
-    Object.keys(editorFontProfile(controller)).filter(
-      (key) => !key.includes("|"),
-    ),
-  );
+  const families = new Set(editorFontFamilies(controller));
   if (draft) families.add(draft.font);
   return (
     <section

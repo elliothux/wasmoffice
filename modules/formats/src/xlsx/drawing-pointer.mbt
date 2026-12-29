@@ -218,7 +218,7 @@ pub fn Session::chart_series_at(
     @failure.Failure(code="protected-content", ..) => return None
     error => raise error
   }
-  let (probe, _, profile) = grid.dimension_fonts
+  let (probe, _, _) = grid.dimension_fonts
   for box in grid.drawing_boxes(object) {
     let { rect, clip, .. } = box
     if x >= clip.x &&
@@ -230,7 +230,6 @@ pub fn Session::chart_series_at(
         rect.width,
         rect.height,
         probe,
-        profile,
         x - rect.x,
         y - rect.y,
         visible=object.chart_visibility,
@@ -289,7 +288,6 @@ pub fn Session::drawing_gesture(
   dy : Double,
   commit : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images~ : @layout.Images,
   viewport~ : DrawingViewport? = None,
   rotation~ : Int32? = None,
@@ -395,7 +393,6 @@ pub fn Session::drawing_gesture(
       grid.width,
       grid.height,
       probe,
-      profile,
       images~,
       screen_scale=grid.key.screen_scale,
       preview_objects=Some(objects),
@@ -411,7 +408,7 @@ pub fn Session::drawing_gesture(
   let sheet_index = self.sheet_index(sheet)
   let original_sheet = self.sheets[sheet_index]
   let measured = if object.media is Some(_) || object.shape is Some(_) {
-    grid.measured_dimensions(probe, probe.font_info().length(), profile)
+    grid.measured_dimensions(probe, probe.font_info().length())
   } else {
     None
   }
@@ -424,17 +421,9 @@ pub fn Session::drawing_gesture(
   let from_resize_handle = handle >= 1 && handle <= 8
   let mut validated_objects : Array[SheetObject]? = None
   let query = if handle == 9 {
-    view.set_drawing_rotation(self.revision, sheet, id, angle, probe, profile)
+    view.set_drawing_rotation(self.revision, sheet, id, angle, probe)
   } else if object.slicer is Some(_) {
-    view.set_slicer_frame(
-      self.revision,
-      sheet,
-      id,
-      object.anchor,
-      rect,
-      probe,
-      profile,
-    )
+    view.set_slicer_frame(self.revision, sheet, id, object.anchor, rect, probe)
   } else if object.timeline is Some(_) {
     view.set_timeline_frame(
       self.revision,
@@ -443,7 +432,6 @@ pub fn Session::drawing_gesture(
       object.anchor,
       rect,
       probe,
-      profile,
     )
   } else if object.chart is Some(_) {
     view.set_chart_frame(
@@ -455,7 +443,6 @@ pub fn Session::drawing_gesture(
       object.name,
       object.description,
       probe,
-      profile,
     )
   } else if object.shape is Some(_) {
     let (result, objects) = view.update_shape_with_objects(
@@ -464,7 +451,6 @@ pub fn Session::drawing_gesture(
       id,
       object.shape_settings(rect),
       probe,
-      profile,
       measured~,
       existing=Some(object),
       previous_objects=Some(grid.objects),
@@ -482,7 +468,6 @@ pub fn Session::drawing_gesture(
       object.name,
       object.description,
       probe,
-      profile,
       crop=object.crop,
       measured~,
       from_resize_handle~,
@@ -500,7 +485,6 @@ pub fn Session::drawing_gesture(
     grid.width,
     grid.height,
     probe,
-    profile,
     images~,
     screen_scale=grid.key.screen_scale,
     preview_objects=validated_objects,

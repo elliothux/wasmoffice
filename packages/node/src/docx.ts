@@ -54,7 +54,6 @@ export interface DocxReplaceResult {
 }
 
 export interface DocxExportPdfOptions extends NodeCallOptions {
-  readonly profile?: Readonly<Record<string, string>>;
   readonly maxBytes?: number;
 }
 
@@ -151,13 +150,7 @@ export class Docx {
     command: C,
     options?: NodeCallOptions,
   ): Promise<DocxResult<C>> {
-    return this.handle.executeCommand<DocxResult<C>>(command, {
-      ...options,
-      ensureBundledFonts:
-        "profile" in command ||
-        command.operation === "shape" ||
-        command.operation === "exportPdf",
-    });
+    return this.handle.executeCommand<DocxResult<C>>(command, options);
   }
 
   async extractText(options?: NodeCallOptions): Promise<string> {
@@ -251,12 +244,11 @@ export class Docx {
     return this.handle.executeRaw<Uint8Array>(
       {
         operation: "exportDocxPdf",
-        ...(options?.profile !== undefined ? { profile: options.profile } : {}),
         ...(options?.maxBytes !== undefined
           ? { outputBytes: options.maxBytes }
           : {}),
       },
-      { ...options, ensureBundledFonts: true },
+      options,
     );
   }
 

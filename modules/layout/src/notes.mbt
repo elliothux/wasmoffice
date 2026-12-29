@@ -22,7 +22,6 @@ fn note_references(
   probe : TextProbe,
   flow : Flow,
   cache : ParagraphCache,
-  profile : Map[String, String],
   images : Images,
 ) -> Map[(Int32, Int32), Array[NoteLine]] raise @failure.Failure {
   let result : Map[(Int32, Int32), Array[NoteLine]] = Map([])
@@ -43,14 +42,7 @@ fn note_references(
           "unsupported-layout", "Explicit breaks in note stories require note break handling",
         )
       }
-      area.paragraph(
-        cache,
-        probe,
-        paragraph,
-        profile,
-        images,
-        flow.additiveSpacing,
-      )
+      area.paragraph(cache, probe, paragraph, images, flow.additiveSpacing)
     }
     let lines = area.note_lines(note.content)
     count += lines.length()
@@ -271,7 +263,6 @@ fn Pagination::finish_notes(
   flow : Flow,
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
   images : Images,
   endnotes~ : Array[Note]? = None,
   flushFootnotes~ : Bool = true,
@@ -292,14 +283,7 @@ fn Pagination::finish_notes(
   }
   for note in stories {
     for paragraph in note.content {
-      self.paragraph(
-        cache,
-        probe,
-        paragraph,
-        profile,
-        images,
-        flow.additiveSpacing,
-      )
+      self.paragraph(cache, probe, paragraph, images, flow.additiveSpacing)
     }
   }
   let mut end_count = 0

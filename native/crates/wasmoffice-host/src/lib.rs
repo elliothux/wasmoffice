@@ -15,12 +15,16 @@ pub mod protocol;
 pub mod range;
 pub mod render;
 pub mod session;
+mod session_fonts;
 mod session_io;
 
 pub use error::{CancelToken, ErrorKind, HostError};
 pub use fonts::{
-    font_fingerprint, load_font_dir, FontSource, MAX_FONT_COUNT, MAX_FONT_FILE_BYTES,
-    MAX_TOTAL_FONT_BYTES,
+    font_fingerprint, font_pack_fingerprint, has_woff2_magic, load_font_pack,
+    parse_pending_envelope, validate_manifest_rel_path, FontCommitPhase, FontManifestFile,
+    FontPackSource, FontPendingEnvelope, FontPendingRequestItem, FontSource,
+    DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE, MAX_FONT_COUNT, MAX_FONT_FILE_BYTES,
+    MAX_FONT_MANIFEST_BYTES, MAX_TOTAL_FONT_BYTES,
 };
 pub use importer::{
     import_external_bytes, ImportBudget, ImportExternalOptions, ImportExternalResult,
@@ -37,7 +41,6 @@ pub use session::{Engine, Format, OpenSessionOptions, Session};
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -257,8 +260,8 @@ mod tests {
         let journal = TransactionJournal {
             schema: JOURNAL_SCHEMA.to_string(),
             source_sha256: "abc123".to_string(),
-            abi_version: 19,
-            sdk_version: "0.0.4".to_string(),
+            abi_version: 20,
+            sdk_version: "0.0.6".to_string(),
             font_fingerprint: "ff00".to_string(),
             format: "docx".to_string(),
             batch: json!([{ "op": "replace" }]),
@@ -276,15 +279,15 @@ mod tests {
         journal.write_atomic(&path, true).unwrap();
 
         let loaded =
-            TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "docx")
+            TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.6", "ff00", "docx")
                 .unwrap();
         assert_eq!(loaded.committed_revision, Some(2));
 
-        assert!(TransactionJournal::load_and_verify(&path, "wrong", 19, "0.0.4", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "wrong", 20, "0.0.6", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 21, "0.0.6", "ff00", "docx").is_err());
         assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.4", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ffff", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "xlsx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.6", "ffff", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.6", "ff00", "xlsx").is_err());
     }
 
     #[test]
@@ -386,13 +389,18 @@ mod tests {
         let s1 = engine.open_session(Format::Pdf).unwrap();
         let s2 = engine.open_session(Format::Docx).unwrap();
         if let Some(ref dir) = font_dir {
-            s1.load_font_dir(dir).unwrap();
-            // Load only a subset/alias profile into s2 to confirm complete isolation.
-            let mut p2 = BTreeMap::new();
+            s1.load_font_pack(dir).unwrap();
+            // Load only a single font directly into s2 with strict policy to confirm isolation.
             let reg = fs::read(dir.join("LiberationSans-Regular.ttf")).unwrap();
             s2.add_font(&reg, "isolated-s2-sans").unwrap();
-            p2.insert("*".into(), "isolated-s2-sans".into());
-            s2.set_profile(p2).unwrap();
+            s2.set_font_policy(&protocol::SetFontPolicyRequest {
+                mode: Some("strict".to_string()),
+                allow_synthetic_bold: Some(false),
+                allow_fallback: Some(false),
+                allowed_aliases: None,
+                budget: None,
+            })
+            .unwrap();
         }
         s1.open_bytes(&pdf_bytes, &OpenSessionOptions::default()).unwrap();
         s2.open_bytes(&docx_bytes, &OpenSessionOptions::default()).unwrap();
@@ -591,7 +599,7 @@ mod tests {
     #[test]
     fn typed_protocol_and_importer_roundtrip() {
         let engine = Engine::init().expect("engine init");
-        assert_eq!(protocol::SDK_PROTOCOL_ABI, 19);
+        assert_eq!(protocol::SDK_PROTOCOL_ABI, 20);
 
         // XLSX typed command flow + format mismatch rejection.
         let xlsx_bytes = create_sample_xlsx(&engine);
@@ -659,5 +667,101 @@ mod tests {
             .expect("typed extractDocxText");
         assert!(extracted.text.contains("Hello Importer"));
         d.close().unwrap();
+    }
+
+    #[test]
+    fn font_pack_manifest_validation_and_pull_envelope_parsing() {
+        // Relative path validation rejects traversal, absolute paths, schemes, and encodings.
+        assert_eq!(
+            validate_manifest_rel_path("fonts/Regular.ttf", "file").unwrap(),
+            "fonts/Regular.ttf"
+        );
+        for bad in [
+            "",
+            "../evil.ttf",
+            "a/../b.ttf",
+            "/etc/passwd",
+            "file:///tmp/a.ttf",
+            "http://example.com/a.ttf",
+            "sub\\a.ttf",
+            "a%2eb.ttf",
+            "a%2fb.ttf",
+        ] {
+            assert!(
+                validate_manifest_rel_path(bad, "file").is_err(),
+                "Expected invalid path rejection for {bad:?}"
+            );
+        }
+
+        // Valid v1 pack loads lazily and verifies SHA-256 on read_file/read_range.
+        let dir = TestDir::new("font-pack");
+        let font_bytes = b"SFNT_FAKE_PAYLOAD_0123456789";
+        let sha = sha256_hex(font_bytes);
+        fs::write(dir.path().join("Test.ttf"), font_bytes).unwrap();
+        let manifest = json!({
+            "schemaVersion": 1,
+            "packId": "test-pack",
+            "version": "1.0.0",
+            "files": [{
+                "fileId": "test-reg",
+                "file": "Test.ttf",
+                "bytes": font_bytes.len(),
+                "format": "ttf",
+                "fileSha256": sha,
+            }],
+            "faces": [{
+                "faceId": "test-reg-0",
+                "fileId": "test-reg",
+                "faceIndex": 0,
+                "families": ["Test Font"],
+            }],
+        });
+        fs::write(dir.path().join("fonts.manifest.json"), manifest.to_string()).unwrap();
+        let pack = load_font_pack(dir.path(), None, "local-pack", None).unwrap();
+        assert_eq!(pack.source_key, "test-pack");
+        assert_eq!(pack.face_count, 1);
+        assert_eq!(pack.read_file("test-reg").unwrap(), font_bytes);
+        assert_eq!(pack.read_range("test-reg", 5, 4).unwrap(), b"FAKE");
+        assert!(pack.read_range("test-reg", font_bytes.len() as u64, 1).is_err());
+
+        // Manifest claiming trust level is rejected.
+        let mut bad_trust = manifest.clone();
+        bad_trust["trust"] = Value::String("verified".to_string());
+        fs::write(dir.path().join("fonts.manifest.json"), bad_trust.to_string()).unwrap();
+        assert!(load_font_pack(dir.path(), None, "local-pack", None).is_err());
+
+        // Bundled pack manifest validates when present in repo.
+        if let Some(bundled) = bundled_font_dir() {
+            let loaded = load_font_pack(&bundled, None, "local-pack", None).unwrap();
+            assert_eq!(loaded.source_key, "bundled-core");
+            assert!(loaded.face_count >= 1);
+            assert!(loaded.read_file("liberationsans-regular").is_ok());
+        }
+
+        // Pull pending envelope parsing accepts pre-commit and post-commit-view.
+        let pending_json = json!({
+            "ok": false,
+            "pending": {
+                "operationId": 7,
+                "commitPhase": "pre-commit",
+                "catalogEpoch": 2,
+                "requests": [{
+                    "requestId": 1,
+                    "operationId": 7,
+                    "sourceKey": "bundled-core",
+                    "fileId": "liberationsans-regular",
+                    "sfntKey": null,
+                    "offset": null,
+                    "length": null,
+                    "stage": "face",
+                }],
+            },
+        });
+        let env = parse_pending_envelope(&pending_json).unwrap().unwrap();
+        assert_eq!(env.operation_id, 7);
+        assert_eq!(env.commit_phase, FontCommitPhase::PreCommit);
+        assert_eq!(env.requests.len(), 1);
+        assert_eq!(parse_pending_envelope(&json!({ "ok": true, "value": {} })).unwrap(), None);
+        assert!(parse_pending_envelope(&json!({ "ok": false, "pending": { "operationId": 1 } })).is_err());
     }
 }

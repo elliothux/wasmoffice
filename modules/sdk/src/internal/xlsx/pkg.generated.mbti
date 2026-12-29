@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/sdk/internal/xlsx"
 
 import {
@@ -18,7 +18,7 @@ type XlsxCore
 pub fn XlsxCore::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn XlsxCore::close(Self) -> Unit
 pub fn XlsxCore::create(budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, date? : String, random_seed? : Bytes?, probe? : @layout.TextProbe) -> Self raise @failure.Failure
-pub fn XlsxCore::export_pdf(Self, sheet? : String, profile? : Map[String, String], output_bytes? : Int32, revision? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn XlsxCore::export_pdf(Self, sheet? : String, output_bytes? : Int32, revision? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
 pub fn XlsxCore::from_model(@wasmoffice/formats/xlsx.Session, @layout.TextProbe) -> Self
 pub fn XlsxCore::get_cell(Self, String, String) -> @json.Json raise @failure.Failure
 pub fn XlsxCore::model(Self) -> @wasmoffice/formats/xlsx.Session raise @failure.Failure

@@ -18,7 +18,6 @@ export function dispatchPdfEdit(
         command,
         present: {
           page: view.state.page,
-          profile: view.profile,
           imageScale:
             (view.getSnapshot().zoom * 96 * window.devicePixelRatio) / 72,
           ...(readingPages === undefined ? {} : { readingPages }),

@@ -202,15 +202,7 @@ test "R12 P1 #3 and P2 #4 viewport persists multi-pass state past 8 passes acros
   for _ in 0..<256 {
     try {
       vp_json = Some(
-        s.viewport(
-          "xl/worksheets/sheet1.xml",
-          0.0,
-          1200.0,
-          400.0,
-          200.0,
-          probe,
-          Map([("Calibri", "latin")]),
-        ),
+        s.viewport("xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 200.0, probe),
       )
       completed = true
       break
@@ -284,7 +276,6 @@ test "R12 P2 #5 viewport reruns reveal after fetching custom row height" {
     400.0,
     200.0,
     probe,
-    Map([("Calibri", "latin")]),
     reveal=true,
   )
   assert_eq(s.grid.unwrap().dimensions.rows.size(86), 48.0)
@@ -323,15 +314,7 @@ test "R12 P2 #6 zeroHeight sheet renders evicted explicitly visible row" {
   )
   let probe = wb_reg12_font_probe()
   defer probe.close()
-  let vp = s.viewport(
-    "xl/worksheets/sheet1.xml",
-    0.0,
-    0.0,
-    400.0,
-    200.0,
-    probe,
-    Map([("Calibri", "latin")]),
-  )
+  let vp = s.viewport("xl/worksheets/sheet1.xml", 0.0, 0.0, 400.0, 200.0, probe)
   assert_true(vp.stringify().contains("VISIBLE_5"))
   assert_eq(s.grid.unwrap().dimensions.rows.size(5), 20.0)
 }

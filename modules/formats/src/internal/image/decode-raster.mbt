@@ -554,3 +554,60 @@ pub fn decode_pdf_jpeg_rgba(bytes : Bytes) -> (Int32, Int32, Bytes)? {
     None => decode_any_jpeg(bytes, false)
   }
 }
+
+///|
+/// Validate a cached `bmp:` glyph PNG against `FontBudget` and PNG `IHDR` bounds,
+/// then decode it to RGBA8 with an optional output byte cap.
+pub fn decode_bitmap_glyph_rgba(
+  probe : @layout.TextProbe,
+  key : String,
+  max_bytes? : Int32,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  if max_bytes is Some(limit) && limit < 0 {
+    @failure.reject("invalid-operation", "maxBytes must be non-negative")
+  }
+  let (w, h, png_bytes) = match probe.validated_bitmap_glyph(key) {
+    Ok(Some(entry)) => entry
+    Ok(None) =>
+      @failure.reject("missing-image", "Unknown bitmap glyph key", part=key)
+    Err(code) =>
+      @failure.reject(
+        code,
+        "Bitmap glyph failed budget or PNG validation",
+        part=key,
+      )
+  }
+  let expected_bytes = w.to_int64() * h.to_int64() * 4L
+  if max_bytes is Some(limit) && expected_bytes > limit.to_int64() {
+    @failure.reject(
+      "limit-exceeded",
+      "Decoded bitmap glyph exceeds maxBytes budget",
+      part=key,
+    )
+  }
+  let (max_pixels, _) = probe.bitmap_budget()
+  guard decode_raster(
+      png_bytes,
+      exif_orientation=false,
+      max_dim=@layout.BitmapMaxEdge,
+      max_pixels~,
+    )
+    is Some((dw, dh, rgba)) &&
+    dw == w &&
+    dh == h &&
+    rgba.length().to_int64() == expected_bytes else {
+    @failure.reject(
+      "bitmap-invalid-image",
+      "Bitmap glyph PNG could not be decoded to matching RGBA dimensions",
+      part=key,
+    )
+  }
+  if max_bytes is Some(limit) && rgba.length().to_int64() > limit.to_int64() {
+    @failure.reject(
+      "limit-exceeded",
+      "Decoded bitmap glyph exceeds maxBytes budget",
+      part=key,
+    )
+  }
+  (dw, dh, rgba)
+}

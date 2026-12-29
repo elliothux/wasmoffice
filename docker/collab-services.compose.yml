@@ -8,7 +8,7 @@
 #     WASMOFFICE_TEST_S3_ACCESS_KEY=wasmoffice_test_key \
 #     WASMOFFICE_TEST_S3_SECRET_KEY=wasmoffice_test_secret \
 #     WASMOFFICE_TEST_REDIS_URL=redis://127.0.0.1:6379 \
-#     bun test --cwd test-lab tests/integration/p52-postgres-s3-redis.test.ts
+#     bun test --cwd internal/test-lab tests/integration/p52-postgres-s3-redis.test.ts
 #   docker compose -f docker/collab-services.compose.yml down -v
 
 services:

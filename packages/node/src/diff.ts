@@ -46,7 +46,6 @@ export interface CompareDocumentsOptions
   readonly pageSize?: number | undefined;
   readonly maxBytes?: number | undefined;
   readonly fonts?: readonly NodeFontSource[] | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly password?: string | undefined;
   readonly date?: string | undefined;
 }
@@ -537,7 +536,6 @@ export async function compareDocuments(
     format = leftFormat;
     const opened = await NodeSessionHandle.open(format, leftBytes, {
       ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
-      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
       ...(options?.password !== undefined
         ? { password: options.password }
         : {}),

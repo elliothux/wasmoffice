@@ -12,6 +12,7 @@ import {
   rethrowRejectedEdit,
 } from "./presentation-input-error.js";
 import type { EngineHandle } from "@wasmoffice/wasm";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import { verifyEncodedImage } from "@wasmoffice/web-core/image";
 import {
   verifyPresentationFile,
@@ -203,6 +204,7 @@ export class PptxClient extends PptxWorkerSession {
     this.openedBytes = bytes;
     this.externalBytes = 0;
     this.forceHostSave = false;
+    this.pendingHandle = undefined;
   }
 
   /** A package above 32 MiB, or one with a file-backed clip, cannot be a byte array. */
@@ -222,6 +224,7 @@ export class PptxClient extends PptxWorkerSession {
     name: string,
     hostCallback: boolean,
   ): Promise<FileSystemFileHandle> | undefined {
+    this.pendingHandle = undefined;
     if (!this.wantsHostSave() || hostCallback) return undefined;
     const choose = (
       globalThis as typeof globalThis & {
@@ -234,7 +237,14 @@ export class PptxClient extends PptxWorkerSession {
         }) => Promise<FileSystemFileHandle>;
       }
     ).showSaveFilePicker;
-    if (!choose) throw new Error("This browser cannot save to a chosen file");
+    if (!choose)
+      throw new DocumentError(
+        "save-destination-unavailable",
+        "This browser cannot save to a chosen file",
+        "",
+        -1,
+        "save",
+      );
     const pending = choose({
       suggestedName: name,
       types: [
@@ -247,6 +257,7 @@ export class PptxClient extends PptxWorkerSession {
         },
       ],
     });
+    pending.catch(() => undefined);
     this.pendingHandle = pending;
     return pending;
   }

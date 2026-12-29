@@ -231,7 +231,7 @@ struct PageDisplay {
   mut response : (PdfDisplayContent, Json, Bytes)?
   extraction : PdfExtractionData?
   sources : Array[PdfSourceObject]
-  profile : Map[String, String]
+  font_epoch : Int32
   supplied_fonts : String
   resources : @layout.Images
   imageBytes : Int32

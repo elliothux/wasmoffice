@@ -44,7 +44,7 @@ fn Session::commit_conditional(
     self.strings,
     self.styles.length(),
   )
-  if self.font_context is Some((probe, profile)) &&
+  if self.font_context is Some(probe) &&
     self.grid is Some(grid) &&
     grid.sheet == sheet.id {
     let work : FormulaWork = self.formula_work()
@@ -69,14 +69,16 @@ fn Session::commit_conditional(
         values,
         work,
       )
-      let identity = @layout.font_profile_identity(profile, style.font).unwrap_or_error(
-        @failure.Failure(
-          code="missing-font",
-          part="",
-          offset=-1,
-          message="Missing font profile mapping: " + style.font,
-        ),
-      )
+      let identity = probe
+        .resolve_font_identity(style.font)
+        .unwrap_or_error(
+          @failure.Failure(
+            code="missing-font",
+            part="",
+            offset=-1,
+            message="Missing font profile mapping: " + style.font,
+          ),
+        )
       ignore(probe.font_index(identity))
     }
   }

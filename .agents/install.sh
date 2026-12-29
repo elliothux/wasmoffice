@@ -8,9 +8,9 @@ NODE_VERSION="26.15.1"
 NODE_ARM64_SHA256="47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420"
 NODE_X64_SHA256="382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae"
 BUN_VERSION="1.5.0"
-MOONBIT_ARCHIVE_VERSION="1.0.0-rc3+cb8f75789-nightly"
-MOONBIT_ARM64_SHA256="10f4a50b21a6fa7bfabf3580c8d09413797dd6a5b47c657e2ca933d8679f476"
-MOONBIT_X64_SHA256="6f3acaea7242fc1fd508705ffed9fa1a47b8e6026319e272da90ddce1f759ee5"
+MOONBIT_ARCHIVE_VERSION="1.0.0-rc3+c15c49a0e-nightly"
+MOONBIT_ARM64_SHA256="3f0db4d4e65556f32028145426c6383225b2b2da856605da253b04af69fbc379"
+MOONBIT_X64_SHA256="06b1e589d317a6e80491ef459875df3f2041d0c63112aba45edee4d39e7e3ead"
 QPDF_VERSION="12.4.1"
 QPDF_SHA256="f045aa277be2356ff53a89a8622945958291177d2483afc20ede7c8a8cd3873c"
 
@@ -197,8 +197,19 @@ if [ ! -d "${MOON_HOME}/registry/index" ]; then
   moon update
 fi
 
+if [ -f "${REPO_ROOT}/.gitmodules" ] && git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if command -v gh >/dev/null 2>&1; then
+    gh auth status >/dev/null 2>&1 || true
+  fi
+  echo "Syncing and initializing git submodules..."
+  git -C "${REPO_ROOT}" submodule sync --recursive
+  if ! git -C "${REPO_ROOT}" submodule update --init --recursive; then
+    echo "Warning: git submodule update --init --recursive failed (private submodule access may be unavailable); continuing without uninitialized submodules." >&2
+  fi
+fi
+
 (cd "${REPO_ROOT}" && bun install --frozen-lockfile --ignore-scripts)
 (cd "${REPO_ROOT}" && moon run tools/prepare-dependencies.mbtx)
-if [ -f "${REPO_ROOT}/test-lab/package.json" ]; then
-  (cd "${REPO_ROOT}/test-lab" && bun install --frozen-lockfile --ignore-scripts)
+if [ -f "${REPO_ROOT}/internal/test-lab/package.json" ]; then
+  (cd "${REPO_ROOT}/internal/test-lab" && bun install --frozen-lockfile --ignore-scripts)
 fi

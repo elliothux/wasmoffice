@@ -24,7 +24,6 @@ let p40_handlers : Map[
       command.pageId,
       items,
       context.probe,
-      command.profile.value,
       language=command.language,
     )
     let out : @proto.ApplyPdfOcrLayerResult = {

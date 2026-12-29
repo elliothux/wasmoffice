@@ -46,7 +46,7 @@ pub struct Metafile {
 ///   assert_eq(file.image_keys(), ["pixel"])
 ///   let probe = @layout.TextProbe::new()
 ///   defer probe.close()
-///   assert_eq(file.positioned(20, 20, probe, Map([])).length(), 5)
+///   assert_eq(file.positioned(20, 20, probe).length(), 5)
 /// }
 /// ```
 pub fn Metafile::new(
@@ -327,7 +327,6 @@ fn Metafile::prepare(
   self : Metafile,
   frame : DrawingFrame,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> DrawingFrame raise @failure.Failure {
   let primitives : Array[PositionedPrimitive] = []
   for command in self.commands {
@@ -348,14 +347,14 @@ fn Metafile::prepare(
         )
       Label(text) => {
         let primary = probe.font_index(
-          font_profile_identity(profile, text.font).unwrap_or(text.font),
+          probe.resolve_font_identity(text.font).unwrap_or(text.font),
         )
         // ONLYOFFICE's EMF SVG preview places TA_TOP text at the logical font height.
         let baseline = text.y + text.size
         let batch = probe.shape(
           text.text,
           text.size,
-          text.color,
+          "und",
           primary~,
           base=0,
           kerning="none",
@@ -441,7 +440,6 @@ pub fn Metafile::positioned(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   let frame : DrawingFrame = {
     width,
@@ -451,7 +449,7 @@ pub fn Metafile::positioned(
     content: Metafile(self),
   }
   frame.validate()
-  let ready = self.prepare(frame, probe, profile)
+  let ready = self.prepare(frame, probe)
   let out = []
   if ready.content is Metafile(file) {
     file.paint(

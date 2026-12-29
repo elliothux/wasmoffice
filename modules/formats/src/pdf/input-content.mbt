@@ -293,7 +293,6 @@ fn interpret(
               name,
               context.probe,
               context.supplied,
-              context.profile,
               context.diagnostics,
             )
             context.fonts[key] = font

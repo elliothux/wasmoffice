@@ -76,7 +76,6 @@ pub fn Session::insert_section_break(
   revision : Int32,
   kind : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -150,12 +149,7 @@ pub fn Session::insert_section_break(
   }
   let (candidate, edit) = candidate.edit_source(changes)
   let view = { ..self, document: Some(candidate), }
-  let layout = @layout.paginate(
-    probe,
-    view.flow_from(candidate),
-    profile,
-    images,
-  )
+  let layout = @layout.paginate(probe, view.flow_from(candidate), images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Section creation requires a complete layout",

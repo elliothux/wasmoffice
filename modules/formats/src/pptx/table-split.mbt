@@ -210,7 +210,6 @@ fn Session::split_table_cell(
   rows : Int32,
   columns : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard rows >= 1 &&
     rows <= TableRowCount &&
@@ -377,7 +376,6 @@ fn Session::split_table_cell(
     changes,
     object.id,
     probe,
-    profile,
   )
   let offset = candidate.object(object.id).table
     .unwrap()
@@ -388,7 +386,6 @@ fn Session::split_table_cell(
     edits,
     { ..self.selection, mode: "text", anchor: offset, focus: offset, },
     probe~,
-    profile~,
   )
   self.query()
 }

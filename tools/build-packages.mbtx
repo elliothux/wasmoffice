@@ -251,9 +251,9 @@ async fn main {
   }
   let sdk_abi = sdk_abi_num.to_int()
   let scoped_packages = [
-    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
-    "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
-    "collaboration-server",
+    "wasm", "fonts", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+    "vue", "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp",
+    "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
   ]
   for name in scoped_packages {
     guard @fs.read_file("packages/" + name + "/package.json").json()
@@ -288,9 +288,9 @@ async fn main {
   }
   for
     name in [
-      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
-      "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
-      "collaboration-server", "devtools",
+      "wasm", "fonts", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+      "vue", "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp",
+      "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server", "devtools",
     ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
@@ -312,27 +312,12 @@ async fn main {
   ])
   .output()
   .check()
-  let bundled_fonts = [
-    ("LiberationSans-Regular.ttf", "preview-sans", "OFL-1.1"),
-    ("LiberationSans-Bold.ttf", "preview-bold", "OFL-1.1"),
-    ("LiberationSans-Italic.ttf", "preview-italic", "OFL-1.1"),
-    ("LiberationSans-BoldItalic.ttf", "preview-bold-italic", "OFL-1.1"),
-    ("NotoSansSC-Regular.ttf", "preview-cjk", "OFL-1.1"),
-    ("DejaVuMathTeXGyre.ttf", "preview-math", "DejaVu-Math"),
-  ]
-  let font_entries : Array[Json] = []
-  for (file, identity, license) in bundled_fonts {
+  let bundled_fonts = ["LiberationSans-Regular.ttf"]
+  for file in bundled_fonts {
     let bytes = @fs.read_file("examples/web-sdk/fonts/" + file).binary()
     @fs.write_file("packages/wasm/dist/fonts/" + file, bytes)
-    font_entries.push({
-      "file": "fonts/" + file,
-      "identity": identity,
-      "sha256": engine_identity(bytes),
-      "size": bytes.length().to_double(),
-      "license": license,
-    })
   }
-  for notice in ["LICENSE-OFL.txt", "LICENSE-DejaVuMath.txt", "NOTICE"] {
+  for notice in ["LICENSE-OFL.txt", "NOTICE"] {
     @shell.Cmd("cp", [
       "examples/web-sdk/fonts/" + notice,
       "packages/wasm/dist/fonts/" + notice,
@@ -340,6 +325,16 @@ async fn main {
     .output()
     .check()
   }
+  @shell.Cmd("moon", [
+    "run", "tools/build-font-pack.mbtx", "--", "--dir", "packages/wasm/dist/fonts",
+    "--out", "packages/wasm/dist/fonts/fonts.manifest.json", "--pack-id", "bundled-core",
+    "--version", sdk_version, "--notice", "NOTICE",
+  ])
+  .output()
+  .check()
+  let bundled_fonts_manifest_sha256 = engine_identity(
+    @fs.read_file("packages/wasm/dist/fonts/fonts.manifest.json").binary(),
+  )
   @fs.write_file(
     "packages/wasm/dist/engine-source.js",
     "export const sdkVersion = " +
@@ -369,28 +364,19 @@ async fn main {
     #|  readonly sha256: string;
     #|  readonly size: number;
     #|}
-    #|export interface WorkerAssetEntry extends AssetFileEntry {
-    #|  readonly package: string;
-    #|  readonly exportPath: string;
-    #|}
-    #|export interface FontAssetEntry extends AssetFileEntry {
-    #|  readonly identity: string;
-    #|  readonly license: string;
-    #|}
-    #|export interface AssetManifest {
+    #|export interface AssetsManifest {
     #|  readonly version: string;
     #|  readonly abi: number;
     #|  readonly engines: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", AssetFileEntry>>;
     #|  readonly inspect: AssetFileEntry;
     #|  readonly collaboration: AssetFileEntry;
     #|  readonly importers: Readonly<Record<ImporterFamily, AssetFileEntry>>;
-    #|  readonly workers: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", WorkerAssetEntry>>;
-    #|  readonly fonts: readonly FontAssetEntry[];
-    #|  readonly defaultProfile: Readonly<Record<string, string>>;
+    #|  readonly workers: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", AssetFileEntry>>;
+    #|  readonly bundledFontsManifestSha256: string;
     #|}
-    #|export declare const assetManifest: AssetManifest;
+    #|export declare const assetsManifest: AssetsManifest;
     #|
-  @fs.write_file("packages/wasm/dist/asset-manifest.d.ts", manifest_dts)
+  @fs.write_file("packages/wasm/dist/assets.manifest.d.ts", manifest_dts)
   @shell.Cmd("bun", [
     "x", "tailwindcss", "-i", "packages/ui/src/styles/ui.css", "-o", "packages/ui/dist/styles.css",
     "--minify",
@@ -407,6 +393,7 @@ async fn main {
     "packages/ui/dist/styles.d.ts", "declare const css: string;\nexport default css;\n",
   )
   let worker_entries : Map[String, Json] = Map([])
+  let worker_packages : Map[String, Json] = Map([])
   for name in scoped_packages {
     let root = "packages/" + name
     let files : Array[String] = []
@@ -429,6 +416,10 @@ async fn main {
     }
     let target_files = if name == "wasm" {
       files.filter(f => !f.has_suffix("/copy-assets.ts"))
+    } else if name == "fonts" {
+      files.filter(f => {
+        !f.has_suffix("/node.ts") && !f.has_suffix("/sfnt-header.ts")
+      })
     } else if name == "dsh-wasmoffice" {
       files.filter(f => !f.contains("/src/client/"))
     } else {
@@ -450,6 +441,15 @@ async fn main {
     )
     .output()
     .check()
+    if name == "fonts" {
+      @shell.Cmd("bun", [
+        "build", "packages/fonts/src/node.ts", "packages/fonts/src/sfnt-header.ts",
+        "--no-bundle", "--target", "node", "--root", "packages/fonts/src", "--outdir",
+        "packages/fonts/dist",
+      ])
+      .output()
+      .check()
+    }
     if name == "wasm" {
       @shell.Cmd("bun", [
         "build", "packages/wasm/src/copy-assets.ts", "--no-bundle", "--target", "node",
@@ -477,6 +477,11 @@ async fn main {
       .check()
       let worker_bytes = @fs.read_file(root + "/dist/worker/index.js").binary()
       worker_entries[name] = {
+        "file": name + "-worker.js",
+        "sha256": engine_identity(worker_bytes),
+        "size": worker_bytes.length().to_double(),
+      }
+      worker_packages[name] = {
         "package": "@wasmoffice/" + name,
         "exportPath": "@wasmoffice/" + name + "/worker",
         "file": name + "-worker.js",
@@ -503,15 +508,45 @@ async fn main {
     if name == "agent-mcp" || name == "dsh-wasmoffice" {
       @shell.Cmd("cp", ["-R", "skills", root + "/dist/skills"]).output().check()
     }
-    if name == "web-element" {
-      for fw in ["vue", "svelte", "solid"] {
-        @shell.Cmd("cp", [
-          root + "/types/" + fw + ".d.ts",
-          root + "/dist/types/" + fw + ".d.ts",
-        ])
-        .output()
-        .check()
-      }
+    if name == "svelte" {
+      @fs.walk(root + "/src", (dir, entries) => {
+        let rel = if dir == root + "/src" {
+          ""
+        } else {
+          match dir.strip_prefix(root + "/src/") {
+            Some(rest) => rest.to_owned()
+            None => ""
+          }
+        }
+        for entry in entries {
+          if entry.has_suffix(".svelte") {
+            let dest_dir = if rel.is_empty() {
+              root + "/dist"
+            } else {
+              root + "/dist/" + rel
+            }
+            @shell.Cmd("mkdir", ["-p", dest_dir]).output().check()
+            @shell.Cmd("cp", [dir + "/" + entry, dest_dir + "/" + entry])
+            .output()
+            .check()
+          } else if entry.has_suffix(".d.svelte.ts") {
+            let dest_dir = if rel.is_empty() {
+              root + "/dist/types"
+            } else {
+              root + "/dist/types/" + rel
+            }
+            @shell.Cmd("mkdir", ["-p", dest_dir]).output().check()
+            @shell.Cmd("cp", [dir + "/" + entry, dest_dir + "/" + entry])
+            .output()
+            .check()
+          }
+        }
+      })
+      @shell.Cmd("bun", [
+        "-e", "import { readdirSync, readFileSync, statSync } from 'node:fs'; import { join } from 'node:path'; import { compile } from 'svelte/compiler'; const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.svelte') ? [p] : []; }); const files = walk('packages/svelte/dist'); if (files.length === 0) throw new Error('No .svelte files in packages/svelte/dist'); for (const f of files) { const src = readFileSync(f, 'utf8'); const client = compile(src, { generate: 'client', filename: f }); const server = compile(src, { generate: 'server', filename: f }); if (client.warnings.length > 0 || server.warnings.length > 0) throw new Error(`Svelte compiler warnings in ${f}: client=${client.warnings.map((w) => w.code).join(',')} server=${server.warnings.map((w) => w.code).join(',')}`); if (client.js.code.includes('flags/legacy')) throw new Error(`Svelte legacy mode fallback detected in ${f}`); }",
+      ])
+      .output()
+      .check()
     }
     @shell.Cmd("cp", ["LICENSE", root + "/dist/LICENSE"]).output().check()
   }
@@ -549,32 +584,21 @@ async fn main {
     },
     "importers": Json(importer_entries),
     "workers": Json(worker_entries),
-    "fonts": Json(font_entries),
-    "defaultProfile": {
-      "*": "preview-sans",
-      "*|bold": "preview-bold",
-      "*|italic": "preview-italic",
-      "*|bold|italic": "preview-bold-italic",
-      "Liberation Sans": "preview-sans",
-      "Liberation Sans|bold": "preview-bold",
-      "Liberation Sans|italic": "preview-italic",
-      "Liberation Sans|bold|italic": "preview-bold-italic",
-      "Noto Sans SC": "preview-cjk",
-      "Cambria Math": "preview-math",
-      "Cambria Math|bold": "preview-math",
-      "Cambria Math|italic": "preview-math",
-      "Cambria Math|bold|italic": "preview-math",
-    },
+    "bundledFontsManifestSha256": bundled_fonts_manifest_sha256,
   }
   let manifest_json = manifest.stringify(indent=2) + "\n"
-  @fs.write_file("packages/wasm/dist/asset-manifest.json", manifest_json)
+  @fs.write_file("packages/wasm/dist/assets.manifest.json", manifest_json)
   @fs.write_file(
-    "packages/wasm/dist/asset-manifest.js",
-    "export const assetManifest = Object.freeze(" +
+    "packages/wasm/dist/assets.manifest.js",
+    "export const assetsManifest = Object.freeze(" +
     manifest.stringify() +
     ");\n",
   )
-  // Bundle dsh-wasmoffice's browser client after asset-manifest.js is written,
+  @fs.write_file(
+    "packages/wasm/dist/worker-packages.generated.json",
+    Json(worker_packages).stringify(indent=2) + "\n",
+  )
+  // Bundle dsh-wasmoffice's browser client after assets.manifest.js is written,
   // because client-resources.ts imports @wasmoffice/wasm/assets.
   let dsh_root = "packages/dsh-wasmoffice"
   let raw_client = dsh_root + "/dist/client.raw.js"

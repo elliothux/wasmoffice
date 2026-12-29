@@ -219,38 +219,27 @@ pub fn Session::edit_table(
   selection : Selection,
   change : TableEdit,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   match change {
     PasteCellFragment(fragment) =>
       return self.paste_table_fragment(
-        revision, selection, fragment, probe, profile, images,
+        revision, selection, fragment, probe, images,
       )
     PasteCells(text) =>
-      return self.paste_table_cells(
-        revision, selection, text, probe, profile, images,
-      )
+      return self.paste_table_cells(revision, selection, text, probe, images)
     ColumnBefore | ColumnAfter =>
       return self.insert_table_column(
         selection,
         change is ColumnBefore,
         probe,
-        profile,
         images,
       )
     RowBefore | RowAfter | DeleteRow =>
-      return self.edit_table_rows(
-        revision,
-        selection,
-        change,
-        probe~,
-        profile~,
-        images~,
-      )
+      return self.edit_table_rows(revision, selection, change, probe~, images~)
     AutoFit(mode) =>
-      return self.fit_table(revision, selection, mode, probe, profile, images)
+      return self.fit_table(revision, selection, mode, probe, images)
     TableBorders(value) | CellBorders(value) =>
       return self.set_table_borders(
         revision,
@@ -277,12 +266,10 @@ pub fn Session::edit_table(
     MergeCells(rows, columns) =>
       return self.merge_table_cells(revision, selection, rows, columns)
     UnmergeCell =>
-      return self.unmerge_table_cells(
-        revision, selection, probe, profile, images,
-      )
+      return self.unmerge_table_cells(revision, selection, probe, images)
     SplitCell(rows, columns) =>
       return self.split_table_cell(
-        revision, selection, rows, columns, probe, profile, images,
+        revision, selection, rows, columns, probe, images,
       )
     SplitTable => return self.split_table(revision, selection)
     TableWidth(value) =>
@@ -292,7 +279,6 @@ pub fn Session::edit_table(
         value,
         width=true,
         probe?,
-        profile~,
         images?,
       )
     ColumnWidth(column, value) =>
@@ -303,7 +289,6 @@ pub fn Session::edit_table(
         width=true,
         column=Some(column),
         probe?,
-        profile~,
         images?,
       )
     RowHeight(value, rule) =>
@@ -314,7 +299,6 @@ pub fn Session::edit_table(
         width=false,
         rule~,
         probe?,
-        profile~,
         images?,
       )
     CellFill(color, theme) =>
@@ -351,6 +335,6 @@ pub fn Session::edit_table(
         value.map(align => Map([("val", Some(align))])),
       )
     }
-    DeleteColumn => self.delete_table_column(selection, probe, profile, images)
+    DeleteColumn => self.delete_table_column(selection, probe, images)
   }
 }

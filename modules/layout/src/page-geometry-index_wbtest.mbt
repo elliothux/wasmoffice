@@ -31,7 +31,7 @@ fn pgi_test_layout(
     differentEven: false,
     additiveSpacing: false,
   }
-  let base = paginate(probe, flow, Map([]), Images::new())
+  let base = paginate(probe, flow, Images::new())
   let font_list = if fonts.is_empty() { [pgi_test_font()] } else { fonts }
   { ..base, pages, running, fonts: font_list, revision, }
 }

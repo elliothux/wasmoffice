@@ -156,18 +156,11 @@ fn Pagination::continue_table_group(
   last_row : Int32,
   heights : Array[Double],
   cells : Array[(Int32, Int32, Array[(Line, Double, Line)], Double)],
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
   nested : Map[(Int32, Int32), Array[NestedTableMeasure]],
 ) -> Unit raise @failure.Failure {
-  let input : TableContinuationInput = {
-    cache,
-    probe,
-    profile,
-    images,
-    additive,
-  }
+  let input : TableContinuationInput = { cache, probe, images, additive, }
   let bottom = table.borders.horizontal.fold(init=0.0, (value, edges) => {
     edges.fold(init=value, (value, edge) => value.max(edge.extent()))
   })
@@ -203,7 +196,6 @@ fn Pagination::continue_table_group(
         table,
         0,
         table.headerRows - 1,
-        profile,
         images,
         additive,
       )
@@ -320,7 +312,6 @@ fn Pagination::continue_table_group(
         table,
         0,
         table.headerRows - 1,
-        profile,
         images,
         additive,
       )

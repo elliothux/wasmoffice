@@ -82,6 +82,11 @@ async fn main {
   let recovery_ops = parse_recovery_ops(
     @fs.read_file("modules/bridge/src/common/recovery.mbt").text(),
   )
+  recovery_ops.append(
+    parse_font_control_ops(
+      @fs.read_file("modules/bridge/src/common/font-control.mbt").text(),
+    ),
+  )
   let common_mbti = @fs.read_file(
     "modules/protocol/src/common/pkg.generated.mbti",
   ).text()

@@ -371,7 +371,6 @@ pub fn Session::create_content(
   height : Double,
   budget : @archive.Budget,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Session raise @failure.Failure {
   guard !slides.is_empty() && slides.length() <= SlideCountLimit else {
     @failure.reject(
@@ -381,13 +380,7 @@ pub fn Session::create_content(
   let session = Session::create(budget)
   errdefer session.close()
   ignore(
-    session.edit_slides(
-      0,
-      session.selection.slide,
-      Size(width, height),
-      probe~,
-      profile~,
-    ),
+    session.edit_slides(0, session.selection.slide, Size(width, height), probe~),
   )
   for index, slide in slides {
     if index > 0 {
@@ -397,7 +390,6 @@ pub fn Session::create_content(
           session.selection.slide,
           AddSlide,
           probe~,
-          profile~,
         ),
       )
     }
@@ -412,7 +404,6 @@ pub fn Session::create_content(
         session.revision,
         content_slide_fragment(slide),
         probe,
-        profile,
       ),
     )
   }

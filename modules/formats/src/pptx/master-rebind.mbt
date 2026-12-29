@@ -83,7 +83,6 @@ fn Session::rebind_master_slides(
   parts : Map[String, @xml.Document],
   edits : Array[(String, @xml.Edit)],
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Array[Slide] raise @failure.Failure {
   let replacement = self
     .master_choices()
@@ -128,7 +127,7 @@ fn Session::rebind_master_slides(
         continue
       }
       guard probe is Some(probe) &&
-        @layout.font_profile_identity(profile, key) is Some(identity) else {
+        probe.resolve_font_identity(key) is Some(identity) else {
         @failure.reject(
           "missing-font",
           "Missing replacement master font profile: " + key,
@@ -138,5 +137,5 @@ fn Session::rebind_master_slides(
     }
     candidate
   })
-  self.reflow_source(slides, parts, edits, probe, profile)
+  self.reflow_source(slides, parts, edits, probe)
 }

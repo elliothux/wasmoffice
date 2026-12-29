@@ -30,7 +30,6 @@ interface ShapeTextTarget {
 interface ShapeTextHost {
   changed(): void;
   commit(returnFocus: boolean): void;
-  profile?: Readonly<Record<string, string>>;
 }
 
 interface UnseededText {
@@ -418,14 +417,8 @@ export class SpreadsheetShapeText {
     const top = height * ellipse + (appearance?.insets.top ?? 0) * scale;
     const right = width * ellipse + (appearance?.insets.right ?? 0) * scale;
     const bottom = height * ellipse + (appearance?.insets.bottom ?? 0) * scale;
-    const suffix =
-      (appearance?.bold ? "|bold" : "") + (appearance?.italic ? "|italic" : "");
     const font = appearance?.font;
-    const profile = this.host.profile;
-    const identity =
-      font &&
-      (profile?.[font + suffix] ?? profile?.["*" + suffix] ?? profile?.["*"]);
-    const families = [appearance?.fontFamily, identity, font]
+    const families = [appearance?.fontFamily, font]
       .filter((family): family is string => !!family)
       .map((family) => CSS.escape(family));
     Object.assign(this.input.style, {

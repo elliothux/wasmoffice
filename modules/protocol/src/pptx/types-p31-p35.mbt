@@ -80,7 +80,6 @@ pub(all) struct ExecuteBatchPptxRequest {
   revision : @common.RequestInt
   label : String
   commands : Array[Json]
-  profile : @common.RequestProfile?
   attachments : @common.AttachmentSlot?
   dryRun : Bool?
   candidateId : String?

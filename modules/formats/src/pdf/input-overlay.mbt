@@ -214,7 +214,6 @@ fn PdfTransaction::text_form(
   self : PdfTransaction,
   spec : PdfTextSpec,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   baseline? : Double,
 ) -> @syntax.PdfObject raise {
   check_pdf_placement(spec.placement)
@@ -237,7 +236,6 @@ fn PdfTransaction::text_form(
   let block = probe.text_block(
     spec.text,
     @layout.TextStyle::new(spec.font, spec.size, spec.color),
-    profile,
     spec.placement.width,
     true,
   )
@@ -327,7 +325,6 @@ pub fn PdfSession::add_text(
   pages : Array[String],
   spec : PdfTextSpec,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   replace_numbers~ : Bool = false,
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
@@ -343,7 +340,7 @@ pub fn PdfSession::add_text(
     let common = if spec.role == "page-number" {
       None
     } else {
-      Some(tx.text_form(spec, supplied, profile))
+      Some(tx.text_form(spec, supplied))
     }
     let seen : Map[String, Bool] = Map([])
     for index, id in pages {
@@ -363,7 +360,6 @@ pub fn PdfSession::add_text(
               ),
             },
             supplied,
-            profile,
           )
       }
       if replace_numbers {
@@ -393,7 +389,6 @@ pub fn PdfSession::add_image(
   height : Int32,
   rgba : Bytes,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   replace~ : String = "",
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
@@ -404,7 +399,7 @@ pub fn PdfSession::add_image(
     if replace.is_empty() {
       ignore(tx.place_form(page, form, placement, true))
     } else if replace.contains("/source/") {
-      tx.replace_source_image(page, replace, form, placement, supplied, profile)
+      tx.replace_source_image(page, replace, form, placement, supplied)
     } else {
       let object = self.owned_object(page, replace)
       guard object.kind == "image" else {

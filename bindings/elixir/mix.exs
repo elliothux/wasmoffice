@@ -1,7 +1,7 @@
 defmodule WasmOffice.MixProject do
   use Mix.Project
 
-  @version "0.0.5"
+  @version "0.0.6"
   @source_url "https://github.com/elliothux/wasmoffice"
 
   def project do
@@ -42,7 +42,7 @@ defmodule WasmOffice.MixProject do
   end
 
   defp description do
-    "Elixir dirty-CPU NIF bindings for the WasmOffice native C ABI (ABI 19)."
+    "Elixir dirty-CPU NIF bindings for the WasmOffice native C ABI (ABI 20)."
   end
 
   defp package do

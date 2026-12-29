@@ -1,6 +1,6 @@
 {
   "git.autoRepositoryDetection": "subFolders",
-  "git.scanRepositories": ["test-lab"],
+  "git.scanRepositories": ["internal"],
   "git.detectSubmodules": true,
   "files.watcherExclude": {
     "**/.mooncakes/**": true,

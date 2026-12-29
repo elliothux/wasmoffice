@@ -443,7 +443,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
   defer session.close()
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let profile : Map[String, String] = Map([])
   let p_id = session.texts[0].paragraph
   let sel0 : Json = {
     "anchor": { "paragraph": p_id, "offset": 5, "affinity": "after" },
@@ -489,7 +488,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
       { "op": "insertText", "text": " World" },
     ],
     probe,
-    profile,
     dry_run=true,
   )
   assert_false(dry.committed)
@@ -518,7 +516,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
       },
     ],
     probe,
-    profile,
   )
   assert_true(res.committed)
   assert_true(res.changed)
@@ -549,7 +546,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
     "noop",
     [{ "op": "replaceRange", "selection": sel_all, "text": "Hello" }],
     probe,
-    profile,
   )
   assert_true(noop.committed)
   assert_false(noop.changed)
@@ -562,7 +558,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
     "select-only",
     [{ "op": "selectDocx", "selection": sel0 }],
     probe,
-    profile,
   )
   assert_true(sel_noop.committed)
   assert_false(sel_noop.changed)
@@ -580,7 +575,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
       { "op": "setStyle", "selection": sel_all, "style": "NoSuchStyle" },
     ],
     probe,
-    profile,
   )
   assert_false(fail_res.committed)
   assert_eq(fail_res.appliedSteps, 2)
@@ -600,7 +594,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
       "forbidden",
       [{ "op": bad_op }],
       probe,
-      profile,
     )
     assert_false(br.committed)
     guard br.error is Some(be) else {
@@ -627,7 +620,6 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
       },
     ],
     probe,
-    profile,
   )
   assert_true(list_res.committed)
   assert_true(session.parts.contains("word/numbering.xml"))

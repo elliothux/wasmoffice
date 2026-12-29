@@ -1,3 +1,3 @@
-[submodule "test-lab"]
-	path = test-lab
-	url = https://github.com/elliothux/wasmoffice-test.git
+[submodule "internal"]
+	path = internal
+	url = https://github.com/elliothux/wasmoffice-internal.git

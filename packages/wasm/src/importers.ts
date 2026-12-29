@@ -14,6 +14,7 @@ import {
   loadEngine,
   type EngineHandle,
 } from "./loader.js";
+import { preparedInstances, tryModuleExports } from "./module-reflection.js";
 
 export type ImporterFamily = keyof typeof importerBuildIds;
 
@@ -212,36 +213,61 @@ export function instantiateImporter(handle: EngineHandle): ImporterExports {
   const module = engineModule(handle);
   const cached = importerInstances.get(module);
   if (cached) return cached;
-  const moduleExports = WebAssembly.Module.exports(module);
-  for (const name of importerRequiredFunctions) {
+  const moduleExports = tryModuleExports(module);
+  if (moduleExports) {
+    for (const name of importerRequiredFunctions) {
+      if (
+        !moduleExports.some(
+          (entry) => entry.name === name && entry.kind === "function",
+        )
+      ) {
+        throw new DocumentError(
+          "engine-load",
+          `Missing importer Wasm export: ${name}`,
+          "",
+          -1,
+          "engine",
+        );
+      }
+    }
     if (
       !moduleExports.some(
-        (entry) => entry.name === name && entry.kind === "function",
+        (entry) => entry.name === "abi_memory" && entry.kind === "memory",
       )
     ) {
       throw new DocumentError(
         "engine-load",
-        `Missing importer Wasm export: ${name}`,
+        "Missing importer Wasm export: abi_memory",
         "",
         -1,
         "engine",
       );
     }
   }
-  if (
-    !moduleExports.some(
-      (entry) => entry.name === "abi_memory" && entry.kind === "memory",
-    )
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      "Missing importer Wasm export: abi_memory",
-      "",
-      -1,
-      "engine",
-    );
+  const instance =
+    preparedInstances.get(module) ?? new WebAssembly.Instance(module, {});
+  if (!moduleExports) {
+    for (const name of importerRequiredFunctions) {
+      if (typeof instance.exports[name] !== "function") {
+        throw new DocumentError(
+          "engine-load",
+          `Missing importer Wasm export: ${name}`,
+          "",
+          -1,
+          "engine",
+        );
+      }
+    }
+    if (!(instance.exports.abi_memory instanceof WebAssembly.Memory)) {
+      throw new DocumentError(
+        "engine-load",
+        "Missing importer Wasm export: abi_memory",
+        "",
+        -1,
+        "engine",
+      );
+    }
   }
-  const instance = new WebAssembly.Instance(module, {});
   const version = instance.exports.abi_version;
   if (typeof version !== "function" || version() !== sdkAbi) {
     throw new DocumentError(

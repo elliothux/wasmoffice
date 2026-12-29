@@ -15,7 +15,7 @@ use crate::session::{Engine, Format, OpenSessionOptions, Session, MAX_RANGE_STEP
 pub struct InspectOptions {
     pub mode: String,
     pub password: Option<String>,
-    pub font_dir: Option<PathBuf>,
+    pub font_pack: Option<PathBuf>,
     pub max_read_bytes: Option<u64>,
     pub max_range_requests: Option<u32>,
     pub cancel: Option<CancelToken>,
@@ -26,7 +26,7 @@ impl Default for InspectOptions {
         Self {
             mode: "quick".to_string(),
             password: None,
-            font_dir: None,
+            font_pack: None,
             max_read_bytes: None,
             max_range_requests: None,
             cancel: None,
@@ -53,13 +53,12 @@ fn run_inspect_full(
     }
     let session = engine.open_session(fmt)?;
     let _close_guard = CloseOnDrop(&session);
-    if let Some(font_dir) = &options.font_dir {
-        session.load_font_dir(font_dir)?;
+    if let Some(font_pack) = &options.font_pack {
+        session.load_font_pack(font_pack)?;
     }
     let open_opts = OpenSessionOptions {
         password: options.password.clone(),
         filename: None,
-        profile: session.profile(),
         cancel: options.cancel.clone(),
     };
     session.open_bytes(bytes, &open_opts)?;
@@ -74,12 +73,6 @@ fn run_inspect_full(
             ));
         }
     };
-    if fmt == Format::Docx {
-        let profile = session.profile();
-        if !profile.is_empty() {
-            req["profile"] = serde_json::to_value(profile).unwrap_or(Value::Null);
-        }
-    }
     if fmt != Format::Pdf {
         if let Some(max_read) = options.max_read_bytes {
             req["maxReadBytes"] = json!(max_read);

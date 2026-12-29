@@ -67,7 +67,6 @@ export interface XlsxRecalculateOptions extends NodeCallOptions {
 
 export interface XlsxExportPdfOptions extends NodeCallOptions {
   readonly sheet?: string;
-  readonly profile?: Readonly<Record<string, string>>;
   readonly maxBytes?: number;
 }
 
@@ -140,11 +139,7 @@ export class Xlsx {
     command: C,
     options?: NodeCallOptions,
   ): Promise<XlsxResult<C>> {
-    return this.handle.executeCommand<XlsxResult<C>>(command, {
-      ...options,
-      ensureBundledFonts:
-        "profile" in command || command.operation === "exportXlsxPdf",
-    });
+    return this.handle.executeCommand<XlsxResult<C>>(command, options);
   }
 
   async sheets(options?: NodeCallOptions): Promise<readonly XlsxSheetInfo[]> {
@@ -277,14 +272,11 @@ export class Xlsx {
           operation: "exportXlsxDocumentPdf",
           revision: tx.revision,
           ...(options?.sheet !== undefined ? { sheet: options.sheet } : {}),
-          ...(options?.profile !== undefined
-            ? { profile: options.profile }
-            : {}),
           ...(options?.maxBytes !== undefined
             ? { outputBytes: options.maxBytes }
             : {}),
         },
-        { ...options, ensureBundledFonts: true },
+        options,
       );
     }, options);
   }

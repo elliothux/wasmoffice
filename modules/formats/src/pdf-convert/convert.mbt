@@ -51,17 +51,19 @@ fn prepare_pages(
   ids : Array[String],
   format : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded : @layout.Images,
   probe : @layout.TextProbe,
-  targetProfile : Map[String, String],
   warnings : Array[String],
   diagnostics : Array[ConversionDiagnostic],
 ) -> Array[Page] raise @failure.Failure {
+  let has_supplied_fonts = match supplied.font_snapshot_json() {
+    { "residentFaces": Number(r, ..), "catalogFaces": Number(c, ..), .. } =>
+      r > 0.0 || c > 0.0
+    _ => !supplied.font_info().is_empty()
+  }
   let families : Map[String, String] = Map([])
   let registered : Map[String, Bool] = Map([])
   for index, info in supplied.font_info() {
-    ignore(probe.add_source_font(supplied.font_bytes(index), info.identity))
     registered[info.identity] = true
     families[info.identity] = supplied.font_family(index)
   }
@@ -76,7 +78,6 @@ fn prepare_pages(
       revision,
       id,
       supplied,
-      profile,
       decoded~,
       allowEffects=format == "pptx",
     )
@@ -99,6 +100,7 @@ fn prepare_pages(
           probe.add_source_font(
             extracted.probe.font_bytes(index),
             info.identity,
+            source_scoped=has_supplied_fonts,
           ),
         )
         registered[info.identity] = true
@@ -350,7 +352,6 @@ fn prepare_pages(
         if run.identity.is_empty() {
           continue
         }
-        targetProfile[run.font] = run.identity
         let primary = probe.font_index(run.identity)
         let shaped = probe.shape(run.text, run.size, "en", primary~)
         guard shaped.diagnostics.is_empty() else {
@@ -369,12 +370,6 @@ fn prepare_pages(
     }
     pages.push(page)
   }
-  if !targetProfile.contains("*") {
-    let fonts = probe.font_info()
-    if !fonts.is_empty() {
-      targetProfile["*"] = fonts[0].identity
-    }
-  }
   pages
 }
 
@@ -389,7 +384,6 @@ pub fn convert(
   acceptLoss : Bool,
   budget : @archive.Budget,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded~ : @layout.Images,
 ) -> ConversionResult raise @failure.Failure {
   guard ["docx", "xlsx", "pptx"].contains(format) &&
@@ -402,16 +396,17 @@ pub fn convert(
   guard source.revision == revision else {
     @failure.reject("stale-revision", "PDF revision changed")
   }
-  let probe = @layout.TextProbe::new()
-  defer probe.close()
+  let probe = supplied.fork_render_resources()
+  defer {
+    supplied.merge_pending_requests(probe)
+    probe.close()
+  }
   let warnings : Array[String] = []
   let diagnostics : Array[ConversionDiagnostic] = []
   let mapping : Array[PageMap] = []
   let result = conversion_budget(source.budget, () => {
-    let targetProfile = profile.copy()
     let pages = prepare_pages(
-      source, revision, ids, format, supplied, profile, decoded, probe, targetProfile,
-      warnings, diagnostics,
+      source, revision, ids, format, supplied, decoded, probe, warnings, diagnostics,
     )
     @pdf.read_warning(
       warnings, "Source font families were retained; PDF fonts are not embedded in the Office output and may be substituted when opened",
@@ -446,9 +441,9 @@ pub fn convert(
       .min(@layout.ExportBytes)
     let budget = { ..budget, output_bytes: cap.to_int64(), }
     let (bytes, targets) = match format {
-      "docx" => write_docx(pages, budget, probe, targetProfile, warnings)
-      "xlsx" => write_xlsx(pages, budget, probe, targetProfile)
-      _ => write_pptx(pages, budget, probe, targetProfile)
+      "docx" => write_docx(pages, budget, probe, warnings)
+      "xlsx" => write_xlsx(pages, budget, probe)
+      _ => write_pptx(pages, budget, probe)
     }
     guard bytes.length() <= cap else {
       @failure.reject(

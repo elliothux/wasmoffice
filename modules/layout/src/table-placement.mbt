@@ -4,7 +4,6 @@ fn Pagination::prepare_table(
   table : Table,
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
   additive : Bool,
 ) -> Unit raise @failure.Failure {
   if table.rows[0]
@@ -23,23 +22,15 @@ fn Pagination::prepare_table(
   }
   let mut fitted = table.fit_widths(
     probe,
-    profile,
     self.page.width - self.page.left - self.page.right,
   )
   if !self.columns.custom.is_empty() {
-    let required = fitted.start_height(
-      cache,
-      probe,
-      self.page,
-      profile,
-      additive,
-    )
+    let required = fitted.start_height(cache, probe, self.page, additive)
     if self.y > self.page.top &&
       self.y + required > self.page.height - self.page.bottom {
       self.next_page()
       fitted = table.fit_widths(
         probe,
-        profile,
         self.page.width - self.page.left - self.page.right,
       )
     }
@@ -57,13 +48,11 @@ fn Pagination::retain_block(
   after : PagePosition,
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   if block is TableStart(table) {
     let page = self.page_at(after.page)
     self.tables[table.id] = table.fit_widths(
       probe,
-      profile,
       page.width - page.left - page.right,
     )
   }

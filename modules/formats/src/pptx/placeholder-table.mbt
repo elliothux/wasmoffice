@@ -42,7 +42,6 @@ fn Session::fill_table(
   rows : Int32,
   columns : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.mode == "object" && self.selection.objects.length() == 1 else {
     @failure.reject("invalid-operation", "Select one table placeholder")
@@ -97,8 +96,7 @@ fn Session::fill_table(
     [table_source_change(source, document.source())],
     object.id,
     probe,
-    profile,
   )
-  self.commit(candidate, edit, self.selection, probe~, profile~)
+  self.commit(candidate, edit, self.selection, probe~)
   self.query()
 }

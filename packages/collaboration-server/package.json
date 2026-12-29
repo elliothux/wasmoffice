@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/collaboration-server",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Embeddable Node.js real-time collaboration server SDK, WebSocket transport, storage adapters, and CLI for WasmOffice.",
   "keywords": [
     "wasmoffice",
@@ -63,9 +63,9 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/collaboration": "0.0.5",
-    "@wasmoffice/node": "0.0.5"
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/collaboration": "0.0.6",
+    "@wasmoffice/node": "0.0.6"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

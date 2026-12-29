@@ -26,7 +26,7 @@ concurrency:
 
 env:
   CI: "1"
-  MOONBIT_ARCHIVE_VERSION: "1.0.0-rc3+cb8f75789-nightly"
+  MOONBIT_ARCHIVE_VERSION: "1.0.0-rc3+c15c49a0e-nightly"
   RUST_VERSION: "1.98.0"
 
 defaults:
@@ -37,12 +37,15 @@ jobs:
   validate-release:
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-    timeout-minutes: 10
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.meta.outputs.version }}
       abi: ${{ steps.meta.outputs.abi }}
       dry_run: ${{ steps.meta.outputs.dry_run }}
+      parent_sha: ${{ steps.meta.outputs.parent_sha }}
+      internal_sha: ${{ steps.meta.outputs.internal_sha }}
+      pr_head_sha: ${{ steps.meta.outputs.pr_head_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,10 +54,10 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Validate release identity, version sync, naming, and PR CI
+      - name: Validate release identity, version sync, naming, and full-matrix PR CI
         id: meta
         env:
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -64,9 +67,17 @@ jobs:
             echo "sdk-release.json must declare non-empty version and abi" >&2
             exit 1
           fi
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "abi=${abi}" >> "${GITHUB_OUTPUT}"
-          echo "dry_run=${DRY_RUN}" >> "${GITHUB_OUTPUT}"
+
+          parent_sha="$(git rev-parse HEAD)"
+          internal_sha="$(git ls-tree HEAD internal | awk '{print $3}')"
+          if [[ ! "${parent_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid parent HEAD SHA: ${parent_sha}" >&2
+            exit 1
+          fi
+          if [[ ! "${internal_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid internal gitlink SHA: ${internal_sha}" >&2
+            exit 1
+          fi
 
           if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
             echo "Checkout is not clean" >&2
@@ -79,6 +90,7 @@ jobs:
           moon run tools/sync-versions.mbtx -- --check
           moon run tools/sync-versions.mbtx -- --check-naming
 
+          pr_head_sha="${parent_sha}"
           if [[ "${GITHUB_REF_TYPE}" == "tag" || "${DRY_RUN}" != "true" ]]; then
             if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
               if [[ ! "${GITHUB_REF_NAME}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -89,7 +101,7 @@ jobs:
                 echo "Release tag ${GITHUB_REF_NAME} must be an annotated tag" >&2
                 exit 1
               fi
-              if [[ "$(git rev-parse "${GITHUB_REF_NAME}^{}")" != "${GITHUB_SHA}" || "$(git rev-parse HEAD)" != "${GITHUB_SHA}" ]]; then
+              if [[ "$(git rev-parse "${GITHUB_REF_NAME}^{}")" != "${GITHUB_SHA}" || "${parent_sha}" != "${GITHUB_SHA}" ]]; then
                 echo "Checked-out revision does not match release tag ${GITHUB_REF_NAME}" >&2
                 exit 1
               fi
@@ -109,30 +121,153 @@ jobs:
             fi
 
             pr_head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | jq -r --arg sha "${GITHUB_SHA}" '[.[] | select(.base.ref == "release" and .merged_at != null and .merge_commit_sha == $sha)] | sort_by(.merged_at) | last | .head.sha // empty')"
-            if [[ -z "${pr_head_sha}" ]]; then
+            if [[ ! "${pr_head_sha}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "Release commit ${GITHUB_SHA} must come from a merged PR targeting release" >&2
               exit 1
             fi
 
-            ci_pass_count="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --event pull_request --commit "${pr_head_sha}" --status success --json databaseId --jq 'length')"
-            if [[ "${ci_pass_count}" -lt 1 ]]; then
+            run_ids="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --event pull_request --commit "${pr_head_sha}" --status success --limit 20 --json databaseId --jq '.[].databaseId')"
+            if [[ -z "${run_ids}" ]]; then
               echo "No successful ci.yml pull_request run found for release PR head ${pr_head_sha}" >&2
               exit 1
             fi
-            echo "Verified PR head ${pr_head_sha} passed ci.yml (${ci_pass_count} run(s))."
-          fi
-          echo "Release target: v${version} (ABI ${abi}, dry_run=${DRY_RUN})"
 
-  publish-npm:
+            qual_root="$(mktemp -d)"
+            trap 'rm -rf "${qual_root}"' EXIT
+            qualified_run_id=""
+            while IFS= read -r run_id; do
+              [[ -z "${run_id}" ]] && continue
+              run_dir="${qual_root}/${run_id}"
+              mkdir -p "${run_dir}"
+              if ! gh run download "${run_id}" --repo "${GITHUB_REPOSITORY}" --name ci-qualification-artifacts --dir "${run_dir}" >/dev/null 2>&1; then
+                echo "Skipping ci.yml run ${run_id}: missing ci-qualification-artifacts (fast/website-docs or non-qualifying run)."
+                continue
+              fi
+              if python3 - "${run_dir}" "${pr_head_sha}" "${internal_sha}" "${version}" "${abi}" <<'PY'
+          import hashlib
+          import json
+          import struct
+          import sys
+          from pathlib import Path
+
+          def utf16_key(s):
+              b = s.encode("utf-16-be")
+              return struct.unpack(f">{len(b) // 2}H", b)
+
+          def canonical_json(value):
+              if value is None or isinstance(value, (bool, int, float, str)):
+                  return json.dumps(value, ensure_ascii=False, allow_nan=False)
+              if isinstance(value, list):
+                  return "[" + ",".join(canonical_json(item) for item in value) + "]"
+              if isinstance(value, dict):
+                  parts = []
+                  for key in sorted(value.keys(), key=utf16_key):
+                      parts.append(f"{json.dumps(key, ensure_ascii=False)}:{canonical_json(value[key])}")
+                  return "{" + ",".join(parts) + "}"
+              raise TypeError(f"Unsupported JSON type: {type(value).__name__}")
+
+          run_dir = Path(sys.argv[1])
+          expected_pr_head = sys.argv[2]
+          expected_internal = sys.argv[3]
+          expected_version = sys.argv[4]
+          expected_abi = int(sys.argv[5])
+
+          plan_path = run_dir / "plan.json"
+          plan_sha_path = run_dir / "plan.json.sha256"
+          artifacts_path = run_dir / "artifacts.json"
+          for p in (plan_path, plan_sha_path, artifacts_path):
+              if not p.is_file():
+                  raise SystemExit(f"missing required file: {p.name}")
+
+          plan = json.loads(plan_path.read_text(encoding="utf-8"))
+          plan_sha_file = plan_sha_path.read_text(encoding="utf-8").strip()
+          artifacts = json.loads(artifacts_path.read_text(encoding="utf-8"))
+
+          errors = []
+          if plan.get("schema") != 2 or artifacts.get("schema") != 2:
+              errors.append(f"schema mismatch: plan={plan.get('schema')}, artifacts={artifacts.get('schema')} (expected 2)")
+          plan_hash = plan.get("planHash")
+          payload = {k: v for k, v in plan.items() if k != "planHash"}
+          computed_hash = hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+          if not plan_hash or plan_hash != computed_hash:
+              errors.append(f"planHash canonical SHA-256 mismatch: plan={plan_hash} vs computed={computed_hash}")
+          if plan_hash != plan_sha_file:
+              errors.append(f"planHash sidecar mismatch: plan={plan_hash} vs sha256={plan_sha_file}")
+          if artifacts.get("planHash") != plan_hash:
+              errors.append(f"artifacts.planHash mismatch: {artifacts.get('planHash')} vs {plan_hash}")
+          if plan.get("mode") != "full" or artifacts.get("mode") != "full":
+              errors.append(f"non-full CI mode rejected: plan={plan.get('mode')}, artifacts={artifacts.get('mode')}")
+          if plan.get("pruned") is not False:
+              errors.append(f"pruned plan rejected: pruned={plan.get('pruned')}")
+          if plan.get("prHeadSha") != expected_pr_head or artifacts.get("prHeadSha") != expected_pr_head:
+              errors.append(
+                  f"prHeadSha mismatch: expected={expected_pr_head}, plan={plan.get('prHeadSha')}, artifacts={artifacts.get('prHeadSha')}"
+              )
+          if not plan.get("parentSha") or plan.get("parentSha") != artifacts.get("parentSha"):
+              errors.append(
+                  f"parentSha mismatch between plan and artifacts: plan={plan.get('parentSha')}, artifacts={artifacts.get('parentSha')}"
+              )
+          if plan.get("internalSha") != expected_internal or artifacts.get("internalSha") != expected_internal:
+              errors.append(
+                  f"internalSha mismatch: expected={expected_internal}, plan={plan.get('internalSha')}, artifacts={artifacts.get('internalSha')}"
+              )
+          for label, doc in (("plan", plan), ("artifacts", artifacts)):
+              rel = doc.get("sdkRelease") or {}
+              if rel.get("version") != expected_version or rel.get("abi") != expected_abi:
+                  errors.append(f"{label}.sdkRelease mismatch: {rel} != ({expected_version}, {expected_abi})")
+          if artifacts.get("kind") != "qualified-artifacts":
+              errors.append(f"unexpected artifacts.kind: {artifacts.get('kind')}")
+          if artifacts.get("status") != "passed":
+              errors.append(f"artifacts.status != passed: {artifacts.get('status')}")
+          if artifacts.get("problems") != []:
+              errors.append(f"artifacts.problems != []: {artifacts.get('problems')}")
+          if artifacts.get("duplicateExecutions", 0) != 0:
+              errors.append(f"duplicateExecutions != 0: {artifacts.get('duplicateExecutions')}")
+          if artifacts.get("retryMaskedCoreContracts", 0) != 0:
+              errors.append(f"retryMaskedCoreContracts != 0: {artifacts.get('retryMaskedCoreContracts')}")
+          if errors:
+              for e in errors:
+                  print(f"  REJECT: {e}", file=sys.stderr)
+              raise SystemExit(1)
+          print(
+              f"  QUALIFIED: planHash={plan_hash} schema=2 mode=full "
+              f"prHeadSha={expected_pr_head} parentSha={plan.get('parentSha')} internalSha={expected_internal}"
+          )
+          PY
+              then
+                qualified_run_id="${run_id}"
+                break
+              else
+                echo "Skipping ci.yml run ${run_id}: qualification verification failed."
+              fi
+            done <<< "${run_ids}"
+
+            if [[ -z "${qualified_run_id}" ]]; then
+              echo "ERROR: No full-matrix qualified ci.yml run passed for pr_head_sha=${pr_head_sha} and internal_sha=${internal_sha}." >&2
+              exit 1
+            fi
+            echo "Verified full-matrix qualification run ${qualified_run_id} for PR head ${pr_head_sha}."
+          fi
+
+          {
+            echo "version=${version}"
+            echo "abi=${abi}"
+            echo "dry_run=${DRY_RUN}"
+            echo "parent_sha=${parent_sha}"
+            echo "internal_sha=${internal_sha}"
+            echo "pr_head_sha=${pr_head_sha}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Release target: v${version} (ABI ${abi}, dry_run=${DRY_RUN}, parent=${parent_sha}, internal=${internal_sha}, pr_head=${pr_head_sha})"
+
+  build-candidates-sdk:
     needs: validate-release
     environment: release
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
       options: --shm-size=2g
     timeout-minutes: 30
     env:
-      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -163,104 +298,40 @@ jobs:
             moon update
           fi
 
-      - name: Build, check, and pack 17 SDK packages
+      - name: Build, check, and pack 21 @wasmoffice/* SDK packages
         run: |
+          set -euo pipefail
           bun install --frozen-lockfile --ignore-scripts
           bun run build
           bun run check
           bun run pack:sdk
 
-      - name: Configure npm authentication
-        if: env.DRY_RUN != 'true'
-        run: |
-          if [[ -n "${NPM_TOKEN:-}" ]]; then
-            printf '//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" > "${HOME}/.npmrc"
-            chmod 600 "${HOME}/.npmrc"
-            echo "Configured npm token auth from Infisical NPM_TOKEN."
-          else
-            echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing."
-          fi
-
-      - name: Publish 17 @wasmoffice/* packages idempotently
-        run: |
-          set -euo pipefail
-          STAGING="$(mktemp -d)"
-          trap 'rm -rf "${STAGING}"' EXIT
-          packages=(wasm web-core ui docx xlsx pptx pdf node react web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          rm -rf .temp/npm-stage
+          mkdir -p .temp/npm-stage/tarballs
+          packages=(wasm fonts web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           for name in "${packages[@]}"; do
-            pkg="@wasmoffice/${name}"
-            if [[ "${DRY_RUN}" != "true" ]]; then
-              existing="$(npm view "${pkg}@${SDK_VERSION}" version 2>/dev/null | tr -d '[:space:]' || true)"
-              if [[ "${existing}" == "${SDK_VERSION}" ]]; then
-                echo "=== Already published ${pkg}@${SDK_VERSION}; skipping ==="
-                continue
-              fi
-            fi
-            tgz="${PWD}/.temp/p24/tarballs/wasmoffice-${name}-${SDK_VERSION}.tgz"
-            test -f "${tgz}"
-            dir="${STAGING}/${name}"
-            mkdir -p "${dir}"
-            tar -xzf "${tgz}" -C "${dir}"
-            node -e '
-              const fs = require("node:fs");
-              const p = process.argv[1];
-              const m = JSON.parse(fs.readFileSync(p, "utf8"));
-              delete m.private;
-              m.publishConfig = { access: "public" };
-              fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
-            ' "${dir}/package/package.json"
-            if [[ "${DRY_RUN}" == "true" ]]; then
-              echo "=== Dry-run publish ${pkg}@${SDK_VERSION} ==="
-              (cd "${dir}/package" && npm publish --access public --dry-run)
-            else
-              echo "=== Publishing ${pkg}@${SDK_VERSION} ==="
-              (cd "${dir}/package" && npm publish --access public --provenance)
-            fi
+            tgz=".temp/p24/tarballs/wasmoffice-${name}-${SDK_VERSION}.tgz"
+            test -s "${tgz}"
+            cp "${tgz}" .temp/npm-stage/tarballs/
           done
+          test -s .temp/p24/tarballs-manifest.json
+          cp .temp/p24/tarballs-manifest.json .temp/npm-stage/tarballs-manifest.json
+          (cd .temp/npm-stage && sha256sum tarballs/*.tgz tarballs-manifest.json | sort -k2 > SHA256SUMS.txt)
+          test -d packages/wasm/dist/fonts
+          echo "Staged 21 npm candidate tarballs and SHA256SUMS.txt."
 
-      - name: Clean up npmrc
-        if: always()
-        run: rm -f "${HOME}/.npmrc"
-
-  publish-mooncakes:
-    needs: validate-release
-    environment: release
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-    timeout-minutes: 30
-    env:
-      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
-      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          submodules: false
-
-      - name: Fetch release secrets from Infisical (OIDC)
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
-        with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
-
-      - name: Publish 8 public MoonBit modules in topological order
+      - name: Strict MoonBit publish dry-run in topological order (9 public modules)
         run: |
           set -euo pipefail
           mkdir -p "${MOON_HOME}"
           trap 'rm -f "${MOON_HOME}/credentials.json"' EXIT
-          if [[ "${DRY_RUN}" != "true" ]]; then
-            test -n "${MOONCAKES_CREDENTIALS_JSON:-}"
-            printf '%s\n' "${MOONCAKES_CREDENTIALS_JSON}" > "${MOON_HOME}/credentials.json"
-            chmod 600 "${MOON_HOME}/credentials.json"
-          fi
+          test -n "${MOONCAKES_CREDENTIALS_JSON:-}"
+          printf '%s\n' "${MOONCAKES_CREDENTIALS_JSON}" > "${MOON_HOME}/credentials.json"
+          chmod 600 "${MOON_HOME}/credentials.json"
           moon update
           layers=(
             "core"
-            "protocol importers collaboration"
+            "protocol importers collaboration fonts"
             "layout"
             "formats"
             "sdk"
@@ -268,25 +339,24 @@ jobs:
           )
           for layer in "${layers[@]}"; do
             for mod in ${layer}; do
-              if [[ "${DRY_RUN}" == "true" ]]; then
-                echo "=== Dry-run moon publish wasmoffice/${mod}@${SDK_VERSION} ==="
-                (cd "modules/${mod}" && moon publish --dry-run) || (cd "modules/${mod}" && moon check --target wasm-gc --deny-warn)
-              else
-                if curl -fsS "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null 2>&1; then
-                  echo "=== wasmoffice/${mod}@${SDK_VERSION} already published; skipping ==="
-                  continue
-                fi
-                echo "=== Publishing wasmoffice/${mod}@${SDK_VERSION} ==="
-                (cd "modules/${mod}" && moon publish)
-              fi
+              echo "=== Strict dry-run moon publish wasmoffice/${mod}@${SDK_VERSION} ==="
+              (cd "modules/${mod}" && moon publish --dry-run)
             done
-            if [[ "${DRY_RUN}" != "true" ]]; then
-              sleep 10
-              moon update
-            fi
           done
 
-  build-native-matrix:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-npm-tarballs
+          retention-days: 2
+          path: .temp/npm-stage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-fonts
+          retention-days: 2
+          path: packages/wasm/dist/fonts
+
+  build-candidates-native:
     needs: validate-release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -374,7 +444,7 @@ jobs:
         with:
           toolchain: "1.98.0"
 
-      - name: Build native library, CLI, packages, and macOS XCFramework
+      - name: Build native library, relocatable .pc, CLI, packages, and macOS XCFramework
         shell: bash
         run: |
           set -euo pipefail
@@ -422,15 +492,25 @@ jobs:
             cp "${out_dir}/wasmoffice_native.dll" "${dist}/wasmoffice_native.dll"
           elif [[ "${{ runner.os }}" == "macOS" ]]; then
             cp "${out_dir}/libwasmoffice_native.a" "${out_dir}/libwasmoffice_native.dylib" "${native_stage}/lib/"
+            mkdir -p "${native_stage}/lib/pkgconfig"
+            moon run tools/build-native.mbtx -- --pc-only --pc-layout=archive --pc-out="${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
+            test -s "${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
+            grep -q '\${pcfiledir}' "${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
             cp native/target/release/wasmoffice "${cli_stage}/"
             tar -czf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" -C "${native_stage}" .
+            tar -tzf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
             tar -czf "${dist}/wasmoffice-cli-${{ matrix.platform }}.tar.gz" -C "${cli_stage}" .
             cp "${out_dir}/libwasmoffice_native.dylib" "${dist}/libwasmoffice_native.dylib"
             bash bindings/swift/scripts/package-xcframework.sh "${SDK_VERSION}" "${out_dir}/libwasmoffice_native.a" "${dist}"
           else
             cp "${out_dir}/libwasmoffice_native.a" "${out_dir}/libwasmoffice_native.so" "${native_stage}/lib/"
+            mkdir -p "${native_stage}/lib/pkgconfig"
+            moon run tools/build-native.mbtx -- --pc-only --pc-layout=archive --pc-out="${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
+            test -s "${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
+            grep -q '\${pcfiledir}' "${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
             cp native/target/release/wasmoffice "${cli_stage}/"
             tar -czf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" -C "${native_stage}" .
+            tar -tzf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
             tar -czf "${dist}/wasmoffice-cli-${{ matrix.platform }}.tar.gz" -C "${cli_stage}" .
             cp "${out_dir}/libwasmoffice_native.so" "${dist}/libwasmoffice_native.so"
             sed -e "s|\${NFPM_ARCH}|${{ matrix.nfpm_arch }}|g" \
@@ -447,14 +527,624 @@ jobs:
           retention-days: 2
           path: .temp/release-assets/${{ matrix.platform }}
 
+  freeze-candidates:
+    needs: [validate-release, build-candidates-sdk, build-candidates-native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "22"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.6"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.0"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: .temp/all-platforms
+          merge-multiple: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-npm-tarballs
+          path: .temp/candidates/npm
+
+      - name: Assemble candidate GitHub Release assets and SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/gh-release .temp/candidates/swift
+          mkdir -p .temp/candidates/gh-release .temp/candidates/swift
+          for plat in linux-x64 linux-arm64 darwin-arm64 windows-x64; do
+            src=".temp/all-platforms/release-native-${plat}"
+            find "${src}" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} .temp/candidates/gh-release/ \;
+            if [[ "${plat}" != "windows-x64" ]]; then
+              tar -tzf ".temp/candidates/gh-release/wasmoffice-native-${plat}.tar.gz" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
+            fi
+          done
+          cp .temp/all-platforms/release-native-darwin-arm64/Package.swift .temp/candidates/swift/
+          cp .temp/all-platforms/release-native-darwin-arm64/WasmOffice.xcframework.zip.sha256 .temp/candidates/swift/
+          (cd .temp/candidates/gh-release && sha256sum * | sort -k2 > SHA256SUMS.txt)
+          cat .temp/candidates/gh-release/SHA256SUMS.txt
+
+      - name: Freeze candidate PyPI wheels and sdist
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/pypi
+          mkdir -p .temp/candidates/pypi
+          python3 bindings/python/scripts/build_wheel.py --sdist --out-dir .temp/candidates/pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_x86_64 --native-lib .temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so --out-dir .temp/candidates/pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_aarch64 --native-lib .temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so --out-dir .temp/candidates/pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag macosx_13_0_arm64 --native-lib .temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib --out-dir .temp/candidates/pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag win_amd64 --native-lib .temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll --out-dir .temp/candidates/pypi
+          ls -lh .temp/candidates/pypi
+
+      - name: Freeze candidate NuGet packages
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/nuget
+          mkdir -p .temp/candidates/nuget
+          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o .temp/candidates/nuget
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-x64/WasmOffice.Native.linux-x64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so" -o .temp/candidates/nuget
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-arm64/WasmOffice.Native.linux-arm64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so" -o .temp/candidates/nuget
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.osx-arm64/WasmOffice.Native.osx-arm64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib" -o .temp/candidates/nuget
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.win-x64/WasmOffice.Native.win-x64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll" -o .temp/candidates/nuget
+          ls -lh .temp/candidates/nuget
+
+      - name: Freeze candidate Maven JARs and POM
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/maven
+          mkdir -p .temp/candidates/maven
+          jars_dir="${PWD}/bindings/java/target/native-jars"
+          rm -rf "${jars_dir}"
+          mkdir -p "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" linux-x86_64 .temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" linux-aarch64 .temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" osx-aarch64 .temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" windows-x86_64 .temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll "${jars_dir}"
+          mvn -B -f bindings/java/pom.xml -Pattach-natives -DskipTests package
+          cp "bindings/java/target/wasmoffice-${SDK_VERSION}.jar" .temp/candidates/maven/
+          cp "bindings/java/target/wasmoffice-${SDK_VERSION}-sources.jar" .temp/candidates/maven/
+          cp "bindings/java/target/wasmoffice-${SDK_VERSION}-javadoc.jar" .temp/candidates/maven/
+          cp bindings/java/pom.xml ".temp/candidates/maven/wasmoffice-${SDK_VERSION}.pom"
+          cp "${jars_dir}"/*.jar .temp/candidates/maven/
+          ls -lh .temp/candidates/maven
+
+      - name: Freeze candidate RubyGems packages
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/rubygems
+          mkdir -p .temp/candidates/rubygems
+          (cd bindings/ruby && gem build wasmoffice.gemspec --output "${GITHUB_WORKSPACE}/.temp/candidates/rubygems/wasmoffice-${SDK_VERSION}.gem")
+          pairs=(
+            "x86_64-linux:linux-x64/libwasmoffice_native.so"
+            "aarch64-linux:linux-arm64/libwasmoffice_native.so"
+            "arm64-darwin:darwin-arm64/libwasmoffice_native.dylib"
+            "x64-mingw-ucrt:windows-x64/wasmoffice_native.dll"
+          )
+          for pair in "${pairs[@]}"; do
+            plat="${pair%%:*}"
+            rel="${pair#*:}"
+            rm -rf bindings/ruby/lib/wasmoffice/native
+            mkdir -p bindings/ruby/lib/wasmoffice/native
+            cp ".temp/all-platforms/release-native-${rel}" bindings/ruby/lib/wasmoffice/native/
+            (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM="${plat}" gem build wasmoffice.gemspec --output "${GITHUB_WORKSPACE}/.temp/candidates/rubygems/wasmoffice-${SDK_VERSION}-${plat}.gem")
+          done
+          rm -rf bindings/ruby/lib/wasmoffice/native
+          ls -lh .temp/candidates/rubygems
+
+      - name: Freeze candidate Elixir Hex checksums and tarball
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/hex
+          mkdir -p .temp/candidates/hex
+          grep "wasmoffice-native-" .temp/candidates/gh-release/SHA256SUMS.txt > bindings/elixir/checksums.txt
+          test "$(wc -l < bindings/elixir/checksums.txt)" -eq 4
+          export WASMOFFICE_NATIVE_LIB="${PWD}/.temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so"
+          (
+            cd bindings/elixir
+            mix local.hex --force
+            mix local.rebar --force
+            mix deps.get
+            mix hex.build
+          )
+          cp bindings/elixir/checksums.txt .temp/candidates/hex/
+          cp "bindings/elixir/wasmoffice-${SDK_VERSION}.tar" .temp/candidates/hex/
+          ls -lh .temp/candidates/hex
+
+      - name: Freeze candidate Dart pub.dev staged tarball and checksums
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/pubdev
+          mkdir -p .temp/candidates/pubdev
+          stage="$(mktemp -d)"
+          trap 'rm -rf "${stage}"' EXIT
+          cp -R bindings/dart/. "${stage}/pkg"
+          python3 - "${stage}/pkg/lib/src/prebuilt_checksums.dart" <<'PY'
+          import sys
+          from pathlib import Path
+          entries = {}
+          for line in Path(".temp/candidates/gh-release/SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+              parts = line.split()
+              if len(parts) == 2 and parts[1].startswith("wasmoffice-native-"):
+                  entries[parts[1]] = parts[0].lower()
+          expected = {
+              "wasmoffice-native-darwin-arm64.tar.gz",
+              "wasmoffice-native-linux-arm64.tar.gz",
+              "wasmoffice-native-linux-x64.tar.gz",
+              "wasmoffice-native-windows-x64.zip",
+          }
+          if set(entries.keys()) != expected:
+              raise SystemExit(f"Expected checksums for {sorted(expected)}, got {sorted(entries.keys())}")
+          lines = ["const Map<String, String> prebuiltArchiveChecksums = <String, String>{"]
+          for k, v in sorted(entries.items()):
+              lines.append(f"  '{k}': '{v}',")
+          lines.append("};\n")
+          Path(sys.argv[1]).write_text("\n".join(lines), encoding="utf-8")
+          PY
+          cp "${stage}/pkg/lib/src/prebuilt_checksums.dart" .temp/candidates/pubdev/prebuilt_checksums.dart
+          tar -czf ".temp/candidates/pubdev/wasmoffice-dart-${SDK_VERSION}.tar.gz" -C "${stage}/pkg" .
+          ls -lh .temp/candidates/pubdev
+
+      - name: Freeze candidate crates.io checksums and packaged crates
+        run: |
+          set -euo pipefail
+          rm -rf .temp/candidates/crates
+          mkdir -p .temp/candidates/crates
+          grep "wasmoffice-native-" .temp/candidates/gh-release/SHA256SUMS.txt > .temp/candidates/crates/prebuilt-sha256.txt
+          test "$(wc -l < .temp/candidates/crates/prebuilt-sha256.txt)" -eq 4
+          cp .temp/candidates/crates/prebuilt-sha256.txt native/crates/wasmoffice-sys/prebuilt-sha256.txt
+          cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
+          cp native/target/package/*.crate .temp/candidates/crates/
+          ls -lh .temp/candidates/crates
+
+      - name: Generate immutable candidates-manifest.json
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(".temp/candidates")
+          groups = [
+              "gh-release",
+              "npm",
+              "pypi",
+              "nuget",
+              "maven",
+              "rubygems",
+              "hex",
+              "pubdev",
+              "crates",
+              "swift",
+          ]
+          files = {}
+          for group in groups:
+              gdir = root / group
+              if not gdir.is_dir():
+                  raise SystemExit(f"Missing candidate group directory: {gdir}")
+              entries = {}
+              for path in sorted(p for p in gdir.rglob("*") if p.is_file()):
+                  rel = path.relative_to(gdir).as_posix()
+                  entries[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+              if not entries:
+                  raise SystemExit(f"Empty candidate group: {group}")
+              files[group] = entries
+
+          npm_tars = [k for k in files["npm"] if k.startswith("tarballs/") and k.endswith(".tgz")]
+          if len(npm_tars) != 21:
+              raise SystemExit(f"Expected 21 npm candidate tarballs, got {len(npm_tars)}")
+
+          manifest = {
+              "schema": 1,
+              "version": os.environ["SDK_VERSION"],
+              "abi": int(os.environ["SDK_ABI"]),
+              "parentSha": os.environ["PARENT_SHA"],
+              "internalSha": os.environ["INTERNAL_SHA"],
+              "files": files,
+          }
+          out = root / "candidates-manifest.json"
+          out.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(f"Wrote {out} covering {sum(len(v) for v in files.values())} frozen files.")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-gh-release
+          retention-days: 2
+          path: .temp/candidates/gh-release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-pypi
+          retention-days: 2
+          path: .temp/candidates/pypi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-nuget
+          retention-days: 2
+          path: .temp/candidates/nuget
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-maven
+          retention-days: 2
+          path: .temp/candidates/maven
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-rubygems
+          retention-days: 2
+          path: .temp/candidates/rubygems
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-hex
+          retention-days: 2
+          path: .temp/candidates/hex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-pubdev
+          retention-days: 2
+          path: .temp/candidates/pubdev
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-crates
+          retention-days: 2
+          path: .temp/candidates/crates
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-swift
+          retention-days: 2
+          path: .temp/candidates/swift
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidates-manifest
+          retention-days: 2
+          path: .temp/candidates/candidates-manifest.json
+
+  staged-verify-candidates:
+    needs: [validate-release, build-candidates-sdk, freeze-candidates]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-24.04
+            arch: x64
+            py_tag: manylinux_2_28_x86_64
+            nfpm_arch: amd64
+            rpm_arch: x86_64
+            native_ext: tar.gz
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            arch: arm64
+            py_tag: manylinux_2_28_aarch64
+            nfpm_arch: arm64
+            rpm_arch: aarch64
+            native_ext: tar.gz
+          - platform: darwin-arm64
+            os: macos-15
+            arch: arm64
+            py_tag: macosx_13_0_arm64
+            nfpm_arch: ""
+            rpm_arch: ""
+            native_ext: tar.gz
+          - platform: windows-x64
+            os: windows-2025
+            arch: x64
+            py_tag: win_amd64
+            nfpm_arch: ""
+            rpm_arch: ""
+            native_ext: zip
+    env:
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Fetch CI secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+
+      - name: Checkout private internal at frozen gitlink SHA
+        uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-internal
+          ref: ${{ needs.validate-release.outputs.internal_sha }}
+          path: internal
+          persist-credentials: false
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "22"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "stable"
+
+      - uses: actions/setup-go@v5
+        if: runner.os != 'Windows'
+        with:
+          go-version: "1.24"
+
+      - uses: erlef/setup-beam@v1
+        if: runner.os != 'Windows'
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.6"
+
+      - name: Install Linux pkg-config
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-gh-release
+          path: .temp/verify-artifacts/gh-release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-pypi
+          path: .temp/verify-artifacts/pypi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-nuget
+          path: .temp/verify-artifacts/nuget
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-maven
+          path: .temp/verify-artifacts/maven
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-rubygems
+          path: .temp/verify-artifacts/rubygems
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-hex
+          path: .temp/verify-artifacts/hex
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-pubdev
+          path: .temp/verify-artifacts/pubdev
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-crates
+          path: .temp/verify-artifacts/crates
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-swift
+          path: .temp/verify-artifacts/swift
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: candidate-fonts
+          path: .temp/candidate-fonts
+
+      - name: Verify downloaded candidate digests against candidates-manifest.json
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"], manifest["version"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"]), manifest["abi"]
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"], manifest["parentSha"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"], manifest["internalSha"]
+
+          root = Path(".temp/verify-artifacts")
+          for group in ("gh-release", "pypi", "nuget", "maven", "rubygems", "hex", "pubdev", "crates", "swift"):
+              expected_map = manifest["files"][group]
+              for rel, expected_sha in expected_map.items():
+                  path = root / group / rel
+                  if not path.is_file():
+                      raise SystemExit(f"Missing candidate file: {group}/{rel}")
+                  actual_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+                  if actual_sha != expected_sha:
+                      raise SystemExit(f"Digest mismatch for {group}/{rel}: expected {expected_sha}, got {actual_sha}")
+          print("All candidate artifacts verified against candidates-manifest.json.")
+          PY
+
+      - name: Run staged Layer 5 out-of-repo verification (embedded digests enforced)
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset WASMOFFICE_NATIVE_SHA256 WASMOFFICE_NATIVE_LIB WASMOFFICE_NATIVE_LIB_DIR \
+                WASMOFFICE_NATIVE_URL LD_LIBRARY_PATH DYLD_LIBRARY_PATH PKG_CONFIG_PATH \
+                PYTHONPATH MYPYPATH
+
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            python_bin="$(command -v python || command -v python3)"
+          else
+            python_bin="$(command -v python3 || command -v python)"
+          fi
+
+          port_file="$(mktemp)"
+          log_file="$(mktemp)"
+          "${python_bin}" -u - .temp/verify-artifacts/gh-release "${port_file}" >"${log_file}" 2>&1 <<'PY' &
+          import functools, http.server, sys
+          from pathlib import Path
+
+          directory, port_file = sys.argv[1], Path(sys.argv[2])
+          handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=directory)
+          with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
+              port_file.write_text(str(httpd.server_address[1]), encoding="utf-8")
+              httpd.serve_forever()
+          PY
+          server_pid=$!
+          trap 'kill "${server_pid}" >/dev/null 2>&1 || true; wait "${server_pid}" >/dev/null 2>&1 || true; rm -f "${port_file}" "${log_file}"' EXIT
+
+          for _ in $(seq 1 50); do
+            if [[ -s "${port_file}" ]]; then break; fi
+            sleep 0.1
+          done
+          port="$(tr -d '[:space:]' < "${port_file}")"
+          if [[ ! "${port}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: local staging HTTP server failed to start:" >&2
+            cat "${log_file}" >&2
+            exit 1
+          fi
+
+          staging_url="http://127.0.0.1:${port}/wasmoffice-native-${{ matrix.platform }}.${{ matrix.native_ext }}"
+          echo "Staging URL: ${staging_url} (WASMOFFICE_NATIVE_SHA256 intentionally unset)"
+          bun internal/test-lab/tools/verify-layer5-artifacts.ts \
+            --artifacts-dir "${PWD}/.temp/verify-artifacts" \
+            --platform "${{ matrix.platform }}" \
+            --staging-url "${staging_url}" \
+            --json-out "${PWD}/.temp/layer5-verify-${{ matrix.platform }}.json"
+
+      - name: Verify Linux manylinux_2_28 wheel, .deb, and .rpm in clean containers
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          unset WASMOFFICE_NATIVE_SHA256 WASMOFFICE_NATIVE_LIB WASMOFFICE_NATIVE_LIB_DIR \
+                WASMOFFICE_NATIVE_URL LD_LIBRARY_PATH DYLD_LIBRARY_PATH PKG_CONFIG_PATH
+          wheel=".temp/verify-artifacts/pypi/wasmoffice-${SDK_VERSION}-py3-none-${{ matrix.py_tag }}.whl"
+          test -f "${wheel}"
+          bash internal/test-lab/tools/verify-linux-packages.sh \
+            --arch "${{ matrix.arch }}" \
+            --wheel "${wheel}" \
+            --deb ".temp/verify-artifacts/gh-release/wasmoffice_${SDK_VERSION}_${{ matrix.nfpm_arch }}.deb" \
+            --rpm ".temp/verify-artifacts/gh-release/wasmoffice-${SDK_VERSION}-1.${{ matrix.rpm_arch }}.rpm" \
+            --fonts-dir "${PWD}/.temp/candidate-fonts"
+
+      - name: Verify macOS static deployment target and dynamic dependencies
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mac_tmp="$(mktemp -d)"
+          trap 'rm -rf "${mac_tmp}"' EXIT
+          mkdir -p "${mac_tmp}/native" "${mac_tmp}/cli" "${mac_tmp}/xc"
+          tar -xzf .temp/verify-artifacts/gh-release/wasmoffice-native-darwin-arm64.tar.gz -C "${mac_tmp}/native"
+          tar -xzf .temp/verify-artifacts/gh-release/wasmoffice-cli-darwin-arm64.tar.gz -C "${mac_tmp}/cli"
+          ditto -x -k .temp/verify-artifacts/gh-release/WasmOffice.xcframework.zip "${mac_tmp}/xc"
+          bash internal/test-lab/tools/verify-macos-binaries.sh \
+            --max-minos 13.0 \
+            --expected-arch arm64 \
+            "${mac_tmp}/native/lib/libwasmoffice_native.dylib" \
+            "${mac_tmp}/native/lib/libwasmoffice_native.a" \
+            "${mac_tmp}/cli/wasmoffice" \
+            "${mac_tmp}/xc"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer5-verify-${{ matrix.platform }}
+          retention-days: 2
+          path: .temp/layer5-verify-${{ matrix.platform }}.json
+
+  qualify-release:
+    needs:
+      - validate-release
+      - build-candidates-sdk
+      - build-candidates-native
+      - freeze-candidates
+      - staged-verify-candidates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm all candidate builds and 4-platform staged verifications passed
+        run: |
+          set -euo pipefail
+          echo "Release qualification PASSED:"
+          echo "  version:      ${{ needs.validate-release.outputs.version }}"
+          echo "  abi:          ${{ needs.validate-release.outputs.abi }}"
+          echo "  dry_run:      ${{ needs.validate-release.outputs.dry_run }}"
+          echo "  parent_sha:   ${{ needs.validate-release.outputs.parent_sha }}"
+          echo "  internal_sha: ${{ needs.validate-release.outputs.internal_sha }}"
+          echo "  pr_head_sha:  ${{ needs.validate-release.outputs.pr_head_sha }}"
+
   publish-github-release:
-    needs: [validate-release, build-native-matrix]
+    needs: [validate-release, freeze-candidates, qualify-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -464,20 +1154,37 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-native-*
-          path: .temp/all-platforms
-          merge-multiple: false
+          name: candidate-gh-release
+          path: .temp/gh-release
 
-      - name: Assemble release assets and SHA256SUMS.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen GitHub Release assets against candidates-manifest.json
         run: |
           set -euo pipefail
-          mkdir -p .temp/gh-release
-          for plat in linux-x64 linux-arm64 darwin-arm64 windows-x64; do
-            src=".temp/all-platforms/release-native-${plat}"
-            find "${src}" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} .temp/gh-release/ \;
-          done
-          (cd .temp/gh-release && sha256sum * | sort -k2 > SHA256SUMS.txt)
-          cat .temp/gh-release/SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/gh-release")
+          expected_map = manifest["files"]["gh-release"]
+          actual_names = sorted(p.name for p in root.iterdir() if p.is_file())
+          if actual_names != sorted(expected_map.keys()):
+              raise SystemExit(f"Release asset set mismatch: {actual_names} != {sorted(expected_map.keys())}")
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for gh-release/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen GitHub Release assets.")
+          PY
+          (cd .temp/gh-release && sha256sum -c SHA256SUMS.txt)
 
       - name: Attest build provenance
         if: env.DRY_RUN != 'true'
@@ -489,15 +1196,53 @@ jobs:
             .temp/gh-release/*.deb
             .temp/gh-release/*.rpm
 
-      - name: Create or update GitHub Release v${{ needs.validate-release.outputs.version }}
+      - name: Create or digest-checked update GitHub Release v${{ needs.validate-release.outputs.version }}
         if: env.DRY_RUN != 'true'
         run: |
           set -euo pipefail
           tag="v${SDK_VERSION}"
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release upload "${tag}" .temp/gh-release/* --clobber --repo "${GITHUB_REPOSITORY}"
+            release_json="$(mktemp)"
+            dl_tmp="$(mktemp -d)"
+            trap 'rm -f "${release_json}"; rm -rf "${dl_tmp}"' EXIT
+            gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > "${release_json}"
+
+            missing_files=()
+            for file in .temp/gh-release/*; do
+              [[ -f "${file}" ]] || continue
+              name="$(basename "${file}")"
+              local_sha="$(sha256sum "${file}" | awk '{print tolower($1)}')"
+              exists="$(jq -r --arg n "${name}" 'any(.assets[]; .name == $n)' "${release_json}")"
+              if [[ "${exists}" != "true" ]]; then
+                missing_files+=("${file}")
+                continue
+              fi
+              remote_digest="$(jq -r --arg n "${name}" '.assets[] | select(.name == $n) | .digest // empty' "${release_json}")"
+              if [[ "${remote_digest}" == sha256:* ]]; then
+                remote_sha="$(printf '%s' "${remote_digest#sha256:}" | tr '[:upper:]' '[:lower:]')"
+              else
+                gh release download "${tag}" --repo "${GITHUB_REPOSITORY}" --pattern "${name}" --dir "${dl_tmp}" >/dev/null 2>&1 || {
+                  asset_url="$(jq -r --arg n "${name}" '.assets[] | select(.name == $n) | .browser_download_url' "${release_json}")"
+                  curl -fsSL -o "${dl_tmp}/${name}" "${asset_url}"
+                }
+                remote_sha="$(sha256sum "${dl_tmp}/${name}" | awk '{print tolower($1)}')"
+                rm -f "${dl_tmp}/${name}"
+              fi
+              if [[ "${remote_sha}" != "${local_sha}" ]]; then
+                echo "ERROR: Existing release asset ${name} has different SHA-256 (remote=${remote_sha}, local=${local_sha}); refusing to overwrite." >&2
+                exit 1
+              fi
+              echo "Verified existing release asset ${name} matches frozen SHA-256 (${local_sha}); skipping upload."
+            done
+
+            if [[ "${#missing_files[@]}" -gt 0 ]]; then
+              echo "Uploading ${#missing_files[@]} missing asset(s) to existing release ${tag}..."
+              gh release upload "${tag}" "${missing_files[@]}" --repo "${GITHUB_REPOSITORY}"
+            else
+              echo "All release assets for ${tag} already match frozen SHA-256 digests."
+            fi
           else
-            notes="docs/releases/${SDK_VERSION}.md"
+            notes="internal/docs/releases/${SDK_VERSION}.md"
             if [[ -f "${notes}" ]]; then
               gh release create "${tag}" .temp/gh-release/* --title "WasmOffice ${tag}" --notes-file "${notes}" --repo "${GITHUB_REPOSITORY}"
             else
@@ -505,37 +1250,223 @@ jobs:
             fi
           fi
 
-      - uses: actions/upload-artifact@v4
+  publish-npm:
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 30
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: release-checksums
-          retention-days: 2
-          path: .temp/gh-release/SHA256SUMS.txt
+          persist-credentials: false
+          submodules: false
+
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-npm-tarballs
+          path: .temp/npm-stage
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify 21 frozen npm tarballs against candidates-manifest.json
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/npm-stage")
+          expected_map = manifest["files"]["npm"]
+          for rel, exp in expected_map.items():
+              p = root / rel
+              if not p.is_file():
+                  raise SystemExit(f"Missing npm candidate file: {rel}")
+              got = hashlib.sha256(p.read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for npm/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen npm candidate files.")
+          PY
+
+      - name: Configure npm authentication
+        if: env.DRY_RUN != 'true'
+        run: |
+          if [[ -n "${NPM_TOKEN:-}" ]]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" > "${HOME}/.npmrc"
+            chmod 600 "${HOME}/.npmrc"
+            echo "Configured npm token auth from Infisical NPM_TOKEN."
+          else
+            echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing."
+          fi
+
+      - name: Publish 21 frozen @wasmoffice/* packages idempotently
+        run: |
+          set -euo pipefail
+          STAGING="$(mktemp -d)"
+          trap 'rm -rf "${STAGING}"' EXIT
+          packages=(wasm fonts web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          for name in "${packages[@]}"; do
+            pkg="@wasmoffice/${name}"
+            if [[ "${DRY_RUN}" != "true" ]]; then
+              existing="$(npm view "${pkg}@${SDK_VERSION}" version 2>/dev/null | tr -d '[:space:]' || true)"
+              if [[ "${existing}" == "${SDK_VERSION}" ]]; then
+                echo "=== Already published ${pkg}@${SDK_VERSION}; skipping ==="
+                continue
+              fi
+            fi
+            tgz="${PWD}/.temp/npm-stage/tarballs/wasmoffice-${name}-${SDK_VERSION}.tgz"
+            test -f "${tgz}"
+            dir="${STAGING}/${name}"
+            mkdir -p "${dir}"
+            tar -xzf "${tgz}" -C "${dir}"
+            node -e '
+              const fs = require("node:fs");
+              const p = process.argv[1];
+              const m = JSON.parse(fs.readFileSync(p, "utf8"));
+              delete m.private;
+              m.publishConfig = { access: "public" };
+              fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
+            ' "${dir}/package/package.json"
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "=== Dry-run publish ${pkg}@${SDK_VERSION} ==="
+              (cd "${dir}/package" && npm publish --access public --dry-run)
+            else
+              echo "=== Publishing ${pkg}@${SDK_VERSION} ==="
+              (cd "${dir}/package" && npm publish --access public --provenance)
+            fi
+          done
+
+      - name: Clean up npmrc
+        if: always()
+        run: rm -f "${HOME}/.npmrc"
+
+  publish-mooncakes:
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 30
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
+      - name: Publish 8 public MoonBit modules in topological order (strict)
+        run: |
+          set -euo pipefail
+          mkdir -p "${MOON_HOME}"
+          trap 'rm -f "${MOON_HOME}/credentials.json"' EXIT
+          test -n "${MOONCAKES_CREDENTIALS_JSON:-}"
+          printf '%s\n' "${MOONCAKES_CREDENTIALS_JSON}" > "${MOON_HOME}/credentials.json"
+          chmod 600 "${MOON_HOME}/credentials.json"
+          moon update
+          layers=(
+            "core"
+            "protocol importers collaboration"
+            "layout"
+            "formats"
+            "sdk"
+            "bridge"
+          )
+          for layer in "${layers[@]}"; do
+            for mod in ${layer}; do
+              if [[ "${DRY_RUN}" == "true" ]]; then
+                echo "=== Strict dry-run moon publish wasmoffice/${mod}@${SDK_VERSION} ==="
+                (cd "modules/${mod}" && moon publish --dry-run)
+              else
+                if curl -fsS "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null 2>&1; then
+                  echo "=== wasmoffice/${mod}@${SDK_VERSION} already published; skipping ==="
+                  continue
+                fi
+                echo "=== Publishing wasmoffice/${mod}@${SDK_VERSION} ==="
+                (cd "modules/${mod}" && moon publish)
+              fi
+            done
+            if [[ "${DRY_RUN}" != "true" ]]; then
+              sleep 10
+              moon update
+            fi
+          done
 
   publish-pypi:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-native-*
-          path: .temp/all-platforms
-      - name: Build 4 platform wheels and sdist
+          name: candidate-pypi
+          path: dist-pypi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen PyPI wheels and sdist
         run: |
-          set -euo pipefail
-          mkdir -p dist-pypi
-          python3 bindings/python/scripts/build_wheel.py --sdist --out-dir dist-pypi
-          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_x86_64 --native-lib .temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so --out-dir dist-pypi
-          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_aarch64 --native-lib .temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so --out-dir dist-pypi
-          python3 bindings/python/scripts/build_wheel.py --platform-tag macosx_13_0_arm64 --native-lib .temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib --out-dir dist-pypi
-          python3 bindings/python/scripts/build_wheel.py --platform-tag win_amd64 --native-lib .temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll --out-dir dist-pypi
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path("dist-pypi")
+          expected_map = manifest["files"]["pypi"]
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for pypi/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen PyPI artifacts.")
+          PY
           ls -lh dist-pypi
+
       - name: Publish to PyPI (OIDC)
         if: env.DRY_RUN != 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
@@ -544,33 +1475,51 @@ jobs:
           skip-existing: true
 
   publish-nuget:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-native-*
-          path: .temp/all-platforms
-      - name: Pack WasmOffice and 4 native packages
+          name: candidate-nuget
+          path: .temp/nupkg
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen NuGet packages
         run: |
-          set -euo pipefail
-          mkdir -p .temp/nupkg
-          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o .temp/nupkg
-          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-x64/WasmOffice.Native.linux-x64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so" -o .temp/nupkg
-          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-arm64/WasmOffice.Native.linux-arm64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so" -o .temp/nupkg
-          dotnet pack bindings/dotnet/native/WasmOffice.Native.osx-arm64/WasmOffice.Native.osx-arm64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib" -o .temp/nupkg
-          dotnet pack bindings/dotnet/native/WasmOffice.Native.win-x64/WasmOffice.Native.win-x64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll" -o .temp/nupkg
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/nupkg")
+          expected_map = manifest["files"]["nuget"]
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for nuget/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen NuGet packages.")
+          PY
           ls -lh .temp/nupkg
+
       - name: NuGet Login (OIDC)
         id: nuget_login
         if: env.DRY_RUN != 'true'
@@ -578,12 +1527,14 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER || 'elliothu' }}
+
       - name: NuGet Login Fallback (org profile)
         id: nuget_login_org
         if: env.DRY_RUN != 'true' && steps.nuget_login.outputs.NUGET_API_KEY == ''
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: wasmoffice
+
       - name: Push NuGet packages
         if: env.DRY_RUN != 'true'
         run: |
@@ -593,17 +1544,22 @@ jobs:
             --skip-duplicate
 
   publish-crates:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: false
+
       - name: Fetch release secrets from Infisical (OIDC)
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
@@ -612,27 +1568,51 @@ jobs:
           project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
       - name: Authenticate crates.io OIDC for existing wasmoffice crate
         id: crates_auth
         if: env.DRY_RUN != 'true'
         continue-on-error: true
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.98.0"
+
       - uses: actions/download-artifact@v4
         with:
-          name: release-checksums
-          path: .temp/checksums
-      - name: Populate prebuilt-sha256.txt and publish 5 crates
+          name: candidate-crates
+          path: .temp/candidate-crates
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen crates checksums and publish 5 crates
         env:
           CRATES_OIDC_TOKEN: ${{ steps.crates_auth.outputs.token }}
         run: |
           set -euo pipefail
-          cp .temp/checksums/SHA256SUMS.txt native/crates/wasmoffice-sys/prebuilt-sha256.txt
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/candidate-crates")
+          expected_map = manifest["files"]["crates"]
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for crates/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen crates artifacts.")
+          PY
+          cp .temp/candidate-crates/prebuilt-sha256.txt native/crates/wasmoffice-sys/prebuilt-sha256.txt
           if [[ "${DRY_RUN}" == "true" ]]; then
-            echo "=== Dry-run cargo package --workspace (all 5 crates) ==="
-            cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
+            echo "Dry-run: frozen crate archives and prebuilt-sha256.txt verified; skipping publish."
             exit 0
           fi
           crates=(wasmoffice-sys wasmoffice-raster wasmoffice-host wasmoffice-cli wasmoffice)
@@ -668,19 +1648,19 @@ jobs:
           done
 
   publish-maven:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
     timeout-minutes: 25
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Fetch release secrets from Infisical (OIDC)
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
@@ -689,88 +1669,127 @@ jobs:
           project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-native-*
-          path: .temp/all-platforms
-      - name: Build 4 classifier JARs and deploy to Maven Central
+          name: candidate-maven
+          path: .temp/candidate-maven
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen Maven JARs/POM, GPG-sign, and upload bundle to Maven Central
         run: |
           set -euo pipefail
-          if [[ "${DRY_RUN}" != "true" ]] && curl -fsSI "https://repo1.maven.org/maven2/dev/wasmoffice/wasmoffice/${SDK_VERSION}/wasmoffice-${SDK_VERSION}.pom" >/dev/null 2>&1; then
-            echo "dev.wasmoffice:wasmoffice:${SDK_VERSION} already on Maven Central; skipping."
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/candidate-maven")
+          expected_map = manifest["files"]["maven"]
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for maven/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen Maven artifacts.")
+          PY
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            ls -lh .temp/candidate-maven
+            echo "Dry-run: frozen Maven JARs and POM verified; skipping upload."
             exit 0
           fi
-          jars_dir="${PWD}/bindings/java/target/native-jars"
-          mkdir -p "${jars_dir}"
-          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" linux-x86_64 .temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so "${jars_dir}"
-          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" linux-aarch64 .temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so "${jars_dir}"
-          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" osx-aarch64 .temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib "${jars_dir}"
-          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" windows-x86_64 .temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll "${jars_dir}"
-          if [[ "${DRY_RUN}" == "true" ]]; then
-            mvn -B -f bindings/java/pom.xml -Pattach-natives -DskipTests package
+          if curl -fsSI "https://repo1.maven.org/maven2/dev/wasmoffice/wasmoffice/${SDK_VERSION}/wasmoffice-${SDK_VERSION}.pom" >/dev/null 2>&1; then
+            echo "dev.wasmoffice:wasmoffice:${SDK_VERSION} already on Maven Central; skipping."
             exit 0
           fi
           export GNUPGHOME="$(mktemp -d)"
           chmod 700 "${GNUPGHOME}"
-          settings="$(mktemp)"
-          trap 'rm -rf "${GNUPGHOME}" "${settings}"' EXIT
+          bundle_root="$(mktemp -d)"
+          bundle_zip="${bundle_root}/central-bundle.zip"
+          trap 'rm -rf "${GNUPGHOME}" "${bundle_root}"' EXIT
           printf '%s' "${MAVEN_GPG_PRIVATE_KEY}" | base64 -d | gpg --batch --import
-          cat > "${settings}" <<EOF
-          <settings>
-            <servers>
-              <server>
-                <id>central</id>
-                <username>${MAVEN_CENTRAL_USERNAME}</username>
-                <password>${MAVEN_CENTRAL_PASSWORD}</password>
-              </server>
-            </servers>
-          </settings>
-          EOF
-          mvn -B -s "${settings}" -f bindings/java/pom.xml -Pattach-natives,release -DskipTests -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}" deploy
+          coord_dir="${bundle_root}/dev/wasmoffice/wasmoffice/${SDK_VERSION}"
+          mkdir -p "${coord_dir}"
+          for file in .temp/candidate-maven/*; do
+            [[ -f "${file}" ]] || continue
+            name="$(basename "${file}")"
+            cp "${file}" "${coord_dir}/${name}"
+            printf '%s' "${MAVEN_GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --output "${coord_dir}/${name}.asc" "${coord_dir}/${name}"
+            md5sum "${coord_dir}/${name}" | awk '{printf "%s", $1}' > "${coord_dir}/${name}.md5"
+            sha1sum "${coord_dir}/${name}" | awk '{printf "%s", $1}' > "${coord_dir}/${name}.sha1"
+          done
+          (cd "${bundle_root}" && zip -qr "${bundle_zip}" dev)
+          auth_token="$(printf '%s:%s' "${MAVEN_CENTRAL_USERNAME}" "${MAVEN_CENTRAL_PASSWORD}" | base64 -w 0)"
+          http_code="$(curl -sS -o /tmp/maven-upload-resp.txt -w '%{http_code}' \
+            -H "Authorization: Bearer ${auth_token}" \
+            -F "bundle=@${bundle_zip};type=application/octet-stream" \
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC&name=wasmoffice-${SDK_VERSION}")"
+          echo "Maven Central upload HTTP ${http_code}: $(cat /tmp/maven-upload-resp.txt)"
+          if [[ "${http_code}" != "200" && "${http_code}" != "201" ]]; then
+            echo "ERROR: Maven Central bundle upload failed with HTTP ${http_code}" >&2
+            exit 1
+          fi
 
   publish-pubdev:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: "stable"
+
       - uses: actions/download-artifact@v4
         with:
-          name: release-checksums
-          path: .temp/checksums
-      - name: Stage clean copy, inject SHA-256 checksums, and publish to pub.dev (OIDC)
+          name: candidate-pubdev
+          path: .temp/candidate-pubdev
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen Dart tarball and publish to pub.dev (OIDC)
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/candidate-pubdev")
+          expected_map = manifest["files"]["pubdev"]
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for pubdev/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen pub.dev artifacts.")
+          PY
           if [[ "${DRY_RUN}" != "true" ]] && curl -fsS "https://pub.dev/api/packages/wasmoffice/versions/${SDK_VERSION}" >/dev/null 2>&1; then
             echo "wasmoffice ${SDK_VERSION} already on pub.dev; skipping."
             exit 0
           fi
           stage="$(mktemp -d)"
           trap 'rm -rf "${stage}"' EXIT
-          cp -R bindings/dart/. "${stage}/pkg"
-          python3 - "${stage}/pkg/lib/src/prebuilt_checksums.dart" <<'PY'
-          import sys
-          from pathlib import Path
-          entries = {}
-          for line in Path(".temp/checksums/SHA256SUMS.txt").read_text().splitlines():
-              parts = line.split()
-              if len(parts) == 2 and parts[1].startswith("wasmoffice-native-"):
-                  entries[parts[1]] = parts[0].lower()
-          lines = ["const Map<String, String> prebuiltArchiveChecksums = <String, String>{"]
-          for k, v in sorted(entries.items()):
-              lines.append(f"  '{k}': '{v}',")
-          lines.append("};\n")
-          Path(sys.argv[1]).write_text("\n".join(lines))
-          PY
+          mkdir -p "${stage}/pkg"
+          tar -xzf ".temp/candidate-pubdev/wasmoffice-dart-${SDK_VERSION}.tar.gz" -C "${stage}/pkg"
+          cmp -s .temp/candidate-pubdev/prebuilt_checksums.dart "${stage}/pkg/lib/src/prebuilt_checksums.dart"
           cd "${stage}/pkg"
           dart pub get
           if [[ "${DRY_RUN}" == "true" ]]; then
@@ -780,49 +1799,56 @@ jobs:
           fi
 
   publish-rubygems:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
+
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-native-*
-          path: .temp/all-platforms
-      - name: Build universal and 4 platform native gems
+          name: candidate-rubygems
+          path: .temp/gems
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen RubyGems packages
         run: |
-          set -euo pipefail
-          mkdir -p .temp/gems
-          (cd bindings/ruby && gem build wasmoffice.gemspec --output "${GITHUB_WORKSPACE}/.temp/gems/wasmoffice-${SDK_VERSION}.gem")
-          pairs=(
-            "x86_64-linux:linux-x64/libwasmoffice_native.so"
-            "aarch64-linux:linux-arm64/libwasmoffice_native.so"
-            "arm64-darwin:darwin-arm64/libwasmoffice_native.dylib"
-            "x64-mingw-ucrt:windows-x64/wasmoffice_native.dll"
-          )
-          for pair in "${pairs[@]}"; do
-            plat="${pair%%:*}"
-            rel="${pair#*:}"
-            rm -rf bindings/ruby/lib/wasmoffice/native
-            mkdir -p bindings/ruby/lib/wasmoffice/native
-            cp ".temp/all-platforms/release-native-${rel}" bindings/ruby/lib/wasmoffice/native/
-            (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM="${plat}" gem build wasmoffice.gemspec --output "${GITHUB_WORKSPACE}/.temp/gems/wasmoffice-${SDK_VERSION}-${plat}.gem")
-          done
-          rm -rf bindings/ruby/lib/wasmoffice/native
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/gems")
+          expected_map = manifest["files"]["rubygems"]
+          for rel, exp in expected_map.items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for rubygems/{rel}: expected {exp}, got {got}")
+          print(f"Verified {len(expected_map)} frozen RubyGems packages.")
+          PY
           ls -lh .temp/gems
+
       - name: Configure RubyGems Trusted Publishing (OIDC)
         if: env.DRY_RUN != 'true'
         uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
-      - name: Push gems to RubyGems
+
+      - name: Push frozen gems to RubyGems
         if: env.DRY_RUN != 'true'
         run: |
           set -euo pipefail
@@ -844,62 +1870,99 @@ jobs:
           done
 
   publish-hex:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: false
+
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "27.3"
           elixir-version: "1.18.6"
+
       - uses: actions/download-artifact@v4
         with:
-          name: release-checksums
-          path: .temp/checksums
+          name: candidate-hex
+          path: .temp/candidate-hex
+
       - uses: actions/download-artifact@v4
         with:
-          name: release-native-linux-x64
-          path: .temp/linux-x64
-      - name: Populate checksums and publish to Hex.pm (OIDC)
+          name: candidate-gh-release
+          path: .temp/gh-release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen Hex checksums/tarball and publish to Hex.pm (OIDC)
         run: |
           set -euo pipefail
-          if [[ "${DRY_RUN}" != "true" ]] && curl -fsS "https://hex.pm/api/packages/wasmoffice/releases/${SDK_VERSION}" >/dev/null 2>&1; then
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          for group, base in (("hex", Path(".temp/candidate-hex")), ("gh-release", Path(".temp/gh-release"))):
+              for rel, exp in manifest["files"][group].items():
+                  got = hashlib.sha256((base / rel).read_bytes()).hexdigest()
+                  if got != exp:
+                      raise SystemExit(f"Digest mismatch for {group}/{rel}: expected {exp}, got {got}")
+          print("Verified frozen Hex artifacts and native archive.")
+          PY
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            ls -lh .temp/candidate-hex
+            echo "Dry-run: frozen Hex tarball and checksums verified; skipping publish."
+            exit 0
+          fi
+          if curl -fsS "https://hex.pm/api/packages/wasmoffice/releases/${SDK_VERSION}" >/dev/null 2>&1; then
             echo "wasmoffice ${SDK_VERSION} already on Hex.pm; skipping."
             exit 0
           fi
-          export WASMOFFICE_NATIVE_LIB="${PWD}/.temp/linux-x64/libwasmoffice_native.so"
-          grep "wasmoffice-native-" .temp/checksums/SHA256SUMS.txt > bindings/elixir/checksums.txt
+          native_tmp="$(mktemp -d)"
+          trap 'rm -rf "${native_tmp}"' EXIT
+          tar -xzf .temp/gh-release/wasmoffice-native-linux-x64.tar.gz -C "${native_tmp}"
+          export WASMOFFICE_NATIVE_LIB="${native_tmp}/lib/libwasmoffice_native.so"
+          cp .temp/candidate-hex/checksums.txt bindings/elixir/checksums.txt
           cd bindings/elixir
           mix local.hex --force
           mix local.rebar --force
           mix deps.get
-          if [[ "${DRY_RUN}" == "true" ]]; then
-            mix hex.build
-          else
-            mix hex.publish package --yes
-          fi
+          mix hex.publish package --yes
 
   publish-go-swift-tags:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+          submodules: false
+
       - name: Fetch release secrets from Infisical (OIDC)
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
@@ -908,10 +1971,35 @@ jobs:
           project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
       - uses: actions/download-artifact@v4
         with:
-          name: release-native-darwin-arm64
-          path: .temp/darwin
+          name: candidate-swift
+          path: .temp/candidate-swift
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify frozen Swift manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          root = Path(".temp/candidate-swift")
+          for rel, exp in manifest["files"]["swift"].items():
+              got = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              if got != exp:
+                  raise SystemExit(f"Digest mismatch for swift/{rel}: expected {exp}, got {got}")
+          print("Verified frozen Swift manifest artifacts.")
+          PY
+
       - name: Tag Go module bindings/go/v${{ needs.validate-release.outputs.version }}
         if: env.DRY_RUN != 'true'
         run: |
@@ -925,12 +2013,13 @@ jobs:
             git tag -a "${go_tag}" -m "Go bindings v${SDK_VERSION}"
             git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${go_tag}"
           fi
+
       - name: Sync elliothux/wasmoffice-swift repository and tag
         run: |
           set -euo pipefail
-          test -f .temp/darwin/Package.swift
+          test -f .temp/candidate-swift/Package.swift
           if [[ "${DRY_RUN}" == "true" ]]; then
-            cat .temp/darwin/Package.swift
+            cat .temp/candidate-swift/Package.swift
             exit 0
           fi
           tmp="$(mktemp -d)"
@@ -939,7 +2028,7 @@ jobs:
           rm -rf "${tmp}/swift/Sources"
           mkdir -p "${tmp}/swift/Sources/WasmOffice"
           cp bindings/swift/Sources/WasmOffice/WasmOffice.swift "${tmp}/swift/Sources/WasmOffice/"
-          cp .temp/darwin/Package.swift "${tmp}/swift/Package.swift"
+          cp .temp/candidate-swift/Package.swift "${tmp}/swift/Package.swift"
           cp bindings/swift/README.md LICENSE "${tmp}/swift/"
           cd "${tmp}/swift"
           git config user.name "github-actions[bot]"
@@ -955,17 +2044,22 @@ jobs:
           fi
 
   publish-cli-managers:
-    needs: [validate-release, build-native-matrix, publish-github-release]
+    needs: [validate-release, freeze-candidates, qualify-release, publish-github-release]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
       SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+      PARENT_SHA: ${{ needs.validate-release.outputs.parent_sha }}
+      INTERNAL_SHA: ${{ needs.validate-release.outputs.internal_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: false
+
       - name: Fetch release secrets from Infisical (OIDC)
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
@@ -974,14 +2068,36 @@ jobs:
           project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
       - uses: actions/download-artifact@v4
         with:
-          name: release-checksums
-          path: .temp/checksums
-      - name: Update Homebrew Tap, Scoop Bucket, and Winget manifests
+          name: candidate-gh-release
+          path: .temp/gh-release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidates-manifest
+          path: .temp/candidates-manifest
+
+      - name: Verify SHA256SUMS.txt and update Homebrew Tap, Scoop Bucket, and Winget manifests
         run: |
           set -euo pipefail
-          sums=".temp/checksums/SHA256SUMS.txt"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path(".temp/candidates-manifest/candidates-manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == os.environ["SDK_VERSION"]
+          assert manifest["abi"] == int(os.environ["SDK_ABI"])
+          assert manifest["parentSha"] == os.environ["PARENT_SHA"]
+          assert manifest["internalSha"] == os.environ["INTERNAL_SHA"]
+          sums_path = Path(".temp/gh-release/SHA256SUMS.txt")
+          exp = manifest["files"]["gh-release"]["SHA256SUMS.txt"]
+          got = hashlib.sha256(sums_path.read_bytes()).hexdigest()
+          if got != exp:
+              raise SystemExit(f"SHA256SUMS.txt mismatch: expected {exp}, got {got}")
+          print("Verified frozen SHA256SUMS.txt.")
+          PY
+          sums=".temp/gh-release/SHA256SUMS.txt"
           sha_mac="$(awk '$2 == "wasmoffice-cli-darwin-arm64.tar.gz" {print $1}' "${sums}")"
           sha_lx64="$(awk '$2 == "wasmoffice-cli-linux-x64.tar.gz" {print $1}' "${sums}")"
           sha_larm="$(awk '$2 == "wasmoffice-cli-linux-arm64.tar.gz" {print $1}' "${sums}")"
@@ -1074,3 +2190,150 @@ jobs:
               fi
             )
           fi
+
+  post-publish-external-smoke:
+    if: needs.validate-release.outputs.dry_run != 'true'
+    needs:
+      - validate-release
+      - publish-github-release
+      - publish-npm
+      - publish-mooncakes
+      - publish-pypi
+      - publish-nuget
+      - publish-crates
+      - publish-maven
+      - publish-pubdev
+      - publish-rubygems
+      - publish-hex
+      - publish-go-swift-tags
+      - publish-cli-managers
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 25
+    env:
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      SDK_ABI: ${{ needs.validate-release.outputs.abi }}
+    steps:
+      - name: Smoke-test live GitHub Release, npm, PyPI, and external registries (zero overrides)
+        run: |
+          set -euo pipefail
+          unset WASMOFFICE_NATIVE_URL WASMOFFICE_NATIVE_SHA256 WASMOFFICE_NATIVE_LIB \
+                WASMOFFICE_NATIVE_LIB_DIR LD_LIBRARY_PATH DYLD_LIBRARY_PATH \
+                PKG_CONFIG_PATH PYTHONPATH MYPYPATH
+
+          smoke="$(mktemp -d)"
+          trap 'rm -rf "${smoke}"' EXIT
+          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${SDK_VERSION}"
+
+          echo "=== 1. Live GitHub Release SHA256SUMS.txt, POSIX .pc, and CLI smoke ==="
+          curl -fsSL --retry 3 "${base_url}/SHA256SUMS.txt" -o "${smoke}/SHA256SUMS.txt"
+          for plat in linux-x64 linux-arm64 darwin-arm64; do
+            arc="wasmoffice-native-${plat}.tar.gz"
+            curl -fsSL --retry 3 "${base_url}/${arc}" -o "${smoke}/${arc}"
+            expected="$(awk -v f="${arc}" '$2 == f {print tolower($1)}' "${smoke}/SHA256SUMS.txt")"
+            actual="$(sha256sum "${smoke}/${arc}" | awk '{print tolower($1)}')"
+            if [[ -z "${expected}" || "${actual}" != "${expected}" ]]; then
+              echo "ERROR: Live release digest mismatch for ${arc}: expected=${expected}, actual=${actual}" >&2
+              exit 1
+            fi
+            tar -tzf "${smoke}/${arc}" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
+            pc_text="$(tar -xOzf "${smoke}/${arc}" --wildcards '*lib/pkgconfig/wasmoffice_native.pc')"
+            printf '%s\n' "${pc_text}" | grep -q '\${pcfiledir}'
+            echo "  PASS live ${arc} (sha256=${actual:0:12}..., relocatable .pc present)"
+          done
+
+          cli_arc="wasmoffice-cli-linux-x64.tar.gz"
+          curl -fsSL --retry 3 "${base_url}/${cli_arc}" -o "${smoke}/${cli_arc}"
+          expected_cli="$(awk -v f="${cli_arc}" '$2 == f {print tolower($1)}' "${smoke}/SHA256SUMS.txt")"
+          actual_cli="$(sha256sum "${smoke}/${cli_arc}" | awk '{print tolower($1)}')"
+          test -n "${expected_cli}" && test "${actual_cli}" = "${expected_cli}"
+          mkdir -p "${smoke}/cli"
+          tar -xzf "${smoke}/${cli_arc}" -C "${smoke}/cli"
+          cli_ver="$("${smoke}/cli/wasmoffice" version)"
+          echo "  live CLI version: ${cli_ver}"
+          printf '%s\n' "${cli_ver}" | jq -e --arg v "${SDK_VERSION}" --argjson a "${SDK_ABI}" '.sdkVersion == $v and .abiVersion == $a' >/dev/null
+
+          echo "=== 2. Live npm registry smoke (all 21 published + install key packages) ==="
+          packages=(wasm fonts web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          for name in "${packages[@]}"; do
+            pkg="@wasmoffice/${name}"
+            found=""
+            for _ in $(seq 1 10); do
+              found="$(npm view "${pkg}@${SDK_VERSION}" version 2>/dev/null | tr -d '[:space:]' || true)"
+              if [[ "${found}" == "${SDK_VERSION}" ]]; then break; fi
+              sleep 10
+            done
+            if [[ "${found}" != "${SDK_VERSION}" ]]; then
+              echo "ERROR: Live npm missing ${pkg}@${SDK_VERSION} (got '${found}')" >&2
+              exit 1
+            fi
+          done
+          mkdir -p "${smoke}/npm"
+          (
+            cd "${smoke}/npm"
+            npm init -y >/dev/null
+            npm install --no-audit --no-fund \
+              "@wasmoffice/wasm@${SDK_VERSION}" \
+              "@wasmoffice/vue@${SDK_VERSION}" \
+              "@wasmoffice/svelte@${SDK_VERSION}" \
+              "@wasmoffice/solid@${SDK_VERSION}"
+            for name in wasm vue svelte solid; do
+              test -f "node_modules/@wasmoffice/${name}/package.json"
+            done
+          )
+          echo "  PASS live npm install (@wasmoffice/{wasm,vue,svelte,solid}@${SDK_VERSION})"
+
+          echo "=== 3. Live PyPI install smoke (no URL/SHA override) ==="
+          python3 -m venv "${smoke}/venv"
+          installed=0
+          for _ in $(seq 1 12); do
+            if "${smoke}/venv/bin/pip" install --no-cache-dir --only-binary=:all: "wasmoffice==${SDK_VERSION}" >/dev/null 2>&1; then
+              installed=1
+              break
+            fi
+            sleep 10
+          done
+          if [[ "${installed}" -ne 1 ]]; then
+            echo "ERROR: Failed to install wasmoffice==${SDK_VERSION} wheel from live PyPI" >&2
+            exit 1
+          fi
+          "${smoke}/venv/bin/python" - "${smoke}" "${SDK_VERSION}" "${SDK_ABI}" <<'PY'
+          import os, sys, tempfile
+          from pathlib import Path
+          import wasmoffice
+          from wasmoffice import create_document, open_document, protocol, resolve_library_path
+
+          smoke, exp_ver, exp_abi = sys.argv[1], sys.argv[2], int(sys.argv[3])
+          assert os.environ.get("WASMOFFICE_NATIVE_URL") is None
+          assert os.environ.get("WASMOFFICE_NATIVE_SHA256") is None
+          pkg = Path(wasmoffice.__file__).resolve()
+          lib = resolve_library_path().resolve()
+          assert smoke in str(pkg) and smoke in str(lib), (pkg, lib)
+          with tempfile.TemporaryDirectory() as td:
+              p = Path(td) / "live.docx"
+              with create_document("docx") as s:
+                  assert s.abi_version == exp_abi
+                  assert s.sdk_version == exp_ver
+                  s.save_to(p, force=True)
+              with open_document(p) as s:
+                  out = s.execute(protocol.ExtractDocxTextCommand())
+                  assert isinstance(out["text"], str)
+          print(f"  PASS live PyPI {pkg} -> {lib}")
+          PY
+
+          echo "=== 4. Live registry metadata smoke (mooncakes, crates.io, RubyGems, Hex, pub.dev) ==="
+          for mod in core protocol importers collaboration fonts layout formats sdk bridge; do
+            curl -fsS --retry 3 "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null
+          done
+          for crate in wasmoffice-sys wasmoffice-raster wasmoffice-host wasmoffice-cli wasmoffice; do
+            v="$(curl -fsS --retry 3 "https://crates.io/api/v1/crates/${crate}/${SDK_VERSION}" | jq -r '.version.num')"
+            test "${v}" = "${SDK_VERSION}"
+          done
+          rg_json="$(curl -fsS --retry 3 "https://rubygems.org/api/v1/versions/wasmoffice.json")"
+          for plat in ruby x86_64-linux aarch64-linux arm64-darwin x64-mingw-ucrt; do
+            printf '%s' "${rg_json}" | jq -e --arg v "${SDK_VERSION}" --arg p "${plat}" 'any(.[]; .number == $v and .platform == $p)' >/dev/null
+          done
+          curl -fsS --retry 3 "https://hex.pm/api/packages/wasmoffice/releases/${SDK_VERSION}" >/dev/null
+          curl -fsS --retry 3 "https://pub.dev/api/packages/wasmoffice/versions/${SDK_VERSION}" >/dev/null
+          echo "  PASS live registry metadata checks (Maven Central async sync may take up to 30m)."

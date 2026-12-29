@@ -3,7 +3,6 @@ fn Session::check_picture_layout(
   self : Session,
   document : @xml.Document,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Unit raise @failure.Failure {
   guard probe is Some(probe) else { return }
@@ -22,7 +21,6 @@ fn Session::check_picture_layout(
     let result = @layout.paginate(
       probe,
       after,
-      profile,
       images.unwrap_or(@layout.Images::new()),
     )
     guard result.diagnostics.is_empty() else {

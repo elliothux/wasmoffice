@@ -55,7 +55,6 @@ export async function presentationOutputs(
   surface: PresentationCanvas,
   state: PptxQuery,
   layout: PptxLayout | undefined,
-  profile: Record<string, string>,
   format: OutputFormat,
   all: boolean,
   hidden: boolean,
@@ -76,7 +75,6 @@ export async function presentationOutputs(
     buffers = await surface.exportPageImages(
       client,
       state,
-      profile,
       scale,
       outputBytes,
       hidden,
@@ -100,7 +98,6 @@ export async function presentationOutputs(
       await surface.exportPdf(
         client,
         revision,
-        profile,
         all,
         hidden,
         outputBytes,

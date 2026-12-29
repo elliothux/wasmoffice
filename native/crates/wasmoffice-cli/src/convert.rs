@@ -85,7 +85,7 @@ fn detect_source_kind(
     engine: &Engine,
     path: &Path,
     password: Option<&str>,
-    font_dir: Option<&Path>,
+    font_pack: Option<&Path>,
 ) -> Result<SourceKind, CliError> {
     if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
         match ext.to_ascii_lowercase().as_str() {
@@ -94,7 +94,7 @@ fn detect_source_kind(
             _ => {}
         }
     }
-    let fmt = detect_format(engine, path, password, font_dir)?;
+    let fmt = detect_format(engine, path, password, font_pack)?;
     Ok(SourceKind::Office(fmt))
 }
 
@@ -202,7 +202,7 @@ fn convert_markup_to_docx(
     engine: &Engine,
     path: &Path,
     markup_kind: &str,
-    font_dir: Option<&Path>,
+    font_pack: Option<&Path>,
 ) -> Result<Vec<u8>, CliError> {
     let meta = fs::metadata(path).map_err(|e| {
         CliError::input(
@@ -232,8 +232,8 @@ fn convert_markup_to_docx(
         )
     })?;
     let session = engine.open_session(Format::Docx).map_err(CliError::from)?;
-    if let Some(dir) = font_dir {
-        session.load_font_dir(dir).map_err(CliError::from)?;
+    if let Some(dir) = font_pack {
+        session.load_font_pack(dir).map_err(CliError::from)?;
     }
     let budget = session
         .call_json(&json!({ "operation": "budget" }), &[])
@@ -266,39 +266,35 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
         engine,
         path,
         args.password.as_deref(),
-        args.font_dir.as_deref(),
+        args.font_pack.as_deref(),
     )?;
     assert_pair_supported(src, target)?;
 
     let output_bytes = match (src, target) {
         (SourceKind::MarkupHtml, TargetKind::Docx) => {
-            convert_markup_to_docx(engine, path, "html", args.font_dir.as_deref())?
+            convert_markup_to_docx(engine, path, "html", args.font_pack.as_deref())?
         }
         (SourceKind::MarkupMarkdown, TargetKind::Docx) => {
-            convert_markup_to_docx(engine, path, "markdown", args.font_dir.as_deref())?
+            convert_markup_to_docx(engine, path, "markdown", args.font_pack.as_deref())?
         }
         (SourceKind::Office(fmt), dst) => {
             let session = engine.open_session(fmt).map_err(CliError::from)?;
-            if let Some(dir) = &args.font_dir {
-                session.load_font_dir(dir).map_err(CliError::from)?;
+            if let Some(dir) = &args.font_pack {
+                session.load_font_pack(dir).map_err(CliError::from)?;
             }
-            let profile = session.profile();
             let open_opts = OpenSessionOptions {
                 password: args.password.clone(),
                 filename: path.file_name().and_then(|s| s.to_str()).map(ToOwned::to_owned),
-                profile: profile.clone(),
                 cancel: None,
             };
             let state = session.open_file(path, &open_opts).map_err(CliError::from)?;
             let revision = extract_revision(&state);
-            let profile_json = serde_json::to_value(&profile).unwrap_or_else(|_| json!({}));
 
             match (fmt, dst) {
                 (Format::Docx, TargetKind::Pdf) => call_slot_bytes(
                     &session,
                     &json!({
                         "operation": "exportDocxPdf",
-                        "profile": profile_json,
                         "outputBytes": MAX_EXPORT_BYTES,
                     }),
                 )?,
@@ -315,7 +311,6 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                     let mut req = json!({
                         "operation": "exportXlsxDocumentPdf",
                         "revision": revision,
-                        "profile": profile_json,
                         "outputBytes": MAX_EXPORT_BYTES,
                     });
                     if let Some(ref sheet) = args.sheet {
@@ -345,7 +340,6 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                         "revision": revision,
                         "all": true,
                         "hidden": false,
-                        "profile": profile_json,
                         "outputBytes": MAX_EXPORT_BYTES,
                     }),
                 )?,
@@ -355,7 +349,6 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                             &json!({
                                 "operation": "extractPdfDocumentText",
                                 "revision": revision,
-                                "profile": profile_json,
                             }),
                             &[],
                         )
@@ -391,7 +384,6 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                                 "format": dst.protocol_name(),
                                 "acceptLoss": true,
                                 "budget": budget,
-                                "profile": profile_json,
                             }),
                             &[],
                             "bytes",

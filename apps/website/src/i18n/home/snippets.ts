@@ -29,58 +29,51 @@ export function App({ file }: { file: Uint8Array }) {
   {
     id: "vue",
     label: "Vue",
-    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    installCmd: "npm i @wasmoffice/vue @wasmoffice/wasm",
     language: "vue",
     code: `<script setup lang="ts">
-import { registerWasmOfficeEditor } from "@wasmoffice/web-element/vue";
+import { DocxEditor } from "@wasmoffice/vue/docx";
 
-registerWasmOfficeEditor();
+const doc = { name: "untitled.docx", blank: true as const };
 </script>
 
 <template>
-  <wasmoffice-editor
-    format="docx"
-    locale="en-US"
-    theme="dark"
-    style="display: block; height: 680px"
-  />
+  <div style="height: 680px">
+    <DocxEditor :document="doc" locale="en-US" theme="dark" />
+  </div>
 </template>`,
   },
   {
     id: "svelte",
     label: "Svelte",
-    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    installCmd: "npm i @wasmoffice/svelte @wasmoffice/wasm",
     language: "svelte",
     code: `<script lang="ts">
-  import { registerWasmOfficeEditor } from "@wasmoffice/web-element/svelte";
+  import { DocxEditor } from "@wasmoffice/svelte/docx";
 
-  registerWasmOfficeEditor();
+  const doc = { name: "untitled.docx", blank: true as const };
 </script>
 
-<wasmoffice-editor
-  format="docx"
-  locale="en-US"
-  theme="dark"
-  style="display: block; height: 680px"
-></wasmoffice-editor>`,
+<div style="height: 680px">
+  <DocxEditor document={doc} locale="en-US" theme="dark" />
+</div>`,
   },
   {
     id: "solid",
     label: "Solid",
-    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    installCmd: "npm i @wasmoffice/solid @wasmoffice/wasm",
     language: "tsx",
-    code: `import { registerWasmOfficeEditor } from "@wasmoffice/web-element/solid";
-
-registerWasmOfficeEditor();
+    code: `import { DocxEditor } from "@wasmoffice/solid/docx";
 
 export function App() {
   return (
-    <wasmoffice-editor
-      format="docx"
-      locale="en-US"
-      theme="dark"
-      style={{ display: "block", height: "680px" }}
-    />
+    <div style={{ height: "680px" }}>
+      <DocxEditor
+        document={{ name: "untitled.docx", blank: true }}
+        locale="en-US"
+        theme="dark"
+      />
+    </div>
   );
 }`,
   },
@@ -114,7 +107,7 @@ await doc.close();`,
   {
     id: "moonbit",
     label: "MoonBit",
-    installCmd: "moon add wasmoffice/sdk@0.0.5",
+    installCmd: "moon add wasmoffice/sdk@0.0.6",
     language: "moonbit",
     code: `let doc = @docx.DocxSession::create()
 defer doc.close()
@@ -167,13 +160,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   {
     id: "go",
     label: "Go",
-    installCmd: "go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5",
+    installCmd: "go get wasmoffice.dev/sdk@v0.0.6",
     language: "go",
     code: `package main
 
 import (
     "os"
-    // v0.0.5: "github.com/elliothux/wasmoffice/bindings/go"
+    // v0.0.6 used "github.com/elliothux/wasmoffice/bindings/go"
     "wasmoffice.dev/sdk"
 )
 
@@ -192,7 +185,7 @@ func main() {
   {
     id: "swift",
     label: "Swift",
-    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5",
+    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.6",
     language: "swift",
     code: `import Foundation
 import WasmOffice
@@ -211,7 +204,7 @@ if let bytes = try doc.takeOutput(slot: 0) {
   {
     id: "java",
     label: "Java",
-    installCmd: 'implementation("dev.wasmoffice:wasmoffice:0.0.5")',
+    installCmd: 'implementation("dev.wasmoffice:wasmoffice:0.0.6")',
     installPrefix: "gradle",
     language: "java",
     code: `import dev.wasmoffice.*;
@@ -278,7 +271,7 @@ end`,
   {
     id: "elixir",
     label: "Elixir",
-    installCmd: '{:wasmoffice, "~> 0.0.5"}',
+    installCmd: '{:wasmoffice, "~> 0.0.6"}',
     installPrefix: "mix.exs",
     language: "elixir",
     code: `alias WasmOffice.Session
@@ -319,14 +312,14 @@ File.write!("output.docx", docx)`,
   {
     id: "deb",
     label: ".deb",
-    installCmd: "curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb && sudo dpkg -i wasmoffice_0.0.5_amd64.deb",
+    installCmd: "curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice_0.0.6_amd64.deb && sudo dpkg -i wasmoffice_0.0.6_amd64.deb",
     language: "bash",
     code: CLI_SNIPPET_CODE,
   },
   {
     id: "rpm",
     label: ".rpm",
-    installCmd: "sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm",
+    installCmd: "sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice-0.0.6-1.x86_64.rpm",
     language: "bash",
     code: CLI_SNIPPET_CODE,
   },
@@ -340,7 +333,7 @@ File.write!("output.docx", docx)`,
   {
     id: "releases",
     label: "Releases",
-    installCmd: "curl -fsSL https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-cli-linux-x64.tar.gz | tar -xz",
+    installCmd: "curl -fsSL https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice-cli-linux-x64.tar.gz | tar -xz",
     language: "bash",
     code: CLI_SNIPPET_CODE,
   },

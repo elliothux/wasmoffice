@@ -5,9 +5,9 @@ description: End-to-end release runbook for publishing @wasmoffice/* packages to
 
 # Release SDK
 
-Follow the root [AGENTS.md](../../../AGENTS.md) and [docs/references/README.md](../../../docs/references/README.md) rules. Keep code, comments, commits, GitHub text, and root `README.md` in English; preserve each document's existing language.
+Follow the root [AGENTS.md](../../../AGENTS.md) and [internal/docs/references/README.md](../../../internal/docs/references/README.md) rules. Keep code, comments, commits, GitHub text, and root `README.md` in English; preserve each document's existing language.
 
-Release **one complete slice** on `main` before merging to `release`: packages, lockfile, root `README.md`, `docs/`, and `apps/website/` must land together in the same `main -> release` PR so npm and Cloudflare Workers Builds publish matching content.
+Release **one complete slice** on `main` before merging to `release`: packages, lockfile, root `README.md`, `internal/docs/`, and `apps/website/` must land together in the same `main -> release` PR so npm and Cloudflare Workers Builds publish matching content.
 
 > [!IMPORTANT]
 > Commits, pushes, PR merges, tags, npm publishes, and deployments require explicit user authorization. Do not run `cf deploy` directly from local macOS—Linux CI/Workers Builds outputs different Wasm byte counts and SHA-256 digests than macOS.
@@ -26,31 +26,31 @@ Update every version reference atomically from `PREV` to `NEXT` (keep `abi` from
    - `apps/website/src/content/docs/{en,zh}/docs/reference/packages.md`
    - `apps/website/src/content/docs/{en,zh}/docs/index.md`
    - `apps/website/src/content/docs/{en,zh}/docs/reference/compatibility.md` (use published Linux `asset-manifest.json` Wasm sizes once built; clearly label any temporary local pre-release sizes).
-  - `docs/releases/X.Y.Z.md` (repo-archived release notes synced with the GitHub Release body: summary, `## What's new`, `## Packages`, `## Published Wasm Sizes`, `## Fixed`, `## Known limitations`, `## Verification`, `## Thanks`, and compare link — modelled on `open-compute` release notes, never fabricating contributor handles or issue IDs).
-6. Private `test-lab/` checks: prefer reading `sdk-release.json` dynamically; update any hardcoded version pins (for example `tests/integration/node-sdk-regressions.test.ts`).
+  - `internal/docs/releases/X.Y.Z.md` (repo-archived release notes synced with the GitHub Release body: summary, `## What's new`, `## Packages`, `## Published Wasm Sizes`, `## Fixed`, `## Known limitations`, `## Verification`, `## Thanks`, and compare link — modelled on `open-compute` release notes, never fabricating contributor handles or issue IDs).
+6. Private `internal/test-lab/` checks: prefer reading `sdk-release.json` dynamically; update any hardcoded version pins (for example `tests/integration/node-sdk-regressions.test.ts`).
 7. Search for stray old-version strings before moving on:
    ```sh
-   git grep -n "<PREV>" README.md apps/ docs/ examples/ packages/ sdk-release.json
+   git grep -n "<PREV>" README.md apps/ internal/docs/ examples/ packages/ sdk-release.json
    ```
-   Keep historical baseline entries intact (for example, `docs/p30-sdk-distribution.md` historical sections and `docs/implemented/*` historical records).
+   Keep historical baseline entries intact (for example, `internal/docs/p30-sdk-distribution.md` historical sections and `internal/docs/implemented/*` historical records).
 
 ## 2. Docs, Website, and README alignment (`main`)
 
 Complete all doc organization **before** opening the release PR so Cloudflare deploys up-to-date docs with the release:
 
-1. Follow [docs/references/README.md](../../../docs/references/README.md):
-   - Condense completed phase docs to delivery outcomes and durable boundaries, move them from `docs/*.md` to `docs/implemented/`, keep their original phase ID and kebab-case filename, and update `docs/README.md`, `docs/implemented/README.md`, and every inbound link (`git grep` old paths).
-   - Keep only active proposals and open deferred work under `docs/`.
+1. Follow [internal/docs/references/README.md](../../../internal/docs/references/README.md):
+   - Condense completed phase docs to delivery outcomes and durable boundaries, move them from `internal/docs/*.md` to `internal/docs/implemented/`, keep their original phase ID and kebab-case filename, and update `internal/docs/README.md`, `internal/docs/implemented/README.md`, and every inbound link (`git grep` old paths).
+   - Keep only active proposals and open deferred work under `internal/docs/`.
    - Use exact status labels (`research`, `planned`, `implemented`, `blocked`); never present unverified plans as published capabilities.
-   - Cite dates as `YYYY-MM-DD`; keep raw logs, timing tables, and full hash lists in private `test-lab/` or `.temp/`.
+   - Cite dates as `YYYY-MM-DD`; keep raw logs, timing tables, and full hash lists in private `internal/test-lab/` or `.temp/`.
 2. Update all version/link entry points together:
    - Root `README.md` (keep strictly to introduction, **WIP** status, version + link anchor, documentation links, and license).
-   - `docs/README.md`
-   - `docs/references/roadmap.md`
-   - `docs/references/sdk.md`
-   - `docs/references/development.md`
-   - `docs/references/formats/shared.md`
-   - `docs/p30-sdk-distribution.md` (keep prior releases as historical baselines; add the new release section/anchor for candidate facts, and avoid claiming live registry status until verified).
+   - `internal/docs/README.md`
+   - `internal/docs/references/roadmap.md`
+   - `internal/docs/references/sdk.md`
+   - `internal/docs/references/development.md`
+   - `internal/docs/references/formats/shared.md`
+   - `internal/docs/p30-sdk-distribution.md` (keep prior releases as historical baselines; add the new release section/anchor for candidate facts, and avoid claiming live registry status until verified).
 3. Validate docs and whitespace:
    ```sh
    bun run apps/website/scripts/check-docs.ts && git diff --check
@@ -64,14 +64,14 @@ Complete all doc organization **before** opening the release PR so Cloudflare de
    ```
 2. Verify packed tarballs in `.temp/p24/tarballs/` (9 archives: `wasm`, `web-core`, `ui`, `docx`, `xlsx`, `pptx`, `pdf`, `node`, `react`; exclude `devtools`):
    - Run an isolated `npm install -> rm -rf node_modules -> npm ci` smoke test for Node 26 and React 19 (`wasmoffice-assets copy --out public/wasmoffice`).
-   - Run focused `test-lab/` static checks (`format:check`, `typecheck`, `lint`, `check:lines`) and affected integration/browser suites.
-   - Ensure any new Playwright browser test titles are registered in `test-lab/cases/suites.json` so `EvidenceReporter` does not fail with `Unplanned browser test`.
+   - Run focused `internal/test-lab/` static checks (`format:check`, `typecheck`, `lint`, `check:lines`) and affected integration/browser suites.
+   - Ensure any new Playwright browser test titles are registered in `internal/test-lab/cases/suites.json` so `EvidenceReporter` does not fail with `Unplanned browser test`.
    - Ensure every new `ReadOnly` protocol wire operation is classified as `"skip"` in `packages/web-core/src/recovery-journal.ts`.
-3. Commit and push **`test-lab/` `main` FIRST**, then update the parent gitlink and commit/push root `main`.
+3. Commit and push **`internal/` `main` FIRST**, then update the parent gitlink and commit/push root `main`.
 
 ## 4. Release PR and Full CI
 
-1. Open a PR from `main` to `release` covering code, packages, `README.md`, `docs/`, and `apps/website/`.
+1. Open a PR from `main` to `release` covering code, packages, `README.md`, `internal/` gitlink, and `apps/website/`.
 2. Wait for Full CI (`.github/workflows/ci.yml`, `pull_request` event) to pass completely:
    - `build-and-prepare`, `moon-tests`, `node-and-unit`, `quality-visual-chaos`, all 12 `browser-shards`, and `merge-and-qualify`.
    - Do not weaken assertions, thresholds, or suite coverage to pass CI.
@@ -124,15 +124,15 @@ Merging to `release` automatically triggers **Cloudflare Workers Builds** for `w
 
 For package-only SDK releases, publish a **notes-only GitHub Release with zero binary assets** (npm hosts the packages and Sigstore provenance; avoid duplicating tarballs that can drift from the registry):
 
-1. Finalize `docs/releases/X.Y.Z.md` with exact live registry facts (`dist.unpackedSize`, `dist.fileCount`, provenance run URL, Full CI run URL, Cloudflare deployment ID, Linux `asset-manifest.json` Wasm byte counts, isolated Node/React smoke results, and genuine `## Thanks` entries only).
+1. Finalize `internal/docs/releases/X.Y.Z.md` with exact live registry facts (`dist.unpackedSize`, `dist.fileCount`, provenance run URL, Full CI run URL, Cloudflare deployment ID, Linux `asset-manifest.json` Wasm byte counts, isolated Node/React smoke results, and genuine `## Thanks` entries only).
 2. Create the GitHub Release pointing to the verified annotated tag (requires user authorization):
    ```sh
    gh release create vX.Y.Z \
      --verify-tag \
      --title "wasmoffice X.Y.Z" \
-     --notes-file docs/releases/X.Y.Z.md
+     --notes-file internal/docs/releases/X.Y.Z.md
    ```
    Do **not** pass tarball asset arguments unless the release explicitly introduces standalone binaries.
-3. Update `docs/p30-sdk-distribution.md` and `apps/website/src/content/docs/{en,zh}/docs/reference/compatibility.md` with the exact published Linux values.
+3. Update `internal/docs/p30-sdk-distribution.md` and `apps/website/src/content/docs/{en,zh}/docs/reference/compatibility.md` with the exact published Linux values.
 4. Run `bun run apps/website/scripts/check-docs.ts && git diff --check`.
-5. Commit and push to `main`. Keep `main` and `release` doc versions aligned—do not leave `README.md`, `docs/`, or `apps/website/` version bumps behind on `main` during future releases; fold those into Step 2 before merging to `release`.
+5. Commit and push `internal/` `main` first, then update the parent gitlink and push root `main`. Keep `main` and `release` doc versions aligned—do not leave `README.md`, `internal/docs/`, or `apps/website/` version bumps behind on `main` during future releases; fold those into Step 2 before merging to `release`.

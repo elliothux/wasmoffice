@@ -9,7 +9,6 @@ pub fn Session::measure_text_range(
   start_utf16 : Int32,
   end_utf16 : Int32,
   probe? : @layout.TextProbe,
-  profile? : Map[String, String],
 ) -> Array[Json] raise @failure.Failure {
   self.check()
   let slide_count = self.slides.length()
@@ -58,56 +57,11 @@ pub fn Session::measure_text_range(
     None => @layout.TextProbe::new()
   }
   defer (if owns_probe { effective_probe.close() })
-  let base_profile = profile.unwrap_or(Map([]))
-  let render_profile = base_profile.copy()
-  let loaded_fonts = effective_probe.font_info()
-  if !loaded_fonts.is_empty() {
-    let fallback_id = loaded_fonts[0].identity
-    for key in slide_font_keys([slide]) {
-      let base_family = key
-        .split("|")
-        .next()
-        .map(v => v.to_owned())
-        .unwrap_or(key)
-      match @layout.font_profile_identity(base_profile, key) {
-        Some(identity) => {
-          let resolved_ok = try {
-            ignore(effective_probe.font_index(identity))
-            true
-          } catch {
-            _ => false
-          }
-          if !resolved_ok {
-            render_profile[key] = fallback_id
-          }
-        }
-        None => {
-          let mut found_id : String? = None
-          for idx in 0..<loaded_fonts.length() {
-            let info = loaded_fonts[idx]
-            let loaded_family = effective_probe.font_family(idx) catch {
-              _ => ""
-            }
-            if info.identity == key ||
-              (
-                !loaded_family.is_empty() &&
-                loaded_family.to_lower() == base_family.to_lower()
-              ) {
-              found_id = Some(info.identity)
-              break
-            }
-          }
-          render_profile[key] = found_id.unwrap_or(fallback_id)
-        }
-      }
-    }
-  }
   let (_, texts, _) = paint_slide(
     slide,
     self.width,
     self.height,
     effective_probe,
-    render_profile,
     self.tile_sizes(slide),
     missing_glyphs=true,
   )

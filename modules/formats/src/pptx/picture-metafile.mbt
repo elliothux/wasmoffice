@@ -219,12 +219,11 @@ fn positioned_picture_metafile(
   object : Object,
   geometry : Geometry,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   let width = geometry.width
   let height = geometry.height
   let crop = object.crop
-  let paint = file.positioned(width, height, probe, profile)
+  let paint = file.positioned(width, height, probe)
   // Duotone is a picture effect, so Canvas samples the recolored vector in its image frame.
   if object.source
     .child("blipFill", uri=presentation_uri)

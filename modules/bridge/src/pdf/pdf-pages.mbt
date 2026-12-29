@@ -169,7 +169,6 @@ let page_handlers : Map[
       check_pdf_pages(command.pages),
       command.format,
       context.probe,
-      command.profile.value,
       decoded=context.images,
     )
     let result : @proto.PdfExportOutput = {
@@ -225,7 +224,6 @@ let page_handlers : Map[
       command.revision.value,
       command.page,
       context.probe,
-      command.profile.value,
       context.images,
       activate=command.activate.unwrap_or(true),
       reuse=command.reuse.unwrap_or(false),

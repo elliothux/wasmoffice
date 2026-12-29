@@ -406,13 +406,7 @@ test "R11 P2 #5 and #6 viewport restores custom height and fetches rows revealed
   }
   ignore(probe.add_font(font_bytes, "latin"))
   let vp = s.viewport(
-    "xl/worksheets/sheet1.xml",
-    0.0,
-    1200.0,
-    400.0,
-    200.0,
-    probe,
-    Map([("Calibri", "latin")]),
+    "xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 200.0, probe,
   )
   let grid = s.grid.unwrap()
   assert_eq(grid.dimensions.rows.size(86), 48.0)

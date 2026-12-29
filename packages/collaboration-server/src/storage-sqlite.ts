@@ -88,6 +88,13 @@ export function createSqliteStorage(
     enableForeignKeyConstraints: true,
     readBigInts: true,
   });
+  // Node 24.0.0 ignores readBigInts in DatabaseSyncOptions; enforce per statement.
+  const rawPrepare = db.prepare.bind(db);
+  db.prepare = (sql: string) => {
+    const stmt = rawPrepare(sql);
+    stmt.setReadBigInts(true);
+    return stmt;
+  };
   db.exec(`PRAGMA journal_mode = WAL;`);
   db.exec(`PRAGMA synchronous = ${synchronous};`);
   db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs};`);

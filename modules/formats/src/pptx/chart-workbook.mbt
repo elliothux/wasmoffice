@@ -59,7 +59,6 @@ fn Session::edit_chart_workbook(
   range : String,
   values : Array[Array[String]],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.mode == "object" && self.selection.objects is [id] else {
     @failure.reject("invalid-chart", "Select one chart to edit its workbook")
@@ -107,7 +106,7 @@ fn Session::edit_chart_workbook(
   guard changed.chart is Some(resource) && changed.geometry is Some(geometry) else {
     @failure.reject("invalid-chart", changed.diagnostic)
   }
-  ignore(resource.paint(geometry.width, geometry.height, probe, profile))
+  ignore(resource.paint(geometry.width, geometry.height, probe))
   slides[index] = slide
   self.commit_slides(
     self.main,

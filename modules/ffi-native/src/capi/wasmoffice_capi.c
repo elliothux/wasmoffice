@@ -69,7 +69,7 @@ static pthread_mutex_t g_mbt_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
 static int g_initialized = 0;
-static char g_sdk_version[64] = "0.0.5";
+static char g_sdk_version[64] = "0.0.6";
 
 static void init_runtime(void) {
   moonbit_init();

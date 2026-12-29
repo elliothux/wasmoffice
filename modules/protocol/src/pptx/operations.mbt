@@ -39,7 +39,6 @@ pub(all) struct ExportPptxPdfRequest {
   revision : @common.RequestInt
   all : Bool
   hidden : Bool
-  profile : @common.RequestProfile
   paper : PptxPrintPaperInput?
   outputBytes : @common.RequestInt?
 }
@@ -56,7 +55,6 @@ pub(all) struct ReplaceAllPptxRequest {
   slide : String?
   matchCase : Bool?
   wholeWord : Bool?
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -153,6 +151,49 @@ pub fn operations() -> Array[@common.OperationSpec] {
       visibility=InternalTransport,
       access=Lifecycle,
       revision=ExplicitRevision,
+    ),
+    pop(
+      "setFontCatalog",
+      "SetFontCatalogRequest",
+      "SetFontCatalogResult",
+      visibility=InternalTransport,
+      access=Lifecycle,
+    ),
+    pop(
+      "setFontPolicy",
+      "SetFontPolicyRequest",
+      "FontSnapshotResult",
+      visibility=InternalTransport,
+      access=Lifecycle,
+    ),
+    pop(
+      "getFontSnapshot",
+      "EmptyRequest",
+      "FontSnapshotResult",
+      visibility=InternalTransport,
+      access=Lifecycle,
+    ),
+    pop(
+      "supplyFontResource",
+      "SupplyFontResourceRequest",
+      "SupplyFontResourceResult",
+      visibility=InternalTransport,
+      access=Lifecycle,
+      attachments=[{ field: "bytes", limit: "fileBytes", }],
+    ),
+    pop(
+      "resumeFontOperation",
+      "FontOperationRequest",
+      "FontResumeResult",
+      visibility=InternalTransport,
+      access=Lifecycle,
+    ),
+    pop(
+      "cancelFontOperation",
+      "FontOperationRequest",
+      "CancelFontOperationResult",
+      visibility=InternalTransport,
+      access=Lifecycle,
     ),
     pop(
       "startPptxReader",

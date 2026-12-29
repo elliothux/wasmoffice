@@ -1,10 +1,20 @@
+export { WasmOfficeEditorElementBase } from "./element-base.js";
 export {
   DEFAULT_TAG_NAME,
   WasmOfficeEditorElement,
   registerWasmOfficeEditor,
 } from "./wasmoffice-editor.js";
+export {
+  DEFAULT_IMPORT_DIALOG_TAG_NAME,
+  WasmOfficeImportDialogElement,
+  registerWasmOfficeImportDialog,
+} from "./import-dialog-element.js";
+export { deriveExternalImportNoticeModel } from "@wasmoffice/ui/import-notice-model";
 export type {
   CommandState,
+  CreateEditableCopyHandler,
+  DeriveExternalImportNoticeOptions,
+  DerivedExternalImportNotice,
   EditorCommandApi,
   EditorFormat,
   EditorMode,
@@ -17,6 +27,9 @@ export type {
   ElementSnapshot,
   ElementTheme,
   EngineMode,
+  ExternalImportDifferenceItem,
+  ExternalImportNotice,
+  ExternalImportNoticeDialogProps,
   Locale,
   MountedSnapshot,
   ObservedAttribute,
@@ -31,6 +44,7 @@ export type {
   WasmOfficeChangeDetail,
   WasmOfficeCommandDetail,
   WasmOfficeErrorDetail,
+  WasmOfficeImportDetail,
   WasmOfficeReadyDetail,
   WebHostPlugin,
 } from "./types.js";

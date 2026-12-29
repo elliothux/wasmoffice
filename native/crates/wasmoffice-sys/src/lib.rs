@@ -6,6 +6,7 @@
 
 use libc::c_char;
 
+pub const WASMOFFICE_ABI_VERSION: i32 = 20;
 pub const WASMOFFICE_INPUT_BYTE_BUDGET: usize = 268_435_456;
 
 #[repr(C)]

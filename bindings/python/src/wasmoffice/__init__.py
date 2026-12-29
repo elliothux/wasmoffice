@@ -1,4 +1,4 @@
-"""Public Python SDK interface for WasmOffice (ABI 19, SDK 0.0.5)."""
+"""Public Python SDK interface for WasmOffice (ABI 20, SDK 0.0.6)."""
 
 from . import protocol_generated as protocol
 from ._native import EXPECTED_ABI_VERSION, EXPECTED_SDK_VERSION, WASMOFFICE_INPUT_BYTE_BUDGET
@@ -20,22 +20,27 @@ from .errors import (
     WasmOfficeError,
 )
 from .session import (
+    DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE,
     BytesRangeReader,
     DocumentSession,
     FileRangeReader,
+    FontPackSource,
+    FontPendingEnvelope,
     ImportResult,
     RangeReader,
     atomic_write_bytes,
     create_document,
     import_external,
     inspect,
-    load_font_dir,
+    is_font_pending_envelope,
+    load_font_pack,
     open_document,
+    parse_pending_envelope,
     parse_range_required,
     verify_output_bytes,
 )
 
-__version__ = "0.0.5"
+__version__ = "0.0.6"
 
 __all__ = [
     "BudgetExceededError",
@@ -43,11 +48,14 @@ __all__ = [
     "CancelToken",
     "CancelledError",
     "ClosedSessionError",
+    "DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE",
     "DocumentSession",
     "EXPECTED_ABI_VERSION",
     "EXPECTED_SDK_VERSION",
     "ErrorKind",
     "FileRangeReader",
+    "FontPackSource",
+    "FontPendingEnvelope",
     "ImportResult",
     "InputError",
     "InternalError",
@@ -66,8 +74,10 @@ __all__ = [
     "create_document",
     "import_external",
     "inspect",
-    "load_font_dir",
+    "is_font_pending_envelope",
+    "load_font_pack",
     "open_document",
+    "parse_pending_envelope",
     "parse_range_required",
     "protocol",
     "verify_output_bytes",

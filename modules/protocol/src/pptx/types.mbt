@@ -2,7 +2,6 @@
 /// Request payload for `layoutPptx`.
 #derive(@json.FromJson)
 pub(all) struct LayoutPptxRequest {
-  profile : @common.RequestProfile
   encodedImages : Bool?
 }
 
@@ -32,7 +31,6 @@ pub(all) struct PrintLayoutPptxRequest {
   revision : @common.RequestInt
   all : Bool
   hidden : Bool
-  profile : @common.RequestProfile
   paper : PptxPrintPaperInput?
 }
 
@@ -131,7 +129,6 @@ pub extend PreviewKeysPptxRequest with @json.FromJson::{from_json}
 pub(all) struct PreviewPptxRequest {
   revision : @common.RequestInt
   slide : String
-  profile : @common.RequestProfile
   currentImages : Bool?
 }
 
@@ -146,7 +143,6 @@ pub(all) struct PreviewCropPptxRequest {
   revision : @common.RequestInt
   slide : String
   crop : Array[@common.RequestNumber]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -160,7 +156,6 @@ pub(all) struct PreviewOpacityPptxRequest {
   slide : String
   action : String
   opacity : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -172,7 +167,6 @@ pub extend PreviewOpacityPptxRequest with @json.FromJson::{from_json}
 pub(all) struct PreviewShapeAdjustmentPptxRequest {
   revision : @common.RequestInt
   slide : String
-  profile : @common.RequestProfile
   name : String
   value : @common.RequiredNullable[@common.RequestNumber]
 }
@@ -211,7 +205,6 @@ pub(all) struct EditPptxSlidesRequest {
   revision : @common.RequestInt
   slide : String
   change : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -223,7 +216,6 @@ pub extend EditPptxSlidesRequest with @json.FromJson::{from_json}
 pub(all) struct EditPptxObjectsRequest {
   revision : @common.RequestInt
   change : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -251,7 +243,6 @@ pub extend SelectPptxRequest with @json.FromJson::{from_json}
 pub(all) struct ReplacePptxRequest {
   revision : @common.RequestInt
   text : String
-  profile : @common.RequestProfile
   candidateId : @common.RequestInt?
   inputGroup : @common.RequestInt?
 }
@@ -265,7 +256,6 @@ pub extend ReplacePptxRequest with @json.FromJson::{from_json}
 pub(all) struct DeletePptxRequest {
   revision : @common.RequestInt
   backward : Bool
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -277,7 +267,6 @@ pub extend DeletePptxRequest with @json.FromJson::{from_json}
 pub(all) struct DateTimePptxRequest {
   revision : @common.RequestInt
   dateTime : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -289,7 +278,6 @@ pub extend DateTimePptxRequest with @json.FromJson::{from_json}
 pub(all) struct PastePptxFragmentRequest {
   revision : @common.RequestInt
   fragment : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -365,7 +353,6 @@ pub(all) struct ReplacePptxMatchesRequest {
   options : PptxFindOptions
   replacement : String
   index : @common.RequiredNullable[@common.RequestInt]?
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -394,7 +381,6 @@ pub(all) struct ImportPptxSlidesRequest {
   bytes : @common.AttachmentSlot
   indices : Array[@common.RequestInt]
   after : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -458,7 +444,6 @@ pub(all) struct PptxTableDividerDragRequest {
   candidateId : @common.RequestInt
   dx : @common.RequestNumber
   dy : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -489,7 +474,6 @@ pub(all) struct CommitPptxFrameRequest {
   y : @common.RequestNumber
   width : @common.RequestNumber
   height : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -529,7 +513,6 @@ pub(all) struct CommitPptxDragRequest {
   shift : Bool?
   center : Bool?
   tolerance : @common.RequestNumber?
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -549,7 +532,6 @@ pub(all) struct PreviewPointerPptxRequest {
   shift : Bool?
   center : Bool?
   tolerance : @common.RequestNumber?
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -561,7 +543,6 @@ pub extend PreviewPointerPptxRequest with @json.FromJson::{from_json}
 pub(all) struct FinishPptxRequest {
   revision : @common.RequestInt
   candidateId : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -584,7 +565,6 @@ pub extend CancelPptxRequest with @json.FromJson::{from_json}
 pub(all) struct LayoutShowPptxRequest {
   revision : @common.RequestInt
   time : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|

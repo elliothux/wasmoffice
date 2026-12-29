@@ -19,7 +19,6 @@ pub(all) struct ReadPptxScopeRequest {
   objectId : String?
   selection : Bool?
   includeHidden : Bool?
-  profile : @common.RequestProfile?
   pagination : @common.ScopePagination?
 }
 
@@ -32,7 +31,6 @@ pub extend ReadPptxScopeRequest with @json.FromJson::{from_json}
 pub(all) struct AuditPptxRequest {
   revision : @common.RequestInt
   slide : String?
-  profile : @common.RequestProfile?
   budget : @common.AuditBudget?
 }
 

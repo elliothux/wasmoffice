@@ -206,7 +206,6 @@ fn Pagination::square_lines(
   self : Pagination,
   probe : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   start : Int32,
   first : Bool,
   startPage? : Int32,
@@ -220,13 +219,7 @@ fn Pagination::square_lines(
   let mut first = first
   let frame = self.page_at(page)
   let mut width = frame.width - frame.left - frame.right
-  let mut source = prepare_paragraph(
-    probe,
-    paragraph,
-    profile,
-    width,
-    startOffset=start,
-  )
+  let mut source = prepare_paragraph(probe, paragraph, width, startOffset=start)
   while offset < source.text.length() ||
         lines.is_empty() ||
         source.text.has_suffix("\n") ||
@@ -241,13 +234,7 @@ fn Pagination::square_lines(
     let available = frame.width - frame.left - frame.right
     if width != available {
       width = available
-      source = prepare_paragraph(
-        probe,
-        paragraph,
-        profile,
-        width,
-        startOffset=offset,
-      )
+      source = prepare_paragraph(probe, paragraph, width, startOffset=offset)
     }
     let (item, height) = self.square_row(
       source, paragraph, page, y, offset, first,

@@ -273,7 +273,6 @@ export interface PageLayout extends DrawingBatch {
   reusedParagraphs: number;
   reflowedPages: number;
   reusedPages: number;
-  profile: Record<string, string>;
   semantics: SemanticPage[];
   diagnostics: string[];
   fonts: ShapeBatch["fonts"];

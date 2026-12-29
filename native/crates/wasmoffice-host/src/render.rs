@@ -324,7 +324,6 @@ impl Session {
                 "Inspect and Importer sessions cannot render scenes",
             ));
         }
-        let profile = self.profile();
         let resource_generation = self.resource_generation();
 
         let xlsx_init_sheet = if format == Format::Xlsx {
@@ -359,7 +358,6 @@ impl Session {
                         "width": 90,
                         "height": 45,
                         "reveal": false,
-                        "profile": profile,
                     });
                     let vp = self.call_maybe_ranged(
                         &vp_req,
@@ -389,7 +387,6 @@ impl Session {
                 let mut req = json!({
                     "operation": "renderDocxTarget",
                     "page": page,
-                    "profile": profile,
                     "transparent": request.transparent,
                     "strictFonts": request.strict_fonts,
                 });
@@ -455,7 +452,6 @@ impl Session {
                     "allowHidden": request.allow_hidden,
                     "transparent": request.transparent,
                     "strictFonts": request.strict_fonts,
-                    "profile": profile,
                 });
                 if let Some(r) = rect {
                     req["rect"] = rect_to_json(*r);
@@ -468,7 +464,6 @@ impl Session {
                     "page": page,
                     "transparent": request.transparent,
                     "strictFonts": request.strict_fonts,
-                    "profile": profile,
                     "maxImageBytes": max_image_bytes.min(i32::MAX as usize) as i32,
                     "maxSceneBytes": pdf_limit_cap,
                     "deferFlateDecode": true,
@@ -486,46 +481,42 @@ impl Session {
             }
         };
 
-        let (raw_result, scene_result) = {
-            let mut inner = self.lock_inner()?;
-            let raw = inner.call_maybe_ranged(
-                format,
-                &render_req,
-                &[],
-                source_reader.as_deref_mut(),
-                cancel,
-            )?;
-            let layout_id = if format == Format::Pdf {
-                raw.get("meta")
-                    .and_then(|m| m.get("layoutId"))
-                    .and_then(Value::as_i64)
-                    .filter(|&id| id >= 0)
-            } else {
-                None
-            };
-            let take = (|| -> Result<Vec<u8>, HostError> {
-                if let Some(tok) = cancel {
-                    tok.check()?;
+        let (raw_result, scene_vec) = match self.call_maybe_ranged_raw_outcome(
+            &render_req,
+            &[],
+            source_reader.as_deref_mut(),
+            cancel,
+            Some("sceneSlot"),
+            "Render scene",
+        ) {
+            Ok((raw, Some(scene_vec))) => (raw, scene_vec),
+            Ok((raw, None)) => {
+                if format == Format::Pdf {
+                    if let Some(id) = raw
+                        .get("meta")
+                        .and_then(|m| m.get("layoutId"))
+                        .and_then(Value::as_i64)
+                        .filter(|&id| id >= 0)
+                    {
+                        let _ = self.call_json(
+                            &json!({ "operation": "releasePdfView", "layoutId": id }),
+                            &[],
+                        );
+                    }
                 }
-                let scene_slot = raw
-                    .get("sceneSlot")
-                    .and_then(Value::as_i64)
-                    .and_then(|v| i32::try_from(v).ok())
-                    .ok_or_else(|| {
-                        HostError::input("invalid-scene", "Render response missing sceneSlot")
-                    })?;
-                inner
-                    .take_required_output(scene_slot, "Render scene")
-                    .map_err(|e| HostError::input("invalid-scene", e.message))
-            })();
-            if take.is_err() {
-                if let Some(id) = layout_id {
-                    let _ = inner.call_json(&json!({ "operation": "releasePdfView", "layoutId": id }), &[]);
-                }
+                return Err(HostError::input(
+                    "invalid-scene",
+                    "Render response missing scene bytes",
+                ));
             }
-            (raw, take)
+            Err(err) => {
+                return Err(if matches!(err.code.as_str(), "missing-output-slot" | "missing-output-bytes") {
+                    HostError::input("invalid-scene", err.message)
+                } else {
+                    err
+                });
+            }
         };
-        let scene_vec = scene_result?;
         let meta = raw_result
             .get("meta")
             .filter(|v| v.is_object())
@@ -607,7 +598,6 @@ impl Session {
                     let layout_res = self.call_maybe_ranged(
                         &json!({
                             "operation": "layout",
-                            "profile": profile,
                             "viewPage": page_idx,
                         }),
                         &[],
@@ -632,7 +622,6 @@ impl Session {
                                 "width": refetch_width,
                                 "height": 45,
                                 "reveal": false,
-                                "profile": profile,
                             }),
                             &[],
                             source_reader.as_deref_mut(),
@@ -647,11 +636,9 @@ impl Session {
                             "operation": "previewPptx",
                             "revision": revision,
                             "slide": part,
-                            "profile": profile,
                         }),
                         None => json!({
                             "operation": "layoutPptx",
-                            "profile": profile,
                         }),
                     };
                     let res = self.call_maybe_ranged(
@@ -716,7 +703,6 @@ impl Session {
                             "operation": "renderPdfPage",
                             "revision": revision,
                             "page": page_id,
-                            "profile": profile,
                             "activate": false,
                             "reuse": true,
                         }),

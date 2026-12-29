@@ -1,4 +1,4 @@
-"""Private ctypes loader and ownership wrapper around `wasmoffice.h` (ABI 19)."""
+"""Private ctypes loader and ownership wrapper around `wasmoffice.h` (ABI 20)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from .errors import (
 from .protocol_generated import SDK_PROTOCOL_ABI
 
 EXPECTED_ABI_VERSION: Final[int] = SDK_PROTOCOL_ABI
-EXPECTED_SDK_VERSION: Final[str] = "0.0.5"
+EXPECTED_SDK_VERSION: Final[str] = "0.0.6"
 WASMOFFICE_INPUT_BYTE_BUDGET: Final[int] = 268_435_456
 
 

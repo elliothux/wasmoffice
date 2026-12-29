@@ -5,7 +5,6 @@ import type { PptxGeometry } from "./pptx-objects.js";
 import type { PptxLayout } from "./pptx-output.js";
 
 export interface PptxViewRequest {
-  profile: Record<string, string>;
   knownImages: string[];
   gridScale?: number;
   imageScale?: number;
@@ -51,7 +50,6 @@ export type PptxPreviewRequest = {
   operation: "previewPptxBackground";
   slide: string;
   revision: number;
-  profile: Record<string, string>;
 };
 
 export interface PptxBitmaps {

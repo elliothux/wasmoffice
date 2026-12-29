@@ -170,11 +170,10 @@ fn Session::commit_note_command(
   after : Selection?,
   paragraphs : Array[Int32],
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   let view = { ..self, document: Some(document), parts, }
-  let layout = @layout.paginate(probe, view.flow(), profile, images)
+  let layout = @layout.paginate(probe, view.flow(), images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Note commands require supported document layout",
@@ -215,7 +214,6 @@ pub fn Session::insert_note(
   kind : String,
   text : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -294,7 +292,6 @@ pub fn Session::insert_note(
     Some({ anchor: caret, focus: caret, }),
     [position.paragraph],
     probe~,
-    profile~,
     images~,
   )
 }

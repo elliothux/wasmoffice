@@ -94,7 +94,6 @@ export class PdfReading {
   constructor(
     private readonly client: PdfClient,
     private readonly viewport: HTMLElement,
-    private readonly profile: Record<string, string>,
     private readonly mode: "continuous" | "double",
     private readonly availableWidth: () => number,
     private readonly request: (
@@ -478,7 +477,6 @@ export class PdfReading {
             operation: "renderPdfPage",
             revision: state.revision,
             page: id,
-            profile: this.profile,
             activate: false,
             reuse: true,
           });

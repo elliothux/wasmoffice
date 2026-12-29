@@ -1,4 +1,4 @@
-// Package wasmoffice provides thin cgo bindings over modules/ffi-native/include/wasmoffice.h (ABI 19).
+// Package wasmoffice provides thin cgo bindings over modules/ffi-native/include/wasmoffice.h (ABI 20).
 package wasmoffice
 
 /*
@@ -18,9 +18,9 @@ import (
 
 const (
 	// ExpectedABIVersion is the contracted C ABI version exported by wasmoffice.
-	ExpectedABIVersion int32 = 19
+	ExpectedABIVersion int32 = 20
 	// ExpectedSDKVersion is the contracted SDK version string exported by wasmoffice.
-	ExpectedSDKVersion = "0.0.5"
+	ExpectedSDKVersion = "0.0.6"
 	// InputByteBudget is the cumulative attachment and font byte cap (256 MiB).
 	InputByteBudget = 268435456
 )
@@ -77,7 +77,46 @@ var (
 	initErr  error
 )
 
-// Init initializes the MoonBit native runtime once and strictly enforces ABI 19 and SDK 0.0.5.
+// FontPendingRequest describes a single font resource required by an ABI 20 Pull round.
+type FontPendingRequest struct {
+	RequestID   int32   `json:"requestId"`
+	OperationID int32   `json:"operationId"`
+	SourceKey   string  `json:"sourceKey"`
+	FileID      string  `json:"fileId"`
+	SfntKey     *string `json:"sfntKey,omitempty"`
+	Offset      *uint64 `json:"offset,omitempty"`
+	Length      *uint64 `json:"length,omitempty"`
+	Stage       string  `json:"stage"`
+}
+
+// FontPendingEnvelope describes an ABI 20 Pull suspension payload.
+type FontPendingEnvelope struct {
+	OperationID  int32                `json:"operationId"`
+	CommitPhase  string               `json:"commitPhase"`
+	CatalogEpoch int32                `json:"catalogEpoch"`
+	Requests     []FontPendingRequest `json:"requests"`
+}
+
+// FontPendingError is returned by CallJSON when the runtime pauses for Pull font resources.
+type FontPendingError struct {
+	Pending FontPendingEnvelope
+}
+
+func (e *FontPendingError) Error() string {
+	return fmt.Sprintf("[font:pending] operation %d paused in %s (%d requests)",
+		e.Pending.OperationID, e.Pending.CommitPhase, len(e.Pending.Requests))
+}
+
+// IsFontPendingError extracts a FontPendingEnvelope if err represents an ABI 20 Pull suspension.
+func IsFontPendingError(err error) (*FontPendingEnvelope, bool) {
+	var pendingErr *FontPendingError
+	if errors.As(err, &pendingErr) {
+		return &pendingErr.Pending, true
+	}
+	return nil, false
+}
+
+// Init initializes the MoonBit native runtime once and strictly enforces ABI 20 and SDK 0.0.6.
 func Init() error {
 	initOnce.Do(func() {
 		st := C.wasmoffice_init()
@@ -233,9 +272,10 @@ func copyAndFreeOwned(owned *C.wasmoffice_owned_bytes_t) []byte {
 
 func parseEnvelope(raw []byte) (json.RawMessage, error) {
 	var env struct {
-		OK    bool            `json:"ok"`
-		Value json.RawMessage `json:"value"`
-		Error *struct {
+		OK      bool                 `json:"ok"`
+		Value   json.RawMessage      `json:"value"`
+		Pending *FontPendingEnvelope `json:"pending"`
+		Error   *struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 			Part    string `json:"part"`
@@ -251,6 +291,9 @@ func parseEnvelope(raw []byte) (json.RawMessage, error) {
 		}
 		return env.Value, nil
 	}
+	if env.Pending != nil {
+		return nil, &FontPendingError{Pending: *env.Pending}
+	}
 	if env.Error != nil {
 		return nil, &Error{
 			Kind:    "input",
@@ -263,7 +306,7 @@ func parseEnvelope(raw []byte) (json.RawMessage, error) {
 	return nil, &Error{
 		Kind:    "internal",
 		Code:    "invalid-bridge-envelope",
-		Message: "Bridge response missing ok/error envelope",
+		Message: "Bridge response missing ok/error/pending envelope",
 		Offset:  -1,
 	}
 }
@@ -389,4 +432,72 @@ func (s *Session) TakeOutput(slot int32) ([]byte, bool, error) {
 	}
 	data := copyAndFreeOwned(&owned)
 	return data, found != 0, nil
+}
+
+// SetFontCatalog registers a v1 fonts.manifest.json source on the session.
+func (s *Session) SetFontCatalog(sourceKey, kind, manifestJSON, trust string) (json.RawMessage, error) {
+	req := map[string]any{
+		"operation":    "setFontCatalog",
+		"sourceKey":    sourceKey,
+		"kind":         kind,
+		"manifestJson": manifestJSON,
+	}
+	if trust != "" {
+		req["trust"] = trust
+	}
+	return s.CallJSON(req)
+}
+
+// SetFontPolicy updates font resolution policy and optional elastic budget overrides.
+func (s *Session) SetFontPolicy(policy map[string]any) (json.RawMessage, error) {
+	req := make(map[string]any, len(policy)+1)
+	for k, v := range policy {
+		req[k] = v
+	}
+	req["operation"] = "setFontPolicy"
+	return s.CallJSON(req)
+}
+
+// GetFontSnapshot returns the session's current font catalog and residency snapshot.
+func (s *Session) GetFontSnapshot() (json.RawMessage, error) {
+	return s.CallJSON(map[string]any{"operation": "getFontSnapshot"})
+}
+
+// SupplyFontResource supplies fetched bytes or an unavailable status for a pending Pull request.
+func (s *Session) SupplyFontResource(operationID, requestID int32, status string, fontBytes []byte, reason string) (json.RawMessage, error) {
+	req := map[string]any{
+		"operation":   "supplyFontResource",
+		"operationId": operationID,
+		"requestId":   requestID,
+		"status":      status,
+	}
+	var atts [][]byte
+	if fontBytes != nil {
+		req["bytes"] = 0
+		atts = append(atts, fontBytes)
+	}
+	if reason != "" {
+		req["reason"] = reason
+	}
+	return s.CallJSON(req, atts...)
+}
+
+// ResumeFontOperation resumes a suspended Pull operation and returns either the final value or the next pending round.
+func (s *Session) ResumeFontOperation(operationID int32) (json.RawMessage, *FontPendingEnvelope, error) {
+	val, err := s.CallJSON(map[string]any{
+		"operation":   "resumeFontOperation",
+		"operationId": operationID,
+	})
+	if pending, ok := IsFontPendingError(err); ok {
+		return nil, pending, nil
+	}
+	return val, nil, err
+}
+
+// CancelFontOperation cancels an active Pull operation on the session.
+func (s *Session) CancelFontOperation(operationID int32) (json.RawMessage, error) {
+	return s.CallJSON(map[string]any{
+		"operation":   "cancelFontOperation",
+		"operationId": operationID,
+	})
 }

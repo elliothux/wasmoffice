@@ -125,7 +125,6 @@ pub fn Session::set_theme_fonts(
   revision : Int32,
   fonts : Array[ThemeFontEdit],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   guard !fonts.is_empty() && fonts.length() <= 6 else {
@@ -223,7 +222,7 @@ pub fn Session::set_theme_fonts(
         continue
       }
       checked[key] = true
-      guard @layout.font_profile_identity(profile, key) is Some(identity) else {
+      guard probe.resolve_font_identity(key) is Some(identity) else {
         @failure.reject("missing-font", "Missing theme font profile: " + key)
       }
       ignore(probe.font_index(identity))

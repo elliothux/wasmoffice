@@ -219,6 +219,7 @@ fn WordTree::number(
 priv struct RunStyle {
   family : String
   fonts : FontBindings
+  language : String
   size : Double
   kerning : Double?
   spacing : Double
@@ -309,6 +310,7 @@ fn run_properties(
   {
     family,
     fonts,
+    language: base.language,
     size,
     kerning,
     spacing: tree
@@ -514,7 +516,9 @@ fn Session::styles(
     fonts: {
       slots: Map([]),
       hint: "default",
+      val_language: "",
       language: "",
+      bidi_language: "",
       breakLanguage: "",
       complex: false,
       rtl: false,
@@ -522,6 +526,7 @@ fn Session::styles(
       italic: false,
       size: 10,
     },
+    language: "",
     size: 10,
     kerning: None,
     color: "auto",

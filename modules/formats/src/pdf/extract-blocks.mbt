@@ -322,7 +322,7 @@ fn PdfSession::extract_page_blocks_data(
   let supplied = @layout.TextProbe::new()
   defer supplied.close()
   let images_store = @layout.Images::new()
-  let display = self.build_display(page.id, supplied, Map([]), images_store)
+  let display = self.build_display(page.id, supplied, images_store)
   defer {
     display.probe.close()
     images_store.clear()

@@ -9,13 +9,14 @@ use sha2::{Digest, Sha256};
 use tiny_skia::Pixmap;
 
 use crate::budget::{RenderOutput, WorkingSetTracker, validate_and_estimate_render};
+use crate::chart_cache::ChartTileCache;
 use crate::cursor::{
-    DrawCommand, SceneMatrix, SceneRect, decode_node_commands, decode_region_commands,
+    DrawCommand, RasterMode, SceneMatrix, SceneRect, decode_node_commands, decode_region_commands,
     parse_scene_index,
 };
 use crate::error::RasterError;
 use crate::executor::{
-    ExecContext, ExecuteOptions, encode_tracked_output, execute_commands,
+    ExecContext, ExecuteOptions, RegionHints, encode_tracked_output, execute_commands,
     render_commands_to_pixmap_tracked, resolve_dimensions, validate_png_encode_working_set,
 };
 use crate::surface::{RasterSurface, RenderBackground};
@@ -76,6 +77,9 @@ struct CacheEntry {
     key: CacheKey,
     region_width: f64,
     region_height: f64,
+    stroke_raster: RasterMode,
+    glyph_raster: RasterMode,
+    backing_clip: bool,
     preamble_hash: [u8; 32],
     trailer_hash: [u8; 32],
     pixmap: Pixmap,
@@ -205,6 +209,14 @@ impl SceneCache {
         let preamble_hash = hash_bytes(&scene_bytes[preamble_range.clone()]);
         let trailer_hash = hash_bytes(&scene_bytes[trailer_range.clone()]);
 
+        let hints = RegionHints {
+            width: header.width,
+            height: header.height,
+            stroke_raster: header.stroke_raster,
+            glyph_raster: header.glyph_raster,
+            backing_clip: header.backing_clip,
+        };
+
         // 1. Check for exact full cache hit.
         if let Some(existing) = self.entries.get(&key.session_id) {
             let can_reuse_base = existing.key.resource_generation == key.resource_generation
@@ -214,6 +226,9 @@ impl SceneCache {
                 && existing.key.background == key.background
                 && existing.region_width == header.width
                 && existing.region_height == header.height
+                && existing.stroke_raster == header.stroke_raster
+                && existing.glyph_raster == header.glyph_raster
+                && existing.backing_clip == header.backing_clip
                 && existing.preamble_hash == preamble_hash
                 && existing.trailer_hash == trailer_hash;
 
@@ -263,6 +278,7 @@ impl SceneCache {
                         scale_y,
                         options,
                         target,
+                        hints,
                     )? {
                         let (bytes, encode_peak) =
                             encode_cached_pixmap(&pixmap, scene_bytes.len() as u64, options)?;
@@ -277,6 +293,9 @@ impl SceneCache {
                                 key: stored_key,
                                 region_width: header.width,
                                 region_height: header.height,
+                                stroke_raster: header.stroke_raster,
+                                glyph_raster: header.glyph_raster,
+                                backing_clip: header.backing_clip,
                                 preamble_hash,
                                 trailer_hash,
                                 pixmap,
@@ -300,6 +319,7 @@ impl SceneCache {
 
         // 3. Full render fallback. Validate and decode everything before mutating cache.
         let commands = decode_region_commands(scene_bytes, &index, options.region_index, target)?;
+        let mut chart_cache = ChartTileCache::new();
         let (pixmap, tracker) = render_commands_to_pixmap_tracked(
             &commands,
             width,
@@ -309,6 +329,8 @@ impl SceneCache {
             options,
             target,
             scene_bytes.len() as u64,
+            hints,
+            &mut chart_cache,
         )?;
         let (bytes, peak) =
             encode_tracked_output(&pixmap, options.output, options.limits, &tracker)?;
@@ -323,6 +345,9 @@ impl SceneCache {
                 key: stored_key,
                 region_width: header.width,
                 region_height: header.height,
+                stroke_raster: header.stroke_raster,
+                glyph_raster: header.glyph_raster,
+                backing_clip: header.backing_clip,
                 preamble_hash,
                 trailer_hash,
                 pixmap,
@@ -449,6 +474,7 @@ fn try_incremental_redraw(
     scale_y: f64,
     options: &ExecuteOptions<'_>,
     target: &str,
+    hints: RegionHints,
 ) -> Result<Option<(Pixmap, u64)>, RasterError> {
     let w = base_pixmap.width() as i32;
     let h = base_pixmap.height() as i32;
@@ -466,7 +492,21 @@ fn try_incremental_redraw(
         node_commands.push(cmds);
     }
 
-    let mut surface = RasterSurface::from_pixmap(base_pixmap.clone(), None)?;
+    let base_bytes = u64::from(base_pixmap.width())
+        .checked_mul(u64::from(base_pixmap.height()))
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| RasterError::LimitExceeded("surface bytes overflows".into()))?;
+    let tracker = Arc::new(Mutex::new(WorkingSetTracker::new(
+        options.limits.max_working_set_bytes,
+    )?));
+    {
+        let mut guard = tracker
+            .lock()
+            .map_err(|_| RasterError::InvalidOperation("tracker lock poisoned".into()))?;
+        guard.reserve(scene_bytes.len() as u64, "scene")?;
+        guard.reserve(base_bytes, "base-pixmap")?;
+    }
+    let mut surface = RasterSurface::from_pixmap(base_pixmap.clone(), Some(tracker.clone()))?;
     surface.clear_rect(dirty_rect, options.background);
     surface.clip_rect = dirty_rect;
     surface.transform = SceneMatrix {
@@ -477,12 +517,16 @@ fn try_incremental_redraw(
         e: 0.0,
         f: 0.0,
     };
+    let mut chart_cache = ChartTileCache::new();
     let mut ctx = ExecContext::new(
         target,
         options.outlines,
         options.images,
         options.limits,
         options.cancel,
+        hints,
+        None,
+        &mut chart_cache,
     );
     for cmds in &node_commands {
         let depth_before = surface.stack_depth();
@@ -491,6 +535,9 @@ fn try_incremental_redraw(
             return Ok(None);
         }
     }
-    let peak = u64::from(base_pixmap.width()) * u64::from(base_pixmap.height()) * 4 * 2;
+    let peak = tracker
+        .lock()
+        .map_err(|_| RasterError::InvalidOperation("tracker lock poisoned".into()))?
+        .peak_bytes();
     Ok(Some((surface.pixmap.clone(), peak)))
 }

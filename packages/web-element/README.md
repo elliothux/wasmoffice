@@ -1,8 +1,31 @@
 # @wasmoffice/web-element
 
-Framework-agnostic `<wasmoffice-editor>` Custom Element wrapping WasmOffice DOCX, XLSX, PPTX, and PDF editors behind a single open ShadowRoot. React 19 is included as a direct dependency so Vue, Svelte, Solid, Angular, and plain HTML apps do not install React manually.
+Framework-agnostic Custom Elements wrapping WasmOffice DOCX, XLSX, PPTX, and PDF editors behind an open ShadowRoot. React 19 is included as a direct dependency so plain HTML, Angular, and other hosts do not install React manually.
 
-## Usage
+For Vue 3, Svelte 5, and Solid apps with idiomatic components matching `@wasmoffice/react`, prefer `@wasmoffice/vue`, `@wasmoffice/svelte`, and `@wasmoffice/solid`.
+
+## Format-Isolated Usage
+
+Import a single format entrypoint so bundlers emit only that format's code and runtime assets:
+
+```ts
+import { registerPptxEditor } from "@wasmoffice/web-element/pptx";
+
+registerPptxEditor();
+```
+
+```html
+<wasmoffice-pptx-editor theme="light" locale="en-US"></wasmoffice-pptx-editor>
+```
+
+Available format-isolated subpaths:
+
+- `@wasmoffice/web-element/docx` (`<wasmoffice-docx-editor>`)
+- `@wasmoffice/web-element/xlsx` (`<wasmoffice-xlsx-editor>`)
+- `@wasmoffice/web-element/pptx` (`<wasmoffice-pptx-editor>`)
+- `@wasmoffice/web-element/pdf` (`<wasmoffice-pdf-editor>`)
+
+## Multi-Format Usage
 
 ```ts
 import { registerWasmOfficeEditor } from "@wasmoffice/web-element";
@@ -18,8 +41,4 @@ registerWasmOfficeEditor();
 ></wasmoffice-editor>
 ```
 
-Framework type entrypoints:
-
-- `@wasmoffice/web-element/vue`
-- `@wasmoffice/web-element/svelte`
-- `@wasmoffice/web-element/solid`
+Documentation: https://wasmoffice.dev/en/docs/sdks/web/

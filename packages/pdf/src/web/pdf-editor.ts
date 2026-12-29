@@ -193,7 +193,7 @@ export class PdfEditor {
     const current = this.view.state.revision;
     if (revision !== undefined && current !== revision)
       throw new Error("PDF thumbnail is stale");
-    return pdfThumbnail(this.client, current, page, this.profile, signal);
+    return pdfThumbnail(this.client, current, page, signal);
   }
   private readonly drafts = new PdfDraftSession();
   get propertyDraft(): PdfDraftState | undefined {
@@ -321,7 +321,6 @@ export class PdfEditor {
     private readonly client: PdfClient,
     state: PdfQuery,
     root: HTMLElement,
-    private readonly profile: Record<string, string>,
   ) {
     this.inputLimits = client.inputLimits();
     this.objectDrag = new PdfObjectDrag({
@@ -363,7 +362,7 @@ export class PdfEditor {
       revision: () => this.view.state.revision,
       layoutId: () => this.view.layout?.id ?? 0,
     });
-    this.view = new PdfView(client, state, root, profile, {
+    this.view = new PdfView(client, state, root, {
       inputState: () => this.inputState(),
       marqueeActive: () => this.marquee?.active ?? false,
       pauseChanged: () => this.pauseChanged(),
@@ -387,7 +386,7 @@ export class PdfEditor {
       onComplete: (mode, rect) => this.applyMarquee(mode, rect),
       onChange: () => this.view.publish(),
     });
-    this.operations = createPdfOperations(this.client, this.profile, {
+    this.operations = createPdfOperations(this.client, {
       state: () => this.view.state,
       view: () => ({
         layout: this.view.layout,
@@ -408,7 +407,7 @@ export class PdfEditor {
         this.view.publish();
       },
     });
-    this.ocrSignatures = createPdfOcrSignatures(this.client, this.profile, {
+    this.ocrSignatures = createPdfOcrSignatures(this.client, {
       documentId: () => this.getSnapshot().documentId,
       state: () => this.view.state,
       hasUnsavedEdits: () => this.getSnapshot().modified,
@@ -433,9 +432,7 @@ export class PdfEditor {
         !this.applying &&
         (!this.draft || (this.draft.kind === "field" && !this.drafts.dirty)),
       setValue: (field, value) =>
-        this.commit((revision) =>
-          pdfFieldValueCommand(revision, field, value, profile),
-        ),
+        this.commit((revision) => pdfFieldValueCommand(revision, field, value)),
       changed: () => this.view.publish(),
       report: this.view.report,
     });
@@ -449,7 +446,6 @@ export class PdfEditor {
   static async create(
     root: HTMLElement,
     client: PdfClient,
-    profile: Record<string, string> = {},
     signal?: AbortSignal,
   ): Promise<PdfEditor> {
     signal?.throwIfAborted();
@@ -457,7 +453,6 @@ export class PdfEditor {
       client,
       await client.execute({ operation: "queryPdf" }),
       root,
-      profile,
     );
     try {
       await editor.view.refresh(true);
@@ -555,7 +550,6 @@ export class PdfEditor {
         operation: "pdfObjects",
         revision: this.view.state.revision,
         page: this.view.state.page,
-        profile: this.profile,
       });
       const target = query.objects.find((item) => item.id === draft?.id);
       if (!draft || !target || target.kind !== "image" || target.readOnlyReason)
@@ -619,15 +613,12 @@ export class PdfEditor {
     return this.beginDraft(() => noteDraft(this.view.state, x, y));
   }
   beginText(role: PdfTextSpec["role"] = "text"): Promise<void> {
-    return this.beginDraft(() =>
-      textDraft(this.view.state, this.profile, role),
-    );
+    return this.beginDraft(() => textDraft(this.view.state, role));
   }
   async objects() {
     return this.view.enqueue(() =>
       this.client.execute({
         operation: "pdfObjects",
-        profile: this.profile,
         revision: this.view.state.revision,
         page: this.view.state.page,
       }),
@@ -640,7 +631,6 @@ export class PdfEditor {
       throw new Error("Choose a PDF object");
     return this.commit((revision) => ({
       operation: "deletePdfObject",
-      profile: this.profile,
       revision,
       page: draft.page,
       object: draft.id,
@@ -662,7 +652,6 @@ export class PdfEditor {
     try {
       return await this.commit((revision) => ({
         operation: "insertPdfRaster",
-        profile: this.profile,
         revision,
         page,
         bytes,
@@ -691,13 +680,7 @@ export class PdfEditor {
   }
   beginField(kind: PdfFieldDesign["kind"]): Promise<void> {
     return this.beginDraft(
-      () =>
-        fieldDraft(
-          this.view.state,
-          this.profile,
-          kind,
-          this.inputLimits.textUnits,
-        ),
+      () => fieldDraft(this.view.state, kind, this.inputLimits.textUnits),
       "field-name",
     );
   }
@@ -784,12 +767,8 @@ export class PdfEditor {
   }
   private async chooseNow(value: string): Promise<void> {
     this.drafts.choose(
-      await propertyDraft(
-        value,
-        this.view.state,
-        this.client,
-        this.profile,
-        (page) => this.view.paint(page),
+      await propertyDraft(value, this.view.state, this.client, (page) =>
+        this.view.paint(page),
       ),
     );
     this.showDraft();
@@ -890,7 +869,6 @@ export class PdfEditor {
           x,
           y,
           revision,
-          this.profile,
           pdfDraftExtras(draft, value, spec, this.inputLimits),
         ),
       );
@@ -923,16 +901,25 @@ export class PdfEditor {
     return this.inline.dirty && !this.inline.composing;
   }
   async save(): Promise<EditorOutput> {
-    if (this.inline.dirty || this.inline.pending) await this.inline.flush();
-    if (!this.applying) this.checkDraft();
-    if (this.drafts.composing)
-      throw new Error("Finish or cancel composition before saving");
-    const applicationDone = this.applicationDone;
-    return this.view.enqueue(async () => {
-      await applicationDone;
-      this.checkDraft();
-      return savePdfOutput(this.client, this.view.state, this.view.observable);
-    }, true);
+    try {
+      if (this.inline.dirty || this.inline.pending) await this.inline.flush();
+      if (!this.applying) this.checkDraft();
+      if (this.drafts.composing)
+        throw new Error("Finish or cancel composition before saving");
+      const applicationDone = this.applicationDone;
+      return await this.view.enqueue(async () => {
+        await applicationDone;
+        this.checkDraft();
+        return savePdfOutput(
+          this.client,
+          this.view.state,
+          this.view.observable,
+        );
+      }, true);
+    } catch (error) {
+      this.client.takeHostSave();
+      throw error;
+    }
   }
   async close(): Promise<void> {
     try {

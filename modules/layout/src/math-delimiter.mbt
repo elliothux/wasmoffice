@@ -12,10 +12,9 @@ fn measure_math_delimited(
   arguments : ReadOnlyArray[MathBox],
   style : TextStyle,
   probe : TextProbe,
-  profile : Map[String, String],
   paths : Ref[Int32],
 ) -> MathBox raise @failure.Failure {
-  let index = probe.math_font_index(style, profile)
+  let index = probe.math_font_index(style)
   let axis = 0.6 * probe.math_glyph_height(index, 0x2217, style.size)
   let ascent = arguments.fold(init=0.0, (value, box) => value.max(box.ascent))
   let descent = arguments.fold(init=0.0, (value, box) => {

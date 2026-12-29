@@ -353,17 +353,9 @@ impl<'a> SceneCursor<'a> {
         })
     }
 
-    fn nested(&mut self, is_layer: bool) -> Result<Vec<DrawCommand>, RasterError> {
-        let next_layer = if is_layer {
-            self.layer_depth + 1
-        } else {
-            self.layer_depth
-        };
-        let next_chart = if is_layer {
-            self.chart_depth
-        } else {
-            self.chart_depth + 1
-        };
+    fn nested(&mut self, layer_delta: usize, chart_delta: usize) -> Result<Vec<DrawCommand>, RasterError> {
+        let next_layer = self.layer_depth.saturating_add(layer_delta);
+        let next_chart = self.chart_depth.saturating_add(chart_delta);
         if next_layer > MAX_LAYER_DEPTH {
             return Err(RasterError::LimitExceeded(format!(
                 "nested layer depth exceeds {MAX_LAYER_DEPTH}"
@@ -624,6 +616,32 @@ impl<'a> SceneCursor<'a> {
                 },
                 1,
             )),
+            OP_BITMAP_GLYPH => {
+                let rect = self.rect()?;
+                let key = self.string()?;
+                let interpolate = self.read_sampling()?;
+                let ppem_x = self.int()?;
+                let ppem_y = self.int()?;
+                let opacity = self.number()?;
+                if ppem_x < 0
+                    || ppem_y < 0
+                    || !opacity.is_finite()
+                    || !(0.0..=1.0).contains(&opacity)
+                {
+                    return Err(self.err("invalid scene bitmap glyph"));
+                }
+                Ok((
+                    DrawCommand::BitmapGlyph {
+                        rect,
+                        key,
+                        interpolate,
+                        ppem_x,
+                        ppem_y,
+                        opacity,
+                    },
+                    1,
+                ))
+            }
             OP_STYLE => Ok((
                 DrawCommand::Style {
                     style: self.style()?,
@@ -653,7 +671,7 @@ impl<'a> SceneCursor<'a> {
             OP_LAYER => Ok((
                 DrawCommand::Layer {
                     opacity: self.number()?,
-                    commands: self.nested(true)?,
+                    commands: self.nested(1, 0)?,
                 },
                 1,
             )),
@@ -662,8 +680,8 @@ impl<'a> SceneCursor<'a> {
                     luminosity: self.bool()?,
                     backdrop: self.string()?,
                     transfer: self.string()?,
-                    mask: self.nested(true)?,
-                    commands: self.nested(true)?,
+                    mask: self.nested(2, 0)?,
+                    commands: self.nested(1, 0)?,
                 },
                 1,
             )),
@@ -677,14 +695,14 @@ impl<'a> SceneCursor<'a> {
                     resolution_x: self.number()?,
                     resolution_y: self.number()?,
                     replay: self.bool()?,
-                    commands: self.nested(true)?,
+                    commands: self.nested(1, 0)?,
                 },
                 1,
             )),
             OP_CHART_TILE => Ok((
                 DrawCommand::ChartTile {
                     key: self.string()?,
-                    commands: self.nested(false)?,
+                    commands: self.nested(0, 1)?,
                 },
                 1,
             )),

@@ -13,7 +13,7 @@ const MaxSearchOutputUnits : Int32 = 8388608
 ///|
 priv struct ExtractProgress {
   revision : Int32
-  profile_key : String
+  font_epoch : Int32
   page_ids : Array[String]
   mut next_index : Int32
   parts : Array[String]
@@ -118,25 +118,6 @@ pub fn PdfCore::clear_extract_progress(self : PdfCore) -> Unit {
 }
 
 ///|
-fn profile_cache_key(profile : Map[String, String]) -> String {
-  let keys = profile.keys().to_array()
-  keys.sort()
-  let buf = StringBuilder()
-  for key in keys {
-    let value = profile.get(key).unwrap_or("")
-    buf.write_string(key.length().to_string())
-    buf.write_char(':')
-    buf.write_string(key)
-    buf.write_char('=')
-    buf.write_string(value.length().to_string())
-    buf.write_char(':')
-    buf.write_string(value)
-    buf.write_char(';')
-  }
-  buf.to_string()
-}
-
-///|
 pub fn PdfCore::model(
   self : PdfCore,
 ) -> @model.PdfSession raise @failure.Failure {
@@ -212,7 +193,6 @@ pub fn PdfCore::extract_text(
   self : PdfCore,
   page? : Int32,
   page_id? : String,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> String raise @failure.Failure {
   let session = self.model()
@@ -223,7 +203,7 @@ pub fn PdfCore::extract_text(
   match page_id {
     Some(id) => {
       self.extract_progress = None
-      let text = session.extract(rev, id, self.probe, profile).text
+      let text = session.extract(rev, id, self.probe).text
       guard text.length() <= MaxExtractTextUnits else {
         @failure.reject(
           "limit-exceeded", "PDF extracted text exceeds output budget",
@@ -242,7 +222,7 @@ pub fn PdfCore::extract_text(
               "PDF page index out of range: \{index}",
             )
           }
-          let text = session.extract(rev, ids[index], self.probe, profile).text
+          let text = session.extract(rev, ids[index], self.probe).text
           guard text.length() <= MaxExtractTextUnits else {
             @failure.reject(
               "limit-exceeded", "PDF extracted text exceeds output budget",
@@ -251,15 +231,15 @@ pub fn PdfCore::extract_text(
           text
         }
         None => {
-          let key = profile_cache_key(profile)
+          let font_epoch = self.probe.font_epoch()
           let progress = match self.extract_progress {
             Some(saved) if saved.revision == rev &&
-              saved.profile_key == key &&
+              saved.font_epoch == font_epoch &&
               saved.page_ids == ids => saved
             _ => {
               let fresh : ExtractProgress = {
                 revision: rev,
-                profile_key: key,
+                font_epoch,
                 page_ids: ids,
                 next_index: 0,
                 parts: [],
@@ -274,7 +254,6 @@ pub fn PdfCore::extract_text(
                 rev,
                 progress.page_ids[progress.next_index],
                 self.probe,
-                profile,
               ).text
             let sep_units = if progress.parts.is_empty() { 0 } else { 2 }
             let added = text.length() + sep_units
@@ -304,7 +283,6 @@ pub fn PdfCore::search(
   page? : Int32,
   page_id? : String,
   match_case~ : Bool = true,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> Json raise @failure.Failure {
   guard !query.is_empty() else {
@@ -350,14 +328,7 @@ pub fn PdfCore::search(
   let mut output_units = 2
   for target in targets {
     let (page_index, target_id) = target
-    let res = session.search(
-      rev,
-      target_id,
-      query,
-      self.probe,
-      profile,
-      match_case~,
-    )
+    let res = session.search(rev, target_id, query, self.probe, match_case~)
     for hit in res.hits {
       guard hits.length() < MaxSearchHitsTotal else {
         @failure.reject("limit-exceeded", "PDF search result exceeds budget")

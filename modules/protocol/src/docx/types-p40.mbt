@@ -184,7 +184,6 @@ pub(all) struct InsertDocxProviderCitationRequest {
   url : String
   displayText : String
   allowStaticFallback : Bool?
-  profile : @common.RequestProfile
 }
 
 ///|

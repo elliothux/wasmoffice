@@ -35,7 +35,6 @@ export class PresentationNotes {
 
   constructor(
     private readonly client: PptxClient,
-    private readonly profile: Record<string, string>,
     private readonly host: {
       state(): PptxQuery;
       editable(): boolean;
@@ -144,7 +143,6 @@ export class PresentationNotes {
         revision: state.revision,
         slide: draft.slide,
         change: { action: "notes", text: draft.text },
-        profile: this.profile,
       });
     } catch (error) {
       if (

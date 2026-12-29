@@ -352,7 +352,6 @@ test "R5 P2 #9-#17 shared rect, is ns, dims, hidden prior, bands, self-close, em
     400.0,
     120.0,
     probe,
-    Map([("Calibri", "latin")]),
     reveal=true,
   ) catch {
     @failure.Failure(code~, message~, part~, ..) =>

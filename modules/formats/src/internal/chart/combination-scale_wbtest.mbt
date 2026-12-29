@@ -80,7 +80,7 @@ test "native Cartesian columns clip signed values before painting reversed axes"
   let probe = @layout.TextProbe::new()
   defer probe.close()
   let solid : Array[@layout.PositionedPrimitive] = []
-  group.paint(2, plot, axis, true, false, probe, {}, solid)
+  group.paint(2, plot, axis, true, false, probe, solid)
   guard solid is [Rectangle(negative), Rectangle(positive)] else {
     fail("Expected two opaque columns")
   }
@@ -94,14 +94,7 @@ test "native Cartesian columns clip signed values before painting reversed axes"
   )
   let translucent : Array[@layout.PositionedPrimitive] = []
   { ..group, series: [{ ..series, color: ("207CC7", 0.5), }], }.paint(
-    2,
-    plot,
-    axis,
-    true,
-    false,
-    probe,
-    {},
-    translucent,
+    2, plot, axis, true, false, probe, translucent,
   )
   guard translucent
     is [

@@ -132,14 +132,13 @@ pub fn Session::insert_chart(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let index = self.sheet_index(sheet)
   let current = self.sheets[index]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let objects = self.sheet_objects(current, dimensions)
   guard objects.length() < 256 else {
     @failure.reject("limit-exceeded", "Worksheet drawings exceed 256 entries")
@@ -162,7 +161,6 @@ pub fn Session::insert_chart(
       width,
       height,
       probe,
-      profile,
       visible=Some(self.chart_visibility(sheet, chart)),
     ),
   )
@@ -234,7 +232,7 @@ pub fn Session::insert_chart(
     parts~,
     created_parts=created,
     drawing_selection=Some((sheet, id)),
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }
@@ -247,16 +245,15 @@ pub fn Session::set_chart(
   id : String,
   settings : SheetChartSettings,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
-  let object = self.editable_chart(revision, sheet, id, probe, profile)
+  let object = self.editable_chart(revision, sheet, id, probe)
   let old = object.chart.unwrap().1
   let next = self.chart_from_settings(sheet, settings, cached=old)
   let source = next.markup()
   if old.markup() == source {
     return self.query()
   }
-  self.commit_chart(sheet, object, next, source, probe, profile)
+  self.commit_chart(sheet, object, next, source, probe)
 }
 
 ///|
@@ -266,7 +263,6 @@ fn Session::editable_chart(
   sheet : String,
   id : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> SheetObject raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
@@ -274,7 +270,7 @@ fn Session::editable_chart(
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let objects = self.sheet_objects(
     current,
-    self.resolved_dimensions(current, probe, profile),
+    self.resolved_dimensions(current, probe),
   )
   let object = objects
     .iter()
@@ -294,7 +290,6 @@ fn Session::commit_chart(
   next : @chart.WorksheetChart,
   source : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let part = object.chart.unwrap().0
   ignore(
@@ -302,7 +297,6 @@ fn Session::commit_chart(
       object.rect.width,
       object.rect.height,
       probe,
-      profile,
       visible=Some(self.chart_visibility(sheet, next)),
     ),
   )
@@ -328,7 +322,7 @@ fn Session::commit_chart(
     self.selection,
     parts~,
     drawing_selection=self.drawing_selection,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }

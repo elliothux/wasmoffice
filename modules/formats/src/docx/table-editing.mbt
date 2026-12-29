@@ -64,7 +64,6 @@ pub fn Session::insert_table(
   rows : Int32,
   columns : Int32,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -124,7 +123,6 @@ pub fn Session::insert_table(
       self.flow_from(candidate),
       position,
       probe,
-      profile,
       images,
     ) *
     20)
@@ -243,7 +241,7 @@ pub fn Session::insert_table(
   if !candidate_flow.sectionBreaks.is_empty() ||
     !candidate_flow.columns.custom.is_empty() ||
     !candidate_flow.notes.is_empty() {
-    check_table_layout(candidate_flow, new_table, probe, profile, images)
+    check_table_layout(candidate_flow, new_table, probe, images)
   }
   guard new_table.rows
     .iter()

@@ -1,3 +1,8 @@
+## 0.0.6
+
+- Updated expected ABI version to `20` for P55 on-demand font system support.
+- Synced SDK version to `0.0.6`.
+
 ## 0.0.5
 
 - Unified PascalCase naming to `WasmOffice`.

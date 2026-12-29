@@ -187,12 +187,7 @@ fn p27_test_render_target() -> Unit raise {
   let png = @image.encode_png(1, 1, pixels)
   ignore(blank.select(blank.revision, slide2_part, "", "object", 0, 0))
   ignore(
-    blank.edit_objects(
-      blank.revision,
-      InsertImage(png, 40, 50, 120, 80),
-      probe,
-      Map([]),
-    ),
+    blank.edit_objects(blank.revision, InsertImage(png, 40, 50, 120, 80), probe),
   )
   ignore(
     blank.select(blank.revision, "ppt/slides/slide1.xml", "", "object", 0, 0),
@@ -296,13 +291,7 @@ test "P27 render_target strict_fonts succeeds with exact font and detects fallba
   let probe = @layout.TextProbe::new()
   defer probe.close()
   ignore(probe.add_font(font_bytes, "liberation-sans"))
-  let exact_profile = Map([("Liberation Sans", "liberation-sans")])
-  let (meta_ok, scene_ok) = session.render_target(
-    1,
-    strict_fonts=true,
-    probe~,
-    profile=exact_profile,
-  )
+  let (meta_ok, scene_ok) = session.render_target(1, strict_fonts=true, probe~)
   assert_true(scene_ok.length() >= 28)
   assert_true(
     meta_ok is { "fontSubstitutions": Array(subs), .. } && subs.is_empty(),
@@ -310,16 +299,8 @@ test "P27 render_target strict_fonts succeeds with exact font and detects fallba
   let sub_shape = object_markup("2", "rect", 20, 20, 200, 80, "Font Check")
   let sub_session = p19_test_slide(sub_shape, budget)
   defer sub_session.close()
-  let mismatch_profile = Map([("*", "liberation-sans")])
   let mut rejected = false
-  ignore(
-    sub_session.render_target(
-      1,
-      strict_fonts=true,
-      probe~,
-      profile=mismatch_profile,
-    ),
-  ) catch {
+  ignore(sub_session.render_target(1, strict_fonts=true, probe~)) catch {
     @failure.Failure(code~, ..) => {
       assert_eq(code, "missing-font")
       rejected = true
@@ -771,7 +752,6 @@ test "B-02/B-03 PPTX render_target defers PNG pixel decode and emits imageDimens
       session.revision,
       InsertImage(png, 20, 20, 90, 60),
       probe,
-      Map([]),
     ),
   )
   let store = @layout.Images::new()
@@ -813,7 +793,6 @@ test "C-12 measure_text_range matches selectionPptx geometry without mutating se
   let probe = @layout.TextProbe::new()
   defer probe.close()
   ignore(probe.add_font(font_bytes, "liberation-sans"))
-  let profile = Map([("Liberation Sans", "liberation-sans")])
   let sel_before = session.selection
   let last_before = session.last_slide
   let rev_before = session.revision
@@ -821,21 +800,14 @@ test "C-12 measure_text_range matches selectionPptx geometry without mutating se
   let slide = session.source_slide(session.slides[0].tree.part)
   let paths = slide_object_paths(slide)
   let object_path = paths.get(slide.objects[0].id).unwrap()
-  let measured = session.measure_text_range(
-    1,
-    object_path,
-    10,
-    14,
-    probe~,
-    profile~,
-  )
+  let measured = session.measure_text_range(1, object_path, 10, 14, probe~)
   assert_false(measured.is_empty())
   assert_true(session.selection == sel_before)
   assert_eq(session.last_slide, last_before)
   assert_eq(session.revision, rev_before)
   assert_eq(session.history.length(), hist_before)
   // Compare directly against selection_geometry (selectionPptx) for [10, 14).
-  let (layout, _) = session.layout(probe, profile, @layout.Images::new())
+  let (layout, _) = session.layout(probe, @layout.Images::new())
   let layout_id = match layout {
     { "id": Number(n, ..), .. } => n.to_int()
     { "layoutId": Number(n, ..), .. } => n.to_int()

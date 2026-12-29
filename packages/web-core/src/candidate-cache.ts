@@ -25,7 +25,6 @@ export interface PreparedCandidateEntry {
   readonly commandsJson: string;
   readonly attachments: readonly Uint8Array[];
   readonly attachmentBytes: number;
-  readonly profile?: Readonly<Record<string, string>>;
   readonly trackingAuthor?: string;
   readonly trackingDate?: string;
 }
@@ -156,10 +155,6 @@ export class CandidateCommandCache {
     const copiedAttachments = Object.freeze(
       params.attachments.map((bytes) => Uint8Array.from(bytes)),
     );
-    const profile =
-      params.wire.profile !== undefined
-        ? Object.freeze({ ...params.wire.profile })
-        : undefined;
     const entry: PreparedCandidateEntry = Object.freeze({
       candidateId: params.candidateId,
       format: params.format,
@@ -171,7 +166,6 @@ export class CandidateCommandCache {
       commandsJson: canonicalJson(commands),
       attachments: copiedAttachments,
       attachmentBytes,
-      ...(profile !== undefined ? { profile } : {}),
       ...(params.wire.trackingAuthor !== undefined
         ? { trackingAuthor: params.wire.trackingAuthor }
         : {}),

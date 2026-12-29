@@ -67,7 +67,7 @@ test "PPTX custom polar handle rotates its guide and preserves a locked shape" {
       candidate_only=true,
     ),
   )
-  ignore(session.finish(session.revision, gesture, probe, Map([])))
+  ignore(session.finish(session.revision, gesture, probe))
   let object = session.current().object(id)
   let frame = object.custom.unwrap().resolve(160, 100)
   assert_eq(frame.adjustments["radius"], 10)

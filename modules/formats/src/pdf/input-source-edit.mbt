@@ -382,17 +382,11 @@ pub fn PdfSession::replace_source_text(
   id : String,
   spec : PdfTextSpec,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(page)
   pdf_bound(self.budget, () => {
-    let display = self.build_display(
-      page.id,
-      supplied,
-      profile,
-      @layout.Images::new(),
-    )
+    let display = self.build_display(page.id, supplied, @layout.Images::new())
     defer display.probe.close()
     let target = source_checked_target(self, display, id)
     guard target.kind.has_prefix("text") else {
@@ -414,22 +408,18 @@ pub fn PdfSession::replace_source_text(
       tx.reflow_source_text(page, target, run, spec, display.probe)
       return tx.commit(self.current)
     }
-    let profile = profile.copy()
     let source_fonts = display.probe.font_info()
-    if supplied.font_info().any(info => info.identity == spec.font) ||
+    let resolved_font : String? = if supplied
+      .font_info()
+      .any(info => info.identity == spec.font) ||
       source_fonts.any(info => info.identity == spec.font) {
-      profile[spec.font] = spec.font
+      Some(spec.font)
+    } else if spec.font == target.font && target.fontIndex is Some(index) {
+      Some(source_fonts[index].identity)
+    } else {
+      supplied.resolve_font_identity(spec.font)
     }
-    if spec.font == target.font &&
-      !profile.contains(spec.font) &&
-      target.fontIndex is Some(index) {
-      profile[spec.font] = source_fonts[index].identity
-    }
-    let combined = source_edit_probe(
-      supplied,
-      display.probe,
-      @layout.font_profile_identity(profile, spec.font),
-    )
+    let combined = source_edit_probe(supplied, display.probe, resolved_font)
     defer combined.close()
     let baseline = if target.kind == "text" {
       let original = source_placement(self, target)
@@ -444,7 +434,7 @@ pub fn PdfSession::replace_source_text(
     } else {
       None
     }
-    let form = tx.text_form(spec, combined, profile, baseline?)
+    let form = tx.text_form(spec, combined, baseline?)
     let (ops, resources) = tx.source_form_ops(target, form, spec.placement)
     tx.write_source_object(page, target, ops, resources)
     tx.commit(self.current)
@@ -550,17 +540,11 @@ pub fn PdfSession::change_source_object(
   id : String,
   placement : PdfPlacement?,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(page)
   pdf_bound(self.budget, () => {
-    let display = self.build_display(
-      page.id,
-      supplied,
-      profile,
-      @layout.Images::new(),
-    )
+    let display = self.build_display(page.id, supplied, @layout.Images::new())
     defer display.probe.close()
     let target = source_checked_target(self, display, id)
     guard !(target.textRun is Some({ lineCount, .. }) && lineCount > 1) ||
@@ -588,12 +572,10 @@ fn PdfTransaction::replace_source_image(
   form : @syntax.PdfObject,
   placement : PdfPlacement,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise {
   let display = self.session.build_display(
     page.id,
     supplied,
-    profile,
     @layout.Images::new(),
   )
   defer display.probe.close()

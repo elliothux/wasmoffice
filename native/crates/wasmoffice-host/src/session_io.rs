@@ -33,9 +33,6 @@ impl Session {
                 format!("Input bytes ({}) exceed 256 MiB budget", bytes.len()),
             ));
         }
-        if !options.profile.is_empty() {
-            self.set_profile(options.profile.clone())?;
-        }
         let result = match self.format() {
             Format::Inspect => {
                 return Err(HostError::invalid_arg(

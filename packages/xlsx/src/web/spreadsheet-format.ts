@@ -7,27 +7,25 @@ import {
   type XlsxQuery,
 } from "../core/xlsx.js";
 import type { XlsxClient } from "./xlsx.js";
-import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { SheetEdit } from "./spreadsheet-host.js";
 
 export function createSpreadsheetFormatting(host: {
   client(): XlsxClient;
   state(): XlsxQuery;
-  profile(): Record<string, string>;
   read<T>(action: () => Promise<T>): Promise<T>;
   change(action: SheetEdit): Promise<void>;
 }) {
-  const { client, state, profile, read, change } = host;
+  const { client, state, read, change } = host;
   return {
     autoFit: (axis: "rows" | "columns") =>
-      change(() => autoFitGrid(client(), state(), axis, profile())),
+      change(() => autoFitGrid(client(), state(), axis)),
     capture: () => read(() => captureGridFormat(client(), state().revision)),
     apply: (format: CopiedCellFormat) =>
-      change(() => applyCopiedGridFormat(client(), state(), format, profile())),
+      change(() => applyCopiedGridFormat(client(), state(), format)),
     format: (patch: XlsxCellFormat, verify?: () => void) =>
-      change(() => formatGrid(client(), state(), patch, profile(), verify)),
+      change(() => formatGrid(client(), state(), patch, verify)),
     clear: (mode: XlsxClearMode = "contents") =>
-      change(() => clearGrid(client(), state(), profile(), mode)),
+      change(() => clearGrid(client(), state(), mode)),
   };
 }
 
@@ -42,7 +40,6 @@ export function autoFitGrid(
   client: XlsxClient,
   query: XlsxQuery,
   axis: "rows" | "columns",
-  profile: Record<string, string>,
 ) {
   const range = query.selection.range;
   return client.execute({
@@ -52,7 +49,6 @@ export function autoFitGrid(
     first: axis === "rows" ? range.top : range.left,
     last: axis === "rows" ? range.bottom : range.right,
     axis: axis,
-    profile: profile,
   });
 }
 
@@ -60,11 +56,10 @@ export function formatGrid(
   client: XlsxClient,
   query: XlsxQuery,
   patch: XlsxCellFormat,
-  profile: Record<string, string>,
   verify?: () => void,
 ) {
   verify?.();
-  checkFormatFonts(patch, query.formatting, profile);
+  checkFormatFonts(patch, query.formatting);
   return client.execute({
     operation: "formatXlsxCells",
     revision: query.revision,
@@ -72,38 +67,23 @@ export function formatGrid(
   });
 }
 
-export function checkFontMapping(
-  key: string,
-  profile: Record<string, string>,
-): void {
-  const parts = key.split("|");
-  const fallback = `*${parts.includes("bold") ? "|bold" : ""}${parts.includes("italic") ? "|italic" : ""}`;
-  if (!profile[key] && !profile[fallback] && !profile["*"])
-    throw new DocumentError(
-      "missing-font",
-      `Missing font profile mapping: ${key}`,
-      "",
-      -1,
-    );
-}
+export function checkFontMapping(_key: string): void {}
 
 export function checkCopiedFormatFonts(
   format: CopiedCellFormat,
   current: XlsxFormatting,
-  profile: Record<string, string>,
 ): void {
   copiedCellFormat(format);
   for (const row of format.cells)
-    for (const patch of row) checkFormatFonts(patch, current, profile);
+    for (const patch of row) checkFormatFonts(patch, current);
 }
 
 export function applyCopiedGridFormat(
   client: XlsxClient,
   state: XlsxQuery,
   format: CopiedCellFormat,
-  profile: Record<string, string>,
 ) {
-  checkCopiedFormatFonts(format, state.formatting, profile);
+  checkCopiedFormatFonts(format, state.formatting);
   return client.execute({
     operation: "applyXlsxFormat",
     revision: state.revision,
@@ -114,7 +94,6 @@ export function applyCopiedGridFormat(
 export function checkFormatFonts(
   patch: XlsxCellFormat,
   current: XlsxFormatting,
-  profile: Record<string, string>,
 ): void {
   if (
     patch.family === undefined &&
@@ -134,17 +113,16 @@ export function checkFormatFonts(
       (patch.family ?? parts[0]!) +
       ((patch.bold ?? parts.includes("bold")) ? "|bold" : "") +
       ((patch.italic ?? parts.includes("italic")) ? "|italic" : "");
-    checkFontMapping(key, profile);
+    checkFontMapping(key);
   }
 }
 
 export function clearGrid(
   client: XlsxClient,
   state: XlsxQuery,
-  profile: Record<string, string>,
   mode: XlsxClearMode,
 ): Promise<XlsxQuery> {
-  if (mode !== "contents") checkFontMapping(state.normalFont, profile);
+  if (mode !== "contents") checkFontMapping(state.normalFont);
   return client.execute({
     operation: "clearXlsx",
     revision: state.revision,

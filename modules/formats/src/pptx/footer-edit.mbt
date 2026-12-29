@@ -5,7 +5,6 @@ fn Session::set_footer(
   content : FooterContent,
   all : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let content = {
     ..content,
@@ -174,17 +173,13 @@ fn Session::set_footer(
       }
       if object.body.fit == "resize" {
         fit_changes.append(
-          resized_frame_changes(
-            object,
-            resize_text_frame(object, probe, profile),
-          ),
+          resized_frame_changes(object, resize_text_frame(object, probe)),
         )
       } else {
         let (_, scale, diagnostic, _) = fit_text(
           object,
           object.geometry.unwrap(),
           probe,
-          profile,
           recalculate=true,
         )
         guard diagnostic.is_empty() else {

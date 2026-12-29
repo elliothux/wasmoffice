@@ -4,7 +4,6 @@ import type { PptxClient } from "./pptx.js";
 
 export function createPresentationSlideEdits(
   client: PptxClient,
-  profile: Record<string, string>,
   notes: PresentationNotes,
   host: {
     state(): PptxQuery;
@@ -26,7 +25,6 @@ export function createPresentationSlideEdits(
             ),
             slide: slide ?? host.state().slide,
             change,
-            profile,
           }),
         ),
       );
@@ -54,7 +52,6 @@ export function createPresentationSlideEdits(
             bytes: input,
             indices: selected,
             after,
-            profile,
           }),
         ),
       );

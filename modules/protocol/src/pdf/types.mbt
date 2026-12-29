@@ -65,7 +65,6 @@ pub extend PdfNavigationRequest with @json.FromJson::{from_json}
 pub(all) struct PdfPageReadRequest {
   revision : @common.RequestInt
   page : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -80,7 +79,6 @@ pub(all) struct SelectPdfRangeRequest {
   anchor : @common.RequestInt
   focusPage : String
   focus : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -91,7 +89,6 @@ pub extend SelectPdfRangeRequest with @json.FromJson::{from_json}
 #derive(@json.FromJson)
 pub(all) struct PdfRevisionProfileRequest {
   revision : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -271,7 +268,6 @@ pub(all) struct ExportPdfTextRequest {
   revision : @common.RequestInt
   pages : Array[String]
   format : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -334,7 +330,6 @@ pub extend NupPdfPagesRequest with @json.FromJson::{from_json}
 pub(all) struct RenderPdfPageRequest {
   revision : @common.RequestInt
   page : String
-  profile : @common.RequestProfile
   activate : Bool?
   reuse : Bool?
 }
@@ -390,7 +385,6 @@ pub(all) struct ConvertPdfOfficeRequest {
   format : String
   acceptLoss : Bool
   budget : @common.ArchiveBudget
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -416,7 +410,6 @@ pub extend PdfRedactionRegion with @json.FromJson::{from_json}
 pub(all) struct PdfRedactionRequest {
   revision : @common.RequestInt
   regions : Array[PdfRedactionRegion]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -648,7 +641,6 @@ pub(all) struct CreatePdfFieldRequest {
   revision : @common.RequestInt
   page : String
   spec : PdfFieldSpecInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -662,7 +654,6 @@ pub(all) struct UpdatePdfFieldDesignRequest {
   field : String
   spec : PdfFieldSpecInput
   widgets : Array[PdfFieldWidgetInput]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -675,7 +666,6 @@ pub(all) struct SetPdfFieldValueRequest {
   revision : @common.RequestInt
   field : String
   value : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -704,7 +694,6 @@ pub(all) struct PdfAddTextRequest {
   revision : @common.RequestInt
   pages : Array[String]
   spec : PdfTextSpecInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -718,7 +707,6 @@ pub(all) struct ReplacePdfTextRequest {
   page : String
   object : String
   spec : PdfTextSpecInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -734,7 +722,6 @@ pub(all) struct AddPdfImageRequest {
   placement : PdfPlacement
   pixelWidth : @common.RequestInt
   pixelHeight : @common.RequestInt
-  profile : @common.RequestProfile
   replace : String?
 }
 
@@ -749,7 +736,6 @@ pub(all) struct MovePdfObjectRequest {
   page : String
   object : String
   placement : PdfPlacement
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -762,7 +748,6 @@ pub(all) struct DeletePdfObjectRequest {
   revision : @common.RequestInt
   page : String
   object : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -776,7 +761,6 @@ pub(all) struct CropPdfImageRequest {
   page : String
   object : String
   crop : PdfCropWindow
-  profile : @common.RequestProfile
 }
 
 ///|

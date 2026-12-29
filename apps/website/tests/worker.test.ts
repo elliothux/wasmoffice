@@ -156,13 +156,13 @@ describe("website worker Swift and Go routes", () => {
     const { env, seenUrls } = createStubEnv();
     const res = await worker.fetch(
       new Request(
-        `https://wasmoffice.dev/wasmoffice/${sdkVersion}/asset-manifest.json`,
+        `https://wasmoffice.dev/wasmoffice/${sdkVersion}/assets.manifest.json`,
       ),
       env,
     );
     expect(res.status).toBe(200);
     expect(seenUrls).toEqual([
-      "https://wasmoffice.dev/wasmoffice/asset-manifest.json",
+      "https://wasmoffice.dev/wasmoffice/assets.manifest.json",
     ]);
   });
 });

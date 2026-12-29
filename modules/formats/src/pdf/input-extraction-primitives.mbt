@@ -150,19 +150,12 @@ pub fn PdfSession::extract_page(
   revision : Int32,
   id : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded? : @layout.Images,
   allowEffects~ : Bool = false,
 ) -> PdfExtraction raise @failure.Failure {
   self.check(revision)
   let resources = @layout.Images::new()
-  let display = self.build_display(
-    id,
-    supplied,
-    profile,
-    resources,
-    extract=true,
-  )
+  let display = self.build_display(id, supplied, resources, extract=true)
   errdefer {
     display.probe.close()
     resources.clear()

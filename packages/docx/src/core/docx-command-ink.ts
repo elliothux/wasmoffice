@@ -40,13 +40,11 @@ export const docxInkCommands = {
       layoutId,
       page,
       stroke,
-      profile = {},
     }: {
       revision: number;
       layoutId: number;
       page: number;
       stroke: DocxInkStroke;
-      profile?: Record<string, string> | undefined;
     },
   ) {
     checkInkTarget(revision, layoutId, page);
@@ -58,7 +56,6 @@ export const docxInkCommands = {
       layoutId,
       page,
       stroke,
-      profile,
     });
   },
   eraseInk(

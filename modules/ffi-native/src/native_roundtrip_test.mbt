@@ -18,7 +18,7 @@ fn parse_err_code(response : String) -> String raise {
 
 ///|
 test "ffi-native round-trips DOCX, XLSX, PPTX, PDF through shared bridge with isolation" {
-  assert_eq(@ffi_native.native_abi_version(), 19)
+  assert_eq(@ffi_native.native_abi_version(), 20)
 
   // DOCX create -> save -> reopen -> double-close & closed-session error
   let docx = @ffi_native.native_new(@ffi_native.Docx)
@@ -146,7 +146,7 @@ fn parse_needed_range(error : Json) -> (Int64, Int32) raise {
 
 ///|
 test "ffi-native supports Inspect bytes, ranged reader, add_font rejection, close, and budget" {
-  assert_eq(@ffi_native.native_sdk_version(), "0.0.5")
+  assert_eq(@ffi_native.native_sdk_version(), "0.0.6")
 
   // Create real DOCX bytes through the native DOCX handle.
   let docx = @ffi_native.native_new(@ffi_native.Docx)

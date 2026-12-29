@@ -407,13 +407,7 @@ test "R10 P2 #7 and #8 viewport preserves frozen row style and refreshes after s
     !s.sparse_range_resident("xl/worksheets/sheet1.xml", Range::parse("A1:F1")),
   )
   let vp = s.viewport(
-    "xl/worksheets/sheet1.xml",
-    0.0,
-    1200.0,
-    400.0,
-    200.0,
-    probe,
-    Map([("Calibri", "latin")]),
+    "xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 200.0, probe,
   )
   assert_true(vp.stringify().to_lower().contains("ff0000"))
   // Initial viewport with unpumped tall/hidden rows at rows 90-91 triggers second pump and refreshed rebuild.
@@ -421,15 +415,7 @@ test "R10 P2 #7 and #8 viewport preserves frozen row style and refreshes after s
   let s2 = Session::open_indexed(opc2, budget)
   defer s2.close()
   ignore(
-    s2.viewport(
-      "xl/worksheets/sheet1.xml",
-      0.0,
-      1200.0,
-      400.0,
-      200.0,
-      probe,
-      Map([("Calibri", "latin")]),
-    ),
+    s2.viewport("xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 200.0, probe),
   )
   assert_true(s2.row_blocks.unwrap().max_row >= 91)
   let dims = s2.grid.unwrap().dimensions

@@ -20,6 +20,7 @@ let session_handlers : Map[
 ///|
 struct Context {
   recovery : @common.RecoveryCursor
+  font_pull : @common.FontPullState
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
@@ -31,6 +32,7 @@ struct Context {
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32
+  mut layout_font_epoch : Int32
   mut layout : @layout.Layout?
   mut semantic_pages : (
     Array[@layout.PageFrame],
@@ -48,6 +50,7 @@ struct Context {
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
+    font_pull: @common.FontPullState::new(),
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
     inputs: @common.abi_new_inputs(),
@@ -59,6 +62,7 @@ pub fn new_context() -> Context {
     closed: false,
     images: @layout.Images::new(),
     layout_id: 0,
+    layout_font_epoch: 0,
     layout: None,
     semantic_pages: None,
     candidates: @common.CandidateCache::new(),
@@ -70,27 +74,113 @@ pub fn new_context() -> Context {
 }
 
 ///|
+fn current_revision(context : Context) -> Int32 {
+  match context.docx {
+    Some(host) => host.revision() catch { _ => -1 }
+    None => -1
+  }
+}
+
+///|
+fn execute_business(
+  context : Context,
+  request : Json,
+  inputs : @common.InputBytes,
+) -> (String, Bool, Bool) {
+  let previous = context.inputs
+  context.inputs = inputs
+  defer {
+    context.inputs = previous
+  }
+  let rev_before = current_revision(context)
+  try {
+    let value = context.outlines.drawing(context.dispatch(request))
+    let rev_after = current_revision(context)
+    (response(() => value), rev_after != rev_before, false)
+  } catch {
+    @failure.Failure(code~, ..) as error => {
+      let rev_after = current_revision(context)
+      let committed = rev_after != rev_before
+      if !committed {
+        context.output.clear()
+      }
+      (response(() => raise error), committed, code == "missing-font")
+    }
+  }
+}
+
+///|
 pub fn call(
   context : Context,
   input : String,
   inputs~ : @common.InputBytes? = None,
 ) -> String {
   let previous = context.inputs
-  if inputs is Some(inputs) {
-    context.inputs = inputs
+  let active_inputs = match inputs {
+    Some(value) => {
+      context.inputs = value
+      value
+    }
+    None => previous
   }
   defer {
     context.inputs = previous
   }
+  if context.closed {
+    return response(() => @failure.reject("closed-session", "Session is closed"))
+  }
+  let request = parse_request(input) catch {
+    @failure.Failure(..) as error => return response(() => raise error)
+  }
+  let command : @common.OperationRequest = @common.request(request) catch {
+    @failure.Failure(..) as error => return response(() => raise error)
+  }
+  let operation = command.operation
+  if @common.preserves_output_on_font_control(operation) {
+    return response(() => {
+      context.font_pull.handle_control(
+        context.probe,
+        active_inputs,
+        operation,
+        request,
+        () => context.layout = None,
+      )
+    })
+  }
+  if operation == "resumeFontOperation" {
+    return context.font_pull.resume_op(
+      context.probe,
+      request,
+      () => context.output.clear(),
+      (req, saved_inputs) => execute_business(context, req, saved_inputs),
+      () => {
+        let (wire, _, missing_font) = execute_business(
+          context,
+          { "operation": "query" },
+          @common.abi_new_inputs(),
+        )
+        (wire, missing_font)
+      },
+    )
+  }
   context.output.clear()
-  response(() => {
-    errdefer context.output.clear()
-    guard !context.closed else {
-      @failure.reject("closed-session", "Session is closed")
-    }
-    let request = parse_request(input)
-    context.outlines.drawing(context.dispatch(request))
-  })
+  context.probe.clear_pending_requests()
+  let (wire, committed, missing_font) = execute_business(
+    context, request, active_inputs,
+  )
+  if !context.probe.pending_requests.is_empty() &&
+    !@common.is_retryable_host_suspension(wire) {
+    let saved = if committed && !missing_font { Some(wire) } else { None }
+    return context.font_pull.capture_pending(
+      context.probe,
+      request,
+      active_inputs,
+      committed~,
+      saved,
+      () => context.output.clear(),
+    )
+  }
+  wire
 }
 
 ///|
@@ -121,6 +211,7 @@ pub fn close(context : Context) -> Unit {
   context.output.clear()
   context.outlines.clear()
   context.domains.clear()
+  context.font_pull.close(context.probe)
   context.probe.close()
   if context.docx is Some(host) {
     host.close()

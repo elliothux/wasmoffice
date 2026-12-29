@@ -15,11 +15,15 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  assetManifest,
-  type AssetManifest,
-} from "@wasmoffice/wasm/asset-manifest";
+  assetsManifest,
+  type AssetsManifest,
+} from "@wasmoffice/wasm/assets.manifest";
 import { sdkAbi } from "@wasmoffice/wasm/engine-source";
 import type { OfficeFormat } from "./assets.js";
+import {
+  parseWorkerPackagesManifest,
+  type WorkerPackageEntry,
+} from "./parse-assets-manifest.js";
 
 const allFormats: readonly OfficeFormat[] = ["docx", "xlsx", "pptx", "pdf"];
 const allImporterFamilies = [
@@ -32,11 +36,14 @@ const allImporterFamilies = [
 type ImporterFamily = (typeof allImporterFamilies)[number];
 const sha256Pattern = /^[0-9a-f]{64}$/;
 const maxExistingManifestBytes = 256 * 1024;
-const maxExistingAssetBytes = 32 * 1024 * 1024;
+const maxExistingAssetBytes = 48 * 1024 * 1024;
 const nonBlockReadFlags =
   constants.O_RDONLY |
   (constants.O_NOFOLLOW ?? 0) |
   (constants.O_NONBLOCK ?? 0);
+
+const fontNoticeFiles = ["fonts/LICENSE-OFL.txt", "fonts/NOTICE"] as const;
+const pdfNoticeFiles = ["adobe-cmaps.LICENSE"] as const;
 
 export interface CopyAssetsOptions {
   readonly outDir: string;
@@ -52,8 +59,17 @@ export interface CopiedAssetReport {
   readonly files: readonly string[];
 }
 
+interface VerifiedFontPackFile {
+  readonly rel: string;
+  readonly sha256: string;
+}
+
 function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function assertSafeRelativePath(rel: string, seen: Set<string>): void {
@@ -63,6 +79,8 @@ function assertSafeRelativePath(rel: string, seen: Set<string>): void {
     rel.startsWith("/") ||
     rel.includes("\\") ||
     rel.includes("\0") ||
+    rel.includes("?") ||
+    rel.includes("#") ||
     /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rel)
   ) {
     throw new Error(`Invalid SDK asset relative path: ${String(rel)}`);
@@ -86,17 +104,6 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
-const fontNoticeFiles = [
-  "fonts/LICENSE-OFL.txt",
-  "fonts/LICENSE-DejaVuMath.txt",
-  "fonts/NOTICE",
-] as const;
-const pdfNoticeFiles = ["adobe-cmaps.LICENSE"] as const;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isSameOrAncestor(candidate: string, target: string): boolean {
   const rel = relative(candidate, target);
   return rel === "" || (!rel.startsWith("..") && !rel.includes("\0"));
@@ -113,7 +120,6 @@ async function assertSafeOutputDirectory(outDir: string): Promise<void> {
       `Refusing current working directory or its ancestor as asset output: ${resolvedOut}`,
     );
   }
-  // Check every existing ancestor directory for symlinks (allowing macOS system links /var, /tmp, /etc).
   let cursor = dirname(resolvedOut);
   const realCwd = await realpath(cwd).catch(() => cwd);
   while (true) {
@@ -228,17 +234,56 @@ async function sha256RegularFileBounded(
   }
 }
 
+function parseBundledFontPackEntries(
+  rawBytes: Uint8Array,
+  expectedManifestSha: string,
+  label: string,
+): readonly VerifiedFontPackFile[] {
+  const actualManifestSha = sha256Hex(rawBytes);
+  if (actualManifestSha !== expectedManifestSha) {
+    throw new Error(
+      `Bundled fonts.manifest.json integrity mismatch (${label}): expected ${expectedManifestSha}, got ${actualManifestSha}`,
+    );
+  }
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(rawBytes));
+  if (
+    !isPlainObject(parsed) ||
+    parsed.schemaVersion !== 1 ||
+    !Array.isArray(parsed.files)
+  ) {
+    throw new Error(`Invalid bundled fonts.manifest.json at ${label}`);
+  }
+  const entries: VerifiedFontPackFile[] = [
+    { rel: "fonts/fonts.manifest.json", sha256: actualManifestSha },
+  ];
+  const seen = new Set<string>(["fonts/fonts.manifest.json"]);
+  for (const item of parsed.files) {
+    if (
+      !isPlainObject(item) ||
+      typeof item.file !== "string" ||
+      typeof item.fileSha256 !== "string" ||
+      !sha256Pattern.test(item.fileSha256)
+    ) {
+      throw new Error(`Invalid font file entry in ${label}`);
+    }
+    const rel = `fonts/${item.file}`;
+    assertSafeRelativePath(rel, seen);
+    entries.push({ rel, sha256: item.fileSha256 });
+  }
+  return entries;
+}
+
 async function loadVerifiedExistingDeployment(
   outDir: string,
   wasmDistDir: string,
 ): Promise<Map<string, string>> {
-  const manifestPath = join(outDir, "asset-manifest.json");
+  const manifestPath = join(outDir, "assets.manifest.json");
   let rawBytes: Uint8Array;
   try {
     const info = await lstat(manifestPath);
     if (info.isSymbolicLink() || !info.isFile()) {
       throw new Error(
-        `Refusing non-empty output directory without regular asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory without regular assets.manifest.json: ${outDir}`,
       );
     }
     rawBytes = await readRegularFileBounded(
@@ -248,7 +293,7 @@ async function loadVerifiedExistingDeployment(
   } catch (error) {
     if (isEnoent(error)) {
       throw new Error(
-        `Refusing non-empty output directory containing non-SDK files (missing asset-manifest.json): ${outDir}`,
+        `Refusing non-empty output directory containing non-SDK files (missing assets.manifest.json): ${outDir}`,
       );
     }
     throw error;
@@ -258,39 +303,42 @@ async function loadVerifiedExistingDeployment(
     parsed = JSON.parse(new TextDecoder().decode(rawBytes));
   } catch {
     throw new Error(
-      `Refusing non-empty output directory with invalid asset-manifest.json: ${outDir}`,
+      `Refusing non-empty output directory with invalid assets.manifest.json: ${outDir}`,
     );
   }
   if (
     !isPlainObject(parsed) ||
-    parsed.version !== assetManifest.version ||
-    parsed.abi !== assetManifest.abi ||
+    Object.hasOwn(parsed, "fonts") ||
+    Object.hasOwn(parsed, "defaultProfile") ||
+    Object.hasOwn(parsed, "profile") ||
+    parsed.version !== assetsManifest.version ||
+    parsed.abi !== assetsManifest.abi ||
     !isPlainObject(parsed.engines) ||
     !isPlainObject(parsed.workers)
   ) {
     throw new Error(
-      `Refusing non-empty output directory with unrecognized asset-manifest.json: ${outDir}`,
+      `Refusing non-empty output directory with unrecognized assets.manifest.json: ${outDir}`,
     );
   }
   const owned = new Map<string, string>([
-    ["asset-manifest.json", sha256Hex(rawBytes)],
+    ["assets.manifest.json", sha256Hex(rawBytes)],
   ]);
   const deployedFormats = new Set<OfficeFormat>();
   for (const [key, entry] of Object.entries(parsed.engines)) {
     if (!allFormats.includes(key as OfficeFormat)) {
       throw new Error(
-        `Refusing non-empty output directory with unknown engine "${key}" in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with unknown engine "${key}" in assets.manifest.json: ${outDir}`,
       );
     }
     const format = key as OfficeFormat;
-    const trustedEngine = assetManifest.engines[format];
+    const trustedEngine = assetsManifest.engines[format];
     if (
       !isPlainObject(entry) ||
       entry.file !== trustedEngine.file ||
       entry.sha256 !== trustedEngine.sha256
     ) {
       throw new Error(
-        `Refusing non-empty output directory with untrusted engine entry "${key}" in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with untrusted engine entry "${key}" in assets.manifest.json: ${outDir}`,
       );
     }
     owned.set(trustedEngine.file, trustedEngine.sha256);
@@ -300,18 +348,18 @@ async function loadVerifiedExistingDeployment(
   for (const [key, entry] of Object.entries(parsed.workers)) {
     if (!allFormats.includes(key as OfficeFormat)) {
       throw new Error(
-        `Refusing non-empty output directory with unknown worker "${key}" in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with unknown worker "${key}" in assets.manifest.json: ${outDir}`,
       );
     }
     const format = key as OfficeFormat;
-    const trustedWorker = assetManifest.workers[format];
+    const trustedWorker = assetsManifest.workers[format];
     if (
       !isPlainObject(entry) ||
       entry.file !== trustedWorker.file ||
       entry.sha256 !== trustedWorker.sha256
     ) {
       throw new Error(
-        `Refusing non-empty output directory with untrusted worker entry "${key}" in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with untrusted worker entry "${key}" in assets.manifest.json: ${outDir}`,
       );
     }
     owned.set(trustedWorker.file, trustedWorker.sha256);
@@ -323,31 +371,31 @@ async function loadVerifiedExistingDeployment(
     [...deployedFormats].some((fmt) => !workerFormats.has(fmt))
   ) {
     throw new Error(
-      `Refusing non-empty output directory without matching deployed format engines and workers in asset-manifest.json: ${outDir}`,
+      `Refusing non-empty output directory without matching deployed format engines and workers in assets.manifest.json: ${outDir}`,
     );
   }
   if (parsed.inspect !== undefined) {
-    const trustedInspect = assetManifest.inspect;
+    const trustedInspect = assetsManifest.inspect;
     if (
       !isPlainObject(parsed.inspect) ||
       parsed.inspect.file !== trustedInspect.file ||
       parsed.inspect.sha256 !== trustedInspect.sha256
     ) {
       throw new Error(
-        `Refusing non-empty output directory with untrusted inspect entry in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with untrusted inspect entry in assets.manifest.json: ${outDir}`,
       );
     }
     owned.set(trustedInspect.file, trustedInspect.sha256);
   }
   if (parsed.collaboration !== undefined) {
-    const trustedCollaboration = assetManifest.collaboration;
+    const trustedCollaboration = assetsManifest.collaboration;
     if (
       !isPlainObject(parsed.collaboration) ||
       parsed.collaboration.file !== trustedCollaboration.file ||
       parsed.collaboration.sha256 !== trustedCollaboration.sha256
     ) {
       throw new Error(
-        `Refusing non-empty output directory with untrusted collaboration entry in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with untrusted collaboration entry in assets.manifest.json: ${outDir}`,
       );
     }
     owned.set(trustedCollaboration.file, trustedCollaboration.sha256);
@@ -355,61 +403,49 @@ async function loadVerifiedExistingDeployment(
   if (parsed.importers !== undefined) {
     if (!isPlainObject(parsed.importers)) {
       throw new Error(
-        `Refusing non-empty output directory with invalid importers map in asset-manifest.json: ${outDir}`,
+        `Refusing non-empty output directory with invalid importers map in assets.manifest.json: ${outDir}`,
       );
     }
     for (const [key, entry] of Object.entries(parsed.importers)) {
       if (!allImporterFamilies.includes(key as ImporterFamily)) {
         throw new Error(
-          `Refusing non-empty output directory with unknown importer "${key}" in asset-manifest.json: ${outDir}`,
+          `Refusing non-empty output directory with unknown importer "${key}" in assets.manifest.json: ${outDir}`,
         );
       }
-      const trustedImporter = assetManifest.importers[key as ImporterFamily];
+      const trustedImporter = assetsManifest.importers[key as ImporterFamily];
       if (
         !isPlainObject(entry) ||
         entry.file !== trustedImporter.file ||
         entry.sha256 !== trustedImporter.sha256
       ) {
         throw new Error(
-          `Refusing non-empty output directory with untrusted importer entry "${key}" in asset-manifest.json: ${outDir}`,
+          `Refusing non-empty output directory with untrusted importer entry "${key}" in assets.manifest.json: ${outDir}`,
         );
       }
       owned.set(trustedImporter.file, trustedImporter.sha256);
     }
   }
-  const trustedFonts = new Map(
-    assetManifest.fonts.map((entry) => [entry.identity, entry]),
-  );
-  const rawFonts = parsed.fonts === undefined ? [] : parsed.fonts;
-  if (!Array.isArray(rawFonts)) {
-    throw new Error(
-      `Refusing non-empty output directory with invalid fonts list in asset-manifest.json: ${outDir}`,
+  if (parsed.bundledFontsManifestSha256 !== undefined) {
+    if (
+      parsed.bundledFontsManifestSha256 !==
+      assetsManifest.bundledFontsManifestSha256
+    ) {
+      throw new Error(
+        `Refusing non-empty output directory with untrusted bundledFontsManifestSha256 in assets.manifest.json: ${outDir}`,
+      );
+    }
+    const existingFontsManifest = await readRegularFileBounded(
+      join(outDir, "fonts/fonts.manifest.json"),
+      maxExistingManifestBytes,
     );
-  }
-  for (const entry of rawFonts) {
-    if (
-      !isPlainObject(entry) ||
-      typeof entry.identity !== "string" ||
-      typeof entry.file !== "string" ||
-      typeof entry.sha256 !== "string"
-    ) {
-      throw new Error(
-        `Refusing non-empty output directory with invalid font entry in asset-manifest.json: ${outDir}`,
-      );
+    const fontEntries = parseBundledFontPackEntries(
+      existingFontsManifest,
+      assetsManifest.bundledFontsManifestSha256,
+      join(outDir, "fonts/fonts.manifest.json"),
+    );
+    for (const entry of fontEntries) {
+      owned.set(entry.rel, entry.sha256);
     }
-    const trusted = trustedFonts.get(entry.identity);
-    if (
-      !trusted ||
-      trusted.file !== entry.file ||
-      trusted.sha256 !== entry.sha256
-    ) {
-      throw new Error(
-        `Refusing non-empty output directory with untrusted font "${entry.file}" in asset-manifest.json: ${outDir}`,
-      );
-    }
-    owned.set(trusted.file, trusted.sha256);
-  }
-  if (rawFonts.length > 0) {
     for (const notice of fontNoticeFiles) {
       const noticeBytes = await readRegularFileBounded(
         join(wasmDistDir, notice),
@@ -465,7 +501,7 @@ async function assertOnlySdkOwnedEntries(
         );
       }
       const maxBytes =
-        rel === "asset-manifest.json"
+        rel === "assets.manifest.json" || rel === "fonts/fonts.manifest.json"
           ? maxExistingManifestBytes
           : maxExistingAssetBytes;
       const actualSha = await sha256RegularFileBounded(full, maxBytes);
@@ -533,7 +569,17 @@ async function readVerified(
   return bytes;
 }
 
-/** Verify and copy same-build Wasm engines, Workers, fonts, and manifest to a static directory. */
+async function loadWorkerPackages(): Promise<
+  Readonly<Record<OfficeFormat, WorkerPackageEntry>>
+> {
+  const path = resolvePackageFile(
+    "@wasmoffice/wasm/worker-packages.generated.json",
+  );
+  const raw = JSON.parse(await readFile(path, "utf8")) as unknown;
+  return parseWorkerPackagesManifest(raw);
+}
+
+/** Verify and copy same-build Wasm engines, Workers, bundled fonts pack, and dual manifests. */
 export async function copySdkAssets(
   options: CopyAssetsOptions,
 ): Promise<CopiedAssetReport> {
@@ -545,11 +591,12 @@ export async function copySdkAssets(
       throw new Error(`Unsupported format: ${String(format)}`);
     }
   }
-  if (assetManifest.abi !== sdkAbi) {
+  if (assetsManifest.abi !== sdkAbi) {
     throw new Error(
-      `Unsupported @wasmoffice/wasm asset manifest ABI ${assetManifest.abi}; expected ${sdkAbi}`,
+      `Unsupported @wasmoffice/wasm asset manifest ABI ${assetsManifest.abi}; expected ${sdkAbi}`,
     );
   }
+  const workerPackages = await loadWorkerPackages();
 
   const outDir = resolve(options.outDir);
   const staged = new Map<string, Uint8Array>();
@@ -557,15 +604,14 @@ export async function copySdkAssets(
   const copied: string[] = [];
 
   const filteredEngines: Partial<
-    Record<OfficeFormat, AssetManifest["engines"][OfficeFormat]>
+    Record<OfficeFormat, AssetsManifest["engines"][OfficeFormat]>
   > = {};
   const filteredWorkers: Partial<
-    Record<OfficeFormat, AssetManifest["workers"][OfficeFormat]>
+    Record<OfficeFormat, AssetsManifest["workers"][OfficeFormat]>
   > = {};
 
-  // Read and verify every required asset into memory before touching outDir.
   for (const format of formats) {
-    const engine = assetManifest.engines[format];
+    const engine = assetsManifest.engines[format];
     assertSafeRelativePath(engine.file, seenPaths);
     const engineBytes = await readVerified(
       `@wasmoffice/wasm/${engine.file}`,
@@ -576,19 +622,25 @@ export async function copySdkAssets(
     copied.push(engine.file);
     filteredEngines[format] = engine;
 
-    const worker = assetManifest.workers[format];
+    const worker = assetsManifest.workers[format];
+    const workerPkg = workerPackages[format];
+    if (workerPkg.file !== worker.file || workerPkg.sha256 !== worker.sha256) {
+      throw new Error(
+        `worker-packages.generated.json mismatch for ${format}: does not match assets.manifest.json`,
+      );
+    }
     assertSafeRelativePath(worker.file, seenPaths);
     const workerBytes = await readVerified(
-      worker.exportPath,
+      workerPkg.exportPath,
       worker.sha256,
-      `${format} worker (${worker.package})`,
+      `${format} worker (${workerPkg.package})`,
     );
     staged.set(worker.file, workerBytes);
     copied.push(worker.file);
     filteredWorkers[format] = worker;
   }
 
-  const inspectEntry = assetManifest.inspect;
+  const inspectEntry = assetsManifest.inspect;
   assertSafeRelativePath(inspectEntry.file, seenPaths);
   const inspectBytes = await readVerified(
     `@wasmoffice/wasm/${inspectEntry.file}`,
@@ -598,7 +650,7 @@ export async function copySdkAssets(
   staged.set(inspectEntry.file, inspectBytes);
   copied.push(inspectEntry.file);
 
-  const collaborationEntry = assetManifest.collaboration;
+  const collaborationEntry = assetsManifest.collaboration;
   assertSafeRelativePath(collaborationEntry.file, seenPaths);
   const collaborationBytes = await readVerified(
     `@wasmoffice/wasm/${collaborationEntry.file}`,
@@ -609,10 +661,10 @@ export async function copySdkAssets(
   copied.push(collaborationEntry.file);
 
   const filteredImporters: Partial<
-    Record<ImporterFamily, AssetManifest["importers"][ImporterFamily]>
+    Record<ImporterFamily, AssetsManifest["importers"][ImporterFamily]>
   > = {};
   for (const family of allImporterFamilies) {
-    const entry = assetManifest.importers[family];
+    const entry = assetsManifest.importers[family];
     assertSafeRelativePath(entry.file, seenPaths);
     const bytes = await readVerified(
       `@wasmoffice/wasm/${entry.file}`,
@@ -626,17 +678,30 @@ export async function copySdkAssets(
 
   const includeFonts = options.includeFonts ?? true;
   const wasmDistDir = dirname(resolvePackageFile("@wasmoffice/wasm/docx.wasm"));
-  const copiedFonts = includeFonts ? assetManifest.fonts : [];
+  const fontsManifestBytes = await readVerified(
+    "@wasmoffice/wasm/fonts/fonts.manifest.json",
+    assetsManifest.bundledFontsManifestSha256,
+    "bundled fonts manifest (@wasmoffice/wasm)",
+  );
+  const fontEntries = parseBundledFontPackEntries(
+    fontsManifestBytes,
+    assetsManifest.bundledFontsManifestSha256,
+    "@wasmoffice/wasm/fonts/fonts.manifest.json",
+  );
   if (includeFonts) {
-    for (const font of assetManifest.fonts) {
-      assertSafeRelativePath(font.file, seenPaths);
+    assertSafeRelativePath("fonts/fonts.manifest.json", seenPaths);
+    staged.set("fonts/fonts.manifest.json", fontsManifestBytes);
+    copied.push("fonts/fonts.manifest.json");
+    for (const entry of fontEntries) {
+      if (entry.rel === "fonts/fonts.manifest.json") continue;
+      assertSafeRelativePath(entry.rel, seenPaths);
       const fontBytes = await readVerified(
-        `@wasmoffice/wasm/${font.file}`,
-        font.sha256,
-        `bundled font ${font.file} (@wasmoffice/wasm)`,
+        `@wasmoffice/wasm/${entry.rel}`,
+        entry.sha256,
+        `bundled font ${entry.rel} (@wasmoffice/wasm)`,
       );
-      staged.set(font.file, fontBytes);
-      copied.push(font.file);
+      staged.set(entry.rel, fontBytes);
+      copied.push(entry.rel);
     }
     for (const notice of fontNoticeFiles) {
       const bytes = new Uint8Array(await readFile(join(wasmDistDir, notice)));
@@ -655,22 +720,25 @@ export async function copySdkAssets(
   }
 
   const deployedManifest = {
-    version: assetManifest.version,
-    abi: assetManifest.abi,
+    version: assetsManifest.version,
+    abi: assetsManifest.abi,
     engines: filteredEngines,
     inspect: inspectEntry,
     collaboration: collaborationEntry,
     importers: filteredImporters,
     workers: filteredWorkers,
-    fonts: copiedFonts,
-    defaultProfile: assetManifest.defaultProfile,
+    ...(includeFonts
+      ? {
+          bundledFontsManifestSha256: assetsManifest.bundledFontsManifestSha256,
+        }
+      : {}),
   };
-  assertSafeRelativePath("asset-manifest.json", seenPaths);
+  assertSafeRelativePath("assets.manifest.json", seenPaths);
   staged.set(
-    "asset-manifest.json",
+    "assets.manifest.json",
     new TextEncoder().encode(`${JSON.stringify(deployedManifest, null, 2)}\n`),
   );
-  copied.push("asset-manifest.json");
+  copied.push("assets.manifest.json");
 
   await assertSafeOutputDirectory(outDir);
   let trustedExistingFiles: Map<string, string> | undefined;
@@ -731,7 +799,6 @@ export async function copySdkAssets(
         }
         throw error;
       }
-      // Re-verify the moved backup contains only verified SDK files before deleting it.
       try {
         await assertOnlySdkOwnedEntries(
           backupDir,
@@ -753,8 +820,8 @@ export async function copySdkAssets(
 
   return {
     outDir,
-    version: assetManifest.version,
-    abi: assetManifest.abi,
+    version: assetsManifest.version,
+    abi: assetsManifest.abi,
     formats,
     files: copied,
   };

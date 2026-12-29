@@ -1,16 +1,33 @@
-import type {
-  Request,
-  RequestOptions,
-  Response,
-  WorkerInitialization,
-  WorkerControl,
-  RecoveryReceipt,
-  RecoveryPoint,
-  RecoveryRequest,
-  WorkerHeartbeat,
+import {
+  isFontControlBypassOp,
+  isFontControlOp,
+  type CancelFontOperationControl,
+  type Request,
+  type RequestOptions,
+  type Response,
+  type ResumeFontOperationControl,
+  type SetFontCatalogControl,
+  type SetFontPolicyControl,
+  type SupplyFontResourceControl,
+  type WorkerInitialization,
+  type WorkerControl,
+  type RecoveryReceipt,
+  type RecoveryPoint,
+  type RecoveryRequest,
+  type WorkerHeartbeat,
 } from "./protocol.js";
 export type { WorkerInitialization } from "./protocol.js";
-import { DocumentError, checkFontInput } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  checkFontInput,
+  isFontPendingResult,
+  type CancelFontOperationControlResult,
+  type DocumentStage,
+  type FontCatalogControlResult,
+  type FontSnapshotControlResult,
+  type InputLimits,
+  type SupplyFontResourceControlResult,
+} from "@wasmoffice/wasm/abi/session";
 import { OutlineDelta } from "@wasmoffice/wasm/abi/outline-delta";
 import {
   SceneStrings,
@@ -25,7 +42,21 @@ import {
   type RasterCommand,
   type SceneRasterClient,
 } from "./raster-frame.js";
-import type { DocumentStage, InputLimits } from "@wasmoffice/wasm/abi/session";
+import {
+  canvasUnavailableError,
+  createCanvas2D,
+  isCanvasUnavailableError,
+  tryTransferControlToOffscreen,
+  type CanvasBacking,
+} from "./canvas-context.js";
+import { FontPullController, type FontControlOptions } from "./font-pull.js";
+export {
+  canvasUnavailableError,
+  createCanvas2D,
+  isCanvasUnavailableError,
+  type CanvasBacking,
+};
+export type { FontControlOptions };
 
 export function documentFailure(
   stage: DocumentStage,
@@ -66,9 +97,12 @@ export async function registerFonts(
   connection: {
     addFont(bytes: Uint8Array, identity: string): Promise<unknown>;
   },
-  fonts: readonly { readonly identity: string; readonly bytes: Uint8Array }[],
+  fonts:
+    | readonly { readonly identity: string; readonly bytes: Uint8Array }[]
+    | undefined,
   signal: AbortSignal,
 ): Promise<void> {
+  if (!fonts) return;
   for (const font of fonts) {
     signal.throwIfAborted();
     try {
@@ -78,6 +112,33 @@ export async function registerFonts(
       throw documentFailure("font", cause, font.identity);
     }
   }
+}
+
+export async function initializeFontPull(
+  connection: {
+    readonly fontPullController?:
+      { readonly families: readonly string[] } | undefined;
+    configureFonts(
+      options: FontControlOptions,
+      signal?: AbortSignal,
+    ): Promise<void>;
+    addFont(bytes: Uint8Array, identity: string): Promise<unknown>;
+  },
+  options: FontControlOptions,
+  inlineFonts:
+    | readonly { readonly identity: string; readonly bytes: Uint8Array }[]
+    | undefined,
+  signal: AbortSignal,
+): Promise<readonly string[]> {
+  signal.throwIfAborted();
+  try {
+    await connection.configureFonts(options, signal);
+  } catch (cause) {
+    signal.throwIfAborted();
+    throw documentFailure("font", cause);
+  }
+  await registerFonts(connection, inlineFonts, signal);
+  return connection.fontPullController?.families ?? [];
 }
 
 interface PendingRequest {
@@ -103,6 +164,7 @@ export class Connection<
   private missedHeartbeats = 0;
   private onLoss: (() => void) | undefined;
   private limits: Limits | undefined;
+  private fontPull: FontPullController | undefined;
   private readonly outlines = new OutlineDelta("worker");
   private readonly domains = new DomainDelta();
   private readonly sceneStrings = new SceneStrings();
@@ -154,7 +216,6 @@ export class Connection<
       if (response.ok) {
         if (response.reusable) this.reusable = true;
         try {
-          // Restore outlines on owned drawing records before hydrating their regions.
           const decoded = this.outlines.update(response.value);
           const scenes = new Map<
             ArrayBuffer,
@@ -207,6 +268,15 @@ export class Connection<
           pending.reject(failure);
           this.fail(failure);
         }
+      } else if ("pending" in response) {
+        if (pending.confirmation) {
+          void pending.confirmation.then(
+            () => pending.resolve({ pending: response.pending }),
+            (error: unknown) => pending.reject(error),
+          );
+        } else {
+          pending.resolve({ pending: response.pending });
+        }
       } else if (response.cancelled) {
         if (!pending.aborted)
           pending.reject(new DOMException(response.error, "AbortError"));
@@ -233,6 +303,101 @@ export class Connection<
       this.fail(new Error("Worker message could not be decoded"));
   }
 
+  get fontPullController(): FontPullController | undefined {
+    return this.fontPull;
+  }
+
+  attachFontPull(controller: FontPullController): void {
+    this.fontPull = controller;
+  }
+
+  async configureFonts(
+    options: FontControlOptions,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const controller = new FontPullController(options);
+    this.fontPull = controller;
+    await controller.registerAll(
+      (control, transfer, ctrlSignal) =>
+        this.requestRaw(
+          control,
+          { lane: "control", ...(ctrlSignal ? { signal: ctrlSignal } : {}) },
+          transfer,
+        ),
+      signal,
+    );
+  }
+
+  setFontCatalog(
+    control: Omit<SetFontCatalogControl, "operation">,
+    signal?: AbortSignal,
+  ): Promise<FontCatalogControlResult> {
+    return this.requestRaw(
+      { operation: "setFontCatalog", ...control },
+      { lane: "control", ...(signal ? { signal } : {}) },
+    ) as Promise<FontCatalogControlResult>;
+  }
+
+  setFontPolicy(
+    control: Omit<SetFontPolicyControl, "operation">,
+    signal?: AbortSignal,
+  ): Promise<FontSnapshotControlResult> {
+    return this.requestRaw(
+      { operation: "setFontPolicy", ...control },
+      { lane: "control", ...(signal ? { signal } : {}) },
+    ) as Promise<FontSnapshotControlResult>;
+  }
+
+  getFontSnapshot(signal?: AbortSignal): Promise<FontSnapshotControlResult> {
+    return this.requestRaw(
+      { operation: "getFontSnapshot" },
+      { lane: "control", ...(signal ? { signal } : {}) },
+    ) as Promise<FontSnapshotControlResult>;
+  }
+
+  supplyFontResource(
+    control: Omit<SupplyFontResourceControl, "operation">,
+    transfer: Transferable[] = [],
+    signal?: AbortSignal,
+  ): Promise<SupplyFontResourceControlResult> {
+    return this.requestRaw(
+      { operation: "supplyFontResource", ...control },
+      { lane: "control", ...(signal ? { signal } : {}) },
+      transfer,
+    ) as Promise<SupplyFontResourceControlResult>;
+  }
+
+  resumeFontOperation(
+    operationId: number,
+    options?: RequestOptions,
+    recovery?: RecoveryRequest,
+    confirm?: (point: RecoveryPoint) => Promise<void>,
+  ): Promise<unknown> {
+    return this.requestRaw(
+      {
+        operation: "resumeFontOperation",
+        operationId,
+      } satisfies ResumeFontOperationControl,
+      options,
+      [],
+      recovery,
+      confirm,
+    );
+  }
+
+  cancelFontOperation(
+    operationId: number,
+    signal?: AbortSignal,
+  ): Promise<CancelFontOperationControlResult> {
+    return this.requestRaw(
+      {
+        operation: "cancelFontOperation",
+        operationId,
+      } satisfies CancelFontOperationControl,
+      { lane: "control", ...(signal ? { signal } : {}) },
+    ) as Promise<CancelFontOperationControlResult>;
+  }
+
   private fail(error: Error): void {
     if (this.closed) return;
     this.rejectPending(new DocumentError("worker", error.message, "", -1));
@@ -255,18 +420,17 @@ export class Connection<
     return this.limits;
   }
 
-  request(
+  requestRaw(
     operation: Operation | WorkerControl | RasterCommand,
-    {
-      lane = "interactive",
-      coalesce,
-      signal,
-      awaitCancellation,
-    }: RequestOptions = {},
+    options: RequestOptions = {},
     transfer: Transferable[] = [],
     recovery?: RecoveryRequest,
     confirm?: (point: RecoveryPoint) => Promise<void>,
   ): Promise<unknown> {
+    const lane =
+      options.lane ??
+      (isFontControlBypassOp(operation.operation) ? "control" : "interactive");
+    const { coalesce, signal, awaitCancellation } = options;
     if (this.closed)
       return Promise.reject(
         new DocumentError("worker", "Client is closed", "", -1),
@@ -342,10 +506,76 @@ export class Connection<
         )
           this.coalescedViewport.delete(coalesceKey);
         pending.detach();
+        if (
+          operation.operation === "attachSceneRaster" &&
+          error instanceof DOMException &&
+          (error.name === "DataCloneError" ||
+            error.name === "NotSupportedError")
+        ) {
+          reject(
+            canvasUnavailableError("OffscreenCanvas transfer failed", error),
+          );
+          return;
+        }
         this.fail(new Error("Could not send Worker request", { cause: error }));
         reject(error);
       }
     });
+  }
+
+  async request(
+    operation: Operation | WorkerControl | RasterCommand,
+    options: RequestOptions = {},
+    transfer: Transferable[] = [],
+    recovery?: RecoveryRequest,
+    confirm?: (point: RecoveryPoint) => Promise<void>,
+  ): Promise<unknown> {
+    const initial = await this.requestRaw(
+      operation,
+      options,
+      transfer,
+      recovery,
+      confirm,
+    );
+    if (!isFontPendingResult(initial) || isFontControlOp(operation.operation)) {
+      return initial;
+    }
+    const pull = this.fontPull;
+    if (!pull) {
+      await this.cancelFontOperation(initial.pending.operationId).catch(
+        () => undefined,
+      );
+      throw new DocumentError(
+        "font",
+        "Font resource requested, but no FontPullController is configured",
+        "font",
+        -1,
+        "font",
+      );
+    }
+    return pull.drivePending(
+      initial.pending,
+      (control, ctrlTransfer, ctrlSignal) =>
+        this.requestRaw(
+          control,
+          { lane: "control", ...(ctrlSignal ? { signal: ctrlSignal } : {}) },
+          ctrlTransfer,
+        ),
+      (operationId, phase) =>
+        this.resumeFontOperation(
+          operationId,
+          {
+            lane: "interactive",
+            ...(options.signal ? { signal: options.signal } : {}),
+            ...(options.awaitCancellation
+              ? { awaitCancellation: options.awaitCancellation }
+              : {}),
+          },
+          phase === "pre-commit" ? recovery : undefined,
+          phase === "pre-commit" ? confirm : undefined,
+        ),
+      options.signal,
+    );
   }
 
   get lost(): boolean {
@@ -372,16 +602,27 @@ export class Connection<
   }
 
   createSceneRaster(): SceneRasterClient {
+    if (typeof document !== "object" || document === null)
+      throw canvasUnavailableError("OffscreenCanvas transfer is unavailable");
+    const base = tryTransferControlToOffscreen(
+      document.createElement("canvas"),
+    );
+    if (!base)
+      throw canvasUnavailableError("OffscreenCanvas transfer is unavailable");
+    const active = tryTransferControlToOffscreen(
+      document.createElement("canvas"),
+    );
+    if (!active) {
+      base.width = base.height = 0;
+      throw canvasUnavailableError("OffscreenCanvas transfer is unavailable");
+    }
     const id = this.rasterId++;
-    const layer = () =>
-      document.createElement("canvas").transferControlToOffscreen();
-    const base = layer();
-    const active = layer();
     const attached = this.request(
       { operation: "attachSceneRaster", id, base, active },
       undefined,
       [base, active],
     );
+    void attached.catch(() => undefined);
     return {
       paint: async (frame) => {
         await attached;
@@ -439,7 +680,7 @@ export class Connection<
           });
         }
         if (!(bitmap instanceof ImageBitmap))
-          throw new Error("Scene raster did not return a bitmap");
+          throw canvasUnavailableError("Scene raster did not return a bitmap");
         return bitmap;
       },
       dispose: () => {
@@ -458,7 +699,7 @@ export class Connection<
     const abort = () => this.dispose(false);
     signal?.addEventListener("abort", abort, { once: true });
     try {
-      const limits = (await this.request(operation)) as Limits;
+      const limits = (await this.requestRaw(operation)) as Limits;
       signal?.throwIfAborted();
       this.limits = Object.freeze(limits);
     } catch (error) {

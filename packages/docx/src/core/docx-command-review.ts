@@ -89,11 +89,9 @@ export const docxReviewCommands = {
     {
       revision,
       note,
-      profile,
     }: {
       revision: number;
       note: DocxNoteCreate;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxNoteCreate(note);
@@ -101,7 +99,6 @@ export const docxReviewCommands = {
       operation: "insertDocxNote",
       revision,
       note,
-      profile,
     });
   },
   removeNote(
@@ -109,11 +106,9 @@ export const docxReviewCommands = {
     {
       revision,
       note,
-      profile,
     }: {
       revision: number;
       note: DocxNoteIdentity;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxNoteIdentity(note);
@@ -121,7 +116,6 @@ export const docxReviewCommands = {
       operation: "removeDocxNote",
       revision,
       note,
-      profile,
     });
   },
   notes(session: DocxRuntime, { revision }: { revision: number }) {
@@ -149,13 +143,11 @@ export const docxReviewCommands = {
       kind,
       section,
       numbering,
-      profile,
     }: {
       revision: number;
       kind: DocxNoteKind;
       section: number;
       numbering: DocxNoteNumberingValue;
-      profile: Record<string, string>;
     },
   ) {
     checkNoteNumbering(numbering);
@@ -165,7 +157,6 @@ export const docxReviewCommands = {
       kind,
       section,
       numbering,
-      profile,
     });
   },
   setEndnotePosition(
@@ -173,11 +164,9 @@ export const docxReviewCommands = {
     {
       revision,
       position,
-      profile,
     }: {
       revision: number;
       position: DocxEndnotePosition;
-      profile: Record<string, string>;
     },
   ) {
     checkEndnotePosition(position);
@@ -185,7 +174,6 @@ export const docxReviewCommands = {
       operation: "setEndnotePosition",
       revision,
       position,
-      profile,
     });
   },
   editNote(
@@ -193,11 +181,9 @@ export const docxReviewCommands = {
     {
       revision,
       note,
-      profile,
     }: {
       revision: number;
       note: DocxNoteEdit;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxNoteEdit(note);
@@ -205,7 +191,6 @@ export const docxReviewCommands = {
       operation: "editDocxNote",
       revision,
       note,
-      profile,
     });
   },
   revisionGeometry(

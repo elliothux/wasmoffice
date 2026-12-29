@@ -1,18 +1,32 @@
-name: Full CI
+name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
-    branches: [release]
+    branches: [main, release]
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "CI execution mode (full or fast)"
+        required: false
+        type: choice
+        options:
+          - full
+          - fast
+        default: full
   workflow_call:
 
 permissions:
   contents: read
   packages: read
+  actions: read
   id-token: write
 
 concurrency:
-  group: full-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -20,78 +34,346 @@ env:
   WASMOFFICE_PDFTOTEXT: "pdftotext"
   WASMOFFICE_PW_SHARD_MODE: "1"
   WASMOFFICE_PW_WORKERS: "1"
-  MOONBIT_ARCHIVE_VERSION: "1.0.0-rc3+cb8f75789-nightly"
+  MOONBIT_ARCHIVE_VERSION: "1.0.0-rc3+c15c49a0e-nightly"
   RUST_VERSION: "1.98.0"
+  BUN_VERSION: "1.5.0"
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  detect-changes:
+  freeze-plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 10
     outputs:
-      mode: ${{ steps.classify.outputs.mode }}
-      website_changed: ${{ steps.classify.outputs.website_changed }}
+      mode: ${{ steps.freeze.outputs.mode }}
+      website_changed: ${{ steps.freeze.outputs.website_changed }}
+      internal_sha: ${{ steps.meta.outputs.internal_sha }}
+      plan_hash: ${{ steps.freeze.outputs.plan_hash }}
+      chromium_shards_json: ${{ steps.freeze.outputs.chromium_shards_json }}
+      chromium_only_shards_json: ${{ steps.freeze.outputs.chromium_only_shards_json }}
+      expected_producers: ${{ steps.freeze.outputs.expected_producers }}
+      expected_consumers: ${{ steps.freeze.outputs.expected_consumers }}
+      run_moon_public: ${{ steps.freeze.outputs.run_moon_public }}
+      run_moon_private: ${{ steps.freeze.outputs.run_moon_private }}
+      run_build_sdk_wasm: ${{ steps.freeze.outputs.run_build_sdk_wasm }}
+      run_native_linux_x64: ${{ steps.freeze.outputs.run_native_linux_x64 }}
+      run_native_other_3: ${{ steps.freeze.outputs.run_native_other_3 }}
+      run_layer1_node: ${{ steps.freeze.outputs.run_layer1_node }}
+      run_layer1_collab: ${{ steps.freeze.outputs.run_layer1_collab }}
+      run_web_consumers: ${{ steps.freeze.outputs.run_web_consumers }}
+      run_layer2: ${{ steps.freeze.outputs.run_layer2 }}
+      run_layer3: ${{ steps.freeze.outputs.run_layer3 }}
+      run_layer3_macos: ${{ steps.freeze.outputs.run_layer3_macos }}
+      run_layer4: ${{ steps.freeze.outputs.run_layer4 }}
+      run_layer4_macos: ${{ steps.freeze.outputs.run_layer4_macos }}
+      run_safari: ${{ steps.freeze.outputs.run_safari }}
     steps:
       - uses: actions/checkout@v4
-        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
           persist-credentials: false
           submodules: false
 
-      - name: Classify changed paths
-        id: classify
+      - name: Compute internal gitlink SHA and classify CI mode
+        id: meta
         env:
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          DISPATCH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
-            echo "mode=full" >> "${GITHUB_OUTPUT}"
-            echo "website_changed=true" >> "${GITHUB_OUTPUT}"
-            echo "Non-PR event (${GITHUB_EVENT_NAME}): running full CI."
-            exit 0
+          internal_sha="$(git ls-tree HEAD internal | awk '$1 == "160000" && $2 == "commit" && $4 == "internal" {print $3}')"
+          if [[ ! "${internal_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: invalid or missing internal gitlink SHA: '${internal_sha}'" >&2
+            exit 1
           fi
-          if [[ -z "${PR_BASE_SHA}" || -z "${PR_HEAD_SHA}" ]]; then
-            echo "mode=full" >> "${GITHUB_OUTPUT}"
-            echo "website_changed=true" >> "${GITHUB_OUTPUT}"
-            echo "Missing PR base/head SHA: failing closed to full CI."
-            exit 0
-          fi
-          changed_files="$(git diff --name-only "${PR_BASE_SHA}...${PR_HEAD_SHA}")"
-          if [[ -z "${changed_files}" ]]; then
-            echo "mode=full" >> "${GITHUB_OUTPUT}"
-            echo "website_changed=true" >> "${GITHUB_OUTPUT}"
-            echo "Empty diff: failing closed to full CI."
-            exit 0
-          fi
-          mode="website-docs"
-          website_changed="false"
-          while IFS= read -r file; do
-            [[ -z "${file}" ]] && continue
-            if [[ "${file}" =~ ^apps/website/ ]]; then
-              website_changed="true"
-            elif [[ "${file}" =~ ^docs/ || "${file}" =~ (^|/)README\.md$ || "${file}" =~ (^|/)AGENTS\.md$ || "${file}" == "LICENSE" ]]; then
-              :
+          echo "internal_sha=${internal_sha}" >> "${GITHUB_OUTPUT}"
+
+          mkdir -p .temp/plan
+          : > .temp/plan/changed-paths.txt
+          base_internal_sha=""
+          mode="full"
+          website_changed="true"
+          needs_internal="true"
+
+          if [[ "${GITHUB_EVENT_NAME}" == "schedule" ]]; then
+            mode="full"
+            # Skip redundant Nightly runs when main HEAD already passed full CI (including real Safari smoke).
+            if runs_json="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=30" 2>/dev/null)"; then
+              matching_ids="$(printf '%s' "${runs_json}" | jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and .conclusion == "success" and (.event == "schedule" or .event == "workflow_dispatch" or .event == "push")) | .id][:5][]')"
+              while IFS= read -r run_id; do
+                [[ -z "${run_id}" ]] && continue
+                if jobs_json="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" 2>/dev/null)"; then
+                  safari_ok="$(printf '%s' "${jobs_json}" | jq -r '[.jobs[] | select(.name == "layer4-macos-safari-smoke" and .conclusion == "success")] | length')"
+                  qualify_ok="$(printf '%s' "${jobs_json}" | jq -r '[.jobs[] | select(.name == "qualify-and-merge" and .conclusion == "success")] | length')"
+                  if [[ "${safari_ok}" -ge 1 && "${qualify_ok}" -ge 1 ]]; then
+                    echo "Skipping Nightly: main HEAD ${GITHUB_SHA} already passed full CI in run ${run_id}."
+                    mode="noop"
+                    needs_internal="false"
+                    website_changed="false"
+                    break
+                  fi
+                fi
+              done <<< "${matching_ids}"
             else
-              echo "Non-website/docs file changed (${file}): running full CI."
-              mode="full"
-              break
+              echo "WARNING: failed to query prior workflow runs; proceeding with full Nightly CI."
             fi
-          done <<< "${changed_files}"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_call" ]]; then
+            mode="full"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            if [[ "${DISPATCH_MODE}" == "fast" ]]; then
+              mode="fast"
+            else
+              mode="full"
+            fi
+          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" && "${PR_BASE_REF}" == "release" ]]; then
+            mode="full"
+          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" || "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            base_sha=""
+            head_sha="${GITHUB_SHA}"
+            if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+              base_sha="${PR_BASE_SHA}"
+              head_sha="${PR_HEAD_SHA}"
+            else
+              base_sha="${PUSH_BEFORE}"
+            fi
+            if [[ -z "${base_sha}" || "${base_sha}" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+              echo "Missing or unreachable base SHA (${base_sha}): failing closed to full CI."
+              mode="full"
+            else
+              diff_base="${base_sha}"
+              if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+                diff_base="$(git merge-base "${base_sha}" "${head_sha}" 2>/dev/null || echo "${base_sha}")"
+              fi
+              base_internal_sha="$(git ls-tree "${diff_base}" internal | awk '$1 == "160000" && $2 == "commit" && $4 == "internal" {print $3}' || true)"
+              git diff --name-only "${diff_base}" "${head_sha}" > .temp/plan/changed-paths.txt
+              if [[ ! -s .temp/plan/changed-paths.txt ]]; then
+                echo "Empty changed-path diff: failing closed to full CI."
+                mode="full"
+              else
+                mode="website-docs"
+                website_changed="false"
+                has_internal="false"
+                while IFS= read -r file; do
+                  [[ -z "${file}" ]] && continue
+                  if [[ "${file}" == "internal" ]]; then
+                    has_internal="true"
+                    mode="fast"
+                  elif [[ "${file}" =~ ^apps/website/ ]]; then
+                    website_changed="true"
+                  elif [[ "${file}" =~ (^|/)README\.md$ || "${file}" =~ (^|/)AGENTS\.md$ || "${file}" == "LICENSE" || "${file}" =~ ^internal/docs/ ]]; then
+                    :
+                  else
+                    mode="fast"
+                  fi
+                done < .temp/plan/changed-paths.txt
+                if [[ "${mode}" == "website-docs" && "${has_internal}" == "false" ]]; then
+                  needs_internal="false"
+                fi
+              fi
+            fi
+          fi
+          echo "base_internal_sha=${base_internal_sha}" >> "${GITHUB_OUTPUT}"
           echo "mode=${mode}" >> "${GITHUB_OUTPUT}"
           echo "website_changed=${website_changed}" >> "${GITHUB_OUTPUT}"
-          echo "Selected CI mode=${mode}, website_changed=${website_changed}"
+          echo "needs_internal=${needs_internal}" >> "${GITHUB_OUTPUT}"
+          echo "Classified event=${GITHUB_EVENT_NAME}, mode=${mode}, website_changed=${website_changed}, needs_internal=${needs_internal}, internal_sha=${internal_sha}"
+
+      - uses: ./.github/actions/setup-ci-job
+        if: steps.meta.outputs.needs_internal == 'true'
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ steps.meta.outputs.internal_sha }}
+          internal_fetch_depth: "0"
+          download_plan: "false"
+
+      - name: Install internal/test-lab dependencies
+        if: steps.meta.outputs.needs_internal == 'true'
+        run: (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+
+      - name: Freeze immutable plan.json and derive active DAG outputs
+        id: freeze
+        env:
+          CI_MODE: ${{ steps.meta.outputs.mode }}
+          WEBSITE_CHANGED: ${{ steps.meta.outputs.website_changed }}
+          INTERNAL_SHA: ${{ steps.meta.outputs.internal_sha }}
+          BASE_INTERNAL_SHA: ${{ steps.meta.outputs.base_internal_sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          emit_inactive() {
+            local out_mode="$1"
+            local out_website="$2"
+            {
+              echo "mode=${out_mode}"
+              echo "website_changed=${out_website}"
+              echo "plan_hash=none"
+              echo "chromium_shards_json=[]"
+              echo "chromium_only_shards_json=[]"
+              echo "expected_producers="
+              echo "expected_consumers="
+              for k in run_moon_public run_moon_private run_build_sdk_wasm run_native_linux_x64 run_native_other_3 run_layer1_node run_layer1_collab run_web_consumers run_layer2 run_layer3 run_layer3_macos run_layer4 run_layer4_macos run_safari; do
+                echo "${k}=false"
+              done
+            } >> "${GITHUB_OUTPUT}"
+          }
+
+          if [[ "${CI_MODE}" == "noop" || "${CI_MODE}" == "website-docs" ]]; then
+            emit_inactive "${CI_MODE}" "${WEBSITE_CHANGED}"
+            exit 0
+          fi
+
+          # Expand bare `internal` gitlink entries when both SHAs are reachable so
+          # internal/docs/ and single-layer test edits avoid full fallback runs.
+          if [[ "${CI_MODE}" == "fast" ]] && grep -qx 'internal' .temp/plan/changed-paths.txt && [[ "${BASE_INTERNAL_SHA}" =~ ^[0-9a-f]{40}$ ]] && git -C internal cat-file -e "${BASE_INTERNAL_SHA}^{commit}" 2>/dev/null; then
+            {
+              grep -vx 'internal' .temp/plan/changed-paths.txt || true
+              git -C internal diff --name-only "${BASE_INTERNAL_SHA}" "${INTERNAL_SHA}" | sed 's|^|internal/|'
+            } > .temp/plan/changed-paths.expanded.txt
+            mv .temp/plan/changed-paths.expanded.txt .temp/plan/changed-paths.txt
+            echo "Expanded internal diff (${BASE_INTERNAL_SHA}..${INTERNAL_SHA}):"
+            cat .temp/plan/changed-paths.txt
+            docs_check="$(bun -e '
+              import { readFileSync } from "node:fs";
+              import { isDocsOrWebsitePath } from "./internal/test-lab/tools/path-selection.ts";
+              const paths = readFileSync(".temp/plan/changed-paths.txt", "utf8")
+                .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+              if (paths.length === 0) {
+                console.log(JSON.stringify({ mode: "fast", website: false }));
+              } else {
+                const flags = paths.map(isDocsOrWebsitePath);
+                const allDocs = flags.every((f) => f.isDocsOrWebsite);
+                const website = flags.some((f) => f.isWebsite);
+                console.log(JSON.stringify({ mode: allDocs ? "website-docs" : "fast", website }));
+              }
+            ')"
+            if [[ "$(printf '%s' "${docs_check}" | jq -r '.mode')" == "website-docs" ]]; then
+              wc_flag="$(printf '%s' "${docs_check}" | jq -r '.website')"
+              echo "Downgraded expanded internal diff to mode=website-docs (website_changed=${wc_flag})."
+              emit_inactive "website-docs" "${wc_flag}"
+              exit 0
+            fi
+          fi
+
+          meta_json="$(bun -e '
+            import { readFileSync } from "node:fs";
+            import {
+              requiresCrossPlatformNative,
+              selectLayersForPaths,
+            } from "./internal/test-lab/tools/freeze-plan.ts";
+            const mode = process.env.CI_MODE === "fast" ? "fast" : "full";
+            const paths = readFileSync(".temp/plan/changed-paths.txt", "utf8")
+              .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+            const sel = selectLayersForPaths(mode, paths);
+            const has = (l) => mode === "full" || sel.selectedLayers.includes(l);
+            const run_moon_public = has("moon-public");
+            const run_moon_private = has("moon-private");
+            const run_layer1_node = has("layer1-node");
+            const run_layer1_collab = has("layer1-collab");
+            const run_web_consumers = has("web-consumers");
+            const run_layer2 = has("layer2-headless-visual");
+            const run_layer3 = has("layer3-parity");
+            const run_layer3_macos = mode === "full";
+            const run_layer4 = has("layer4-browser");
+            const run_layer4_macos = mode === "full";
+            const run_native_linux_x64 = has("layer5-native") || run_layer2;
+            const run_native_other_3 = requiresCrossPlatformNative(mode, paths);
+            const run_safari = mode === "full";
+            const run_build_sdk_wasm =
+              run_layer1_node || run_layer1_collab || run_web_consumers ||
+              run_layer2 || run_layer3 || run_layer4 || run_native_linux_x64 || run_native_other_3;
+            const producers = [];
+            if (run_build_sdk_wasm) producers.push("build-sdk-wasm", "build-website");
+            if (run_native_linux_x64) producers.push("native-linux-x64");
+            if (run_native_other_3) producers.push("native-linux-arm64", "native-darwin-arm64", "native-windows-x64");
+            if (run_layer2) producers.push("layer2-headless-visual");
+            const consumers = [];
+            if (run_layer1_node) consumers.push("layer1-node-integration");
+            if (run_layer1_collab) consumers.push("layer1-collab-services");
+            if (run_web_consumers) consumers.push("web-consumers");
+            if (run_layer2) consumers.push("layer2-headless-visual");
+            if (run_layer3) consumers.push("layer3-parity-linux-chromium", "layer3-parity-linux-firefox");
+            if (run_layer3_macos) consumers.push("layer3-parity-macos-webkit");
+            if (run_layer4) {
+              consumers.push("layer4-cross-engine-linux-firefox");
+              if (run_layer4_macos) consumers.push("layer4-cross-engine-macos-webkit");
+              if (mode === "full") {
+                consumers.push("layer4-chromium-merged", "layer4-chromium-only-merged");
+              } else {
+                consumers.push("layer4-chromium-smoke", "layer4-chromium-only-smoke");
+              }
+            }
+            console.log(JSON.stringify({
+              run_moon_public, run_moon_private, run_build_sdk_wasm,
+              run_native_linux_x64, run_native_other_3,
+              run_layer1_node, run_layer1_collab, run_web_consumers,
+              run_layer2, run_layer3, run_layer3_macos,
+              run_layer4, run_layer4_macos, run_safari,
+              chromium_shards: mode === "full" ? [1,2,3,4,5,6,7,8,9,10,11,12] : [1],
+              chromium_only_shards: mode === "full" ? [1,2,3,4] : [1],
+              producers: producers.sort(),
+              consumers: consumers.sort(),
+            }));
+          ')"
+
+          expected_producers="$(printf '%s' "${meta_json}" | jq -r '.producers | join(",")')"
+          expected_consumers="$(printf '%s' "${meta_json}" | jq -r '.consumers | join(",")')"
+          changed_args=()
+          if [[ "${CI_MODE}" == "fast" && -s .temp/plan/changed-paths.txt ]]; then
+            changed_args=(--changed-paths "${PWD}/.temp/plan/changed-paths.txt")
+          fi
+          repo_root="${PWD}"
+          (cd internal/test-lab && bun tools/freeze-plan.ts freeze \
+            --mode "${CI_MODE}" \
+            --repo "${repo_root}" \
+            --pr-head-sha "${PR_HEAD_SHA}" \
+            --out "${repo_root}/.temp/plan/plan.json" \
+            --profiles chromium,firefox \
+            --no-discover-browser \
+            "${changed_args[@]}" \
+            --expected-producers "${expected_producers}" \
+            --expected-consumers "${expected_consumers}")
+
+          plan_hash="$(tr -d '[:space:]' < .temp/plan/plan.json.sha256)"
+          {
+            echo "mode=${CI_MODE}"
+            echo "website_changed=${WEBSITE_CHANGED}"
+            echo "plan_hash=${plan_hash}"
+            echo "chromium_shards_json=$(printf '%s' "${meta_json}" | jq -c '.chromium_shards')"
+            echo "chromium_only_shards_json=$(printf '%s' "${meta_json}" | jq -c '.chromium_only_shards')"
+            echo "expected_producers=${expected_producers}"
+            echo "expected_consumers=${expected_consumers}"
+            for k in run_moon_public run_moon_private run_build_sdk_wasm run_native_linux_x64 run_native_other_3 run_layer1_node run_layer1_collab run_web_consumers run_layer2 run_layer3 run_layer3_macos run_layer4 run_layer4_macos run_safari; do
+              echo "${k}=$(printf '%s' "${meta_json}" | jq -r ".${k}")"
+            done
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Upload frozen ci-plan
+        if: steps.freeze.outputs.mode != 'website-docs' && steps.freeze.outputs.mode != 'noop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-plan
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            .temp/plan/plan.json
+            .temp/plan/plan.json.sha256
 
   website-docs-check:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.mode == 'website-docs'
+    needs: [freeze-plan]
+    if: needs.freeze-plan.outputs.mode == 'website-docs'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
       options: --shm-size=2g
     timeout-minutes: 15
     steps:
@@ -99,7 +381,6 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-
       - uses: actions/cache@v4
         with:
           path: |
@@ -107,25 +388,21 @@ jobs:
             /opt/moon/cache
             .mooncakes
           key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-
       - name: Update MoonBit registry index if uncached
         run: |
           if [ ! -d "${MOON_HOME}/registry/index" ]; then
             moon update
           fi
-
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
-
       - name: Run docs, version, naming, and line-limit checks
         run: |
           bun run check:versions
           bun run check:naming
           bun run check:lines
           bun run apps/website/scripts/check-docs.ts
-
       - name: Build website and run Worker tests
-        if: needs.detect-changes.outputs.website_changed == 'true'
+        if: needs.freeze-plan.outputs.website_changed == 'true'
         run: |
           bun run build
           bun test apps/website/tests/worker.test.ts
@@ -133,38 +410,25 @@ jobs:
           bun run website:build
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
 
-  build-and-prepare:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.mode == 'full'
+  static-checks:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: always() && !cancelled() && needs.freeze-plan.result == 'success' && needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop' && (needs.build-sdk-wasm.result == 'success' || needs.build-sdk-wasm.result == 'skipped')
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-      options: --shm-size=2g
-    timeout-minutes: 75
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           submodules: false
-
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-
-      - name: Checkout private test-lab
-        uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk_dist_only: ${{ needs.freeze-plan.outputs.run_build_sdk_wasm }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -172,39 +436,201 @@ jobs:
             /opt/moon/cache
             .mooncakes
           key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-
-      - name: Update MoonBit registry index if uncached
-        run: |
-          if [ ! -d "${MOON_HOME}/registry/index" ]; then
-            moon update
-          fi
-
       - name: Install dependencies
         run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-
-      - name: Build, check, and pack SDK
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Verify frozen plan and run static checks
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
         run: |
-          moon version --all
-          bun --version
-          node --version
-          bun run build
+          set -euo pipefail
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}")
+          if [[ ! -f packages/wasm/dist/asset-manifest.d.ts ]]; then
+            bun run build
+          fi
           bun run check
+          bun run apps/website/scripts/check-docs.ts
+          cd internal/test-lab
+          bun tools/discover-and-classify.ts --verify
+          bun run format:check
+          bun run typecheck
+          bun run lint
+          bun run check:lines
+
+  moon-public:
+    needs: [freeze-plan]
+    if: needs.freeze-plan.outputs.run_moon_public == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Run all 32 public MoonBit test directories and SDK tools
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}")
+          moon run tools/prepare-dependencies.mbtx
+          moon check --target native --deny-warn
+          (cd internal/test-lab && bun tools/discover-and-classify.ts --outline)
+          mapfile -t WASM_PKGS < <(jq -r '.publicMoon[] | select(.target == "wasm-gc") | "-p", .package' internal/test-lab/cases/test-inventory.json)
+          mapfile -t NATIVE_PKGS < <(jq -r '.publicMoon[] | select(.target == "native" or (.extraTargets | index("native"))) | "-p", .package' internal/test-lab/cases/test-inventory.json)
+          test "${#WASM_PKGS[@]}" -gt 0
+          test "${#NATIVE_PKGS[@]}" -gt 0
+          moon test --target wasm-gc --deny-warn "${WASM_PKGS[@]}"
+          moon test --target native --deny-warn "${NATIVE_PKGS[@]}"
+          (cd tools/gen-sdk && moon check --target native --deny-warn)
+          (cd tools/pack-sdk && moon test --target native --deny-warn)
+
+  moon-private:
+    needs: [freeze-plan]
+    if: needs.freeze-plan.outputs.run_moon_private == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Run isolated private MoonBit suite with outline verification
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}")
+          snapshot="${PWD}/.temp/moon-private-copy"
+          lab="${PWD}/internal/test-lab"
+          rm -rf "${snapshot}"
+          mkdir -p "${snapshot}"
+          tar --anchored --exclude=./.git --exclude=./.temp --exclude=./node_modules --exclude=./internal --exclude=./_build -cf - . | tar -C "${snapshot}" -xf -
+          bun -e '
+            import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+            import { join, resolve } from "node:path";
+            const [snapshot, lab] = process.argv.slice(1);
+            const suites = JSON.parse(readFileSync(join(lab, "cases/suites.json"), "utf8"));
+            for (const g of suites.moon) {
+              if (!g.source.startsWith("tests/moon/") || !g.destination.startsWith("modules/") || g.source.includes("..") || g.destination.includes("..")) {
+                throw new Error("Invalid moon overlay path: " + JSON.stringify(g));
+              }
+              copyFileSync(resolve(lab, g.source), resolve(snapshot, g.destination));
+            }
+            const layoutPkg = resolve(snapshot, "modules/layout/src/moon.pkg");
+            writeFileSync(layoutPkg, readFileSync(layoutPkg, "utf8") + `\nimport {\n  "moonbitlang/core/env",\n  "moonbitlang/x/fs",\n} for "wbtest"\n`);
+            const archivePkg = resolve(snapshot, "modules/core/src/archive/moon.pkg");
+            writeFileSync(archivePkg, readFileSync(archivePkg, "utf8") + `\nimport {\n  "moonbit-community/flate/zip",\n} for "wbtest"\n`);
+            const docxPkg = resolve(snapshot, "modules/formats/src/docx/moon.pkg");
+            const docxSrc = readFileSync(docxPkg, "utf8");
+            const docxAnchor = "  \"moonbitlang/x/fs\",\n";
+            if (!docxSrc.includes(docxAnchor)) throw new Error("Missing wbtest x/fs anchor in " + docxPkg);
+            writeFileSync(docxPkg, docxSrc.replace(docxAnchor, docxAnchor + "  \"moonbit-community/flate/zip\",\n  \"moonbitlang/core/env\",\n"));
+            for (const d of ["docx", "xlsx", "pptx", "pdf"]) {
+              const p = resolve(snapshot, `modules/ffi-wasm/src/${d}/moon.pkg`);
+              const src = readFileSync(p, "utf8");
+              const token = "      \"imported-string-constants\": \"_\",\n";
+              if (!src.includes(token)) throw new Error("Missing imported-string-constants in " + p);
+              writeFileSync(p, src.replace(token, ""));
+            }
+          ' "${snapshot}" "${lab}"
+          export WASMOFFICE_SNAPSHOT_LAB="${lab}"
+          export WASMOFFICE_LINEBREAK_TEST="${lab}/fixtures/unicode/LineBreakTest-15.0.0.txt"
+          export WASMOFFICE_GRAPHEME_TEST="${lab}/fixtures/unicode/GraphemeBreakTest-13.0.0.txt"
+          (cd "${snapshot}" && moon run tools/prepare-dependencies.mbtx)
+          outline_file="${PWD}/.temp/moon-private-outline.txt"
+          (cd "${snapshot}" && moon test --target wasm-gc --outline > "${outline_file}")
+          test -s "${outline_file}"
+          (cd "${snapshot}" && moon test --target wasm-gc --deny-warn)
+
+  build-sdk-wasm:
+    needs: [freeze-plan]
+    if: needs.freeze-plan.outputs.run_build_sdk_wasm == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Build 21 SDK packages, pack tarballs, examples, website, and test-lab prep
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}")
+          bun run build
+          mkdir -p .temp/manifests
+          WASMOFFICE_PW_EXCLUDE_LAYER3=1 bun internal/test-lab/tools/freeze-plan.ts freeze-browser-plan \
+            --plan "${PWD}/.temp/plan/plan.json" \
+            --out "${PWD}/.temp/manifests/browser-plan.json" \
+            --profiles chromium,chromium-only,firefox
+          test -s .temp/manifests/browser-plan.json
+          test -s .temp/manifests/browser-plan.json.sha256
           bun run pack:sdk
+          test "$(jq '.tarballs | length' .temp/p24/tarballs-manifest.json)" -eq 21
           (cd examples/node-sdk && bun x tsc --noEmit)
           (cd examples/react-sdk && bun x tsc --noEmit)
           (cd examples/client-adapters/web-element && bun run typecheck && bun run build)
           test -f examples/client-adapters/web-element/dist/vanilla-demo.js
-          bun test apps/website/tests/worker.test.ts
-          bun run apps/website/scripts/check-docs.ts
           bun run website:prepare
           bun run website:build
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
 
-      - name: Build test-lab browser & probe artifacts
-        run: |
-          mkdir -p test-lab/.temp/ci-prep/artifacts test-lab/.temp/ci-prep/library
+          mkdir -p internal/test-lab/.temp/ci-prep/artifacts internal/test-lab/.temp/ci-prep/library
           bun -e '
             import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
             import { resolve } from "node:path";
@@ -217,15 +643,12 @@ jobs:
               dependencies[entry.package] = spec;
               overrides[entry.package] = spec;
             }
-            const libraryDir = resolve("test-lab/.temp/ci-prep/library");
+            const libraryDir = resolve("internal/test-lab/.temp/ci-prep/library");
             mkdirSync(libraryDir, { recursive: true });
-            writeFileSync(
-              resolve(libraryDir, "package.json"),
-              JSON.stringify({ private: true, type: "module", dependencies, overrides }, null, 2) + "\n",
-            );
+            writeFileSync(resolve(libraryDir, "package.json"), JSON.stringify({ private: true, type: "module", dependencies, overrides }, null, 2) + "\n");
           '
-          (cd test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
-          (cd test-lab && \
+          (cd internal/test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
+          (cd internal/test-lab && \
             bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js && \
             bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js && \
             bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js && \
@@ -234,83 +657,376 @@ jobs:
             bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/control-wrap-selections.mjs && \
             bun build tests/library/contract.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/contract.mjs && \
             bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs)
-          (cd test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
-          (cd test-lab && \
+          (cd internal/test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+          (cd internal/test-lab && \
             bun -e 'import { makePlan } from "./tools/run-report"; import { writeJson } from "./tools/run-model"; writeJson(".temp/ci-prep/plan.json", makePlan());' && \
             WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
             node .temp/ci-prep/library/contract.mjs && \
             WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
-            bun test tests/integration/editing.test.ts tests/integration/performance.test.ts)
+            bun test tests/integration/editing.test.ts tests/integration/control-wrap-selections.test.ts tests/integration/performance.test.ts)
 
-      - name: Cache MoonBit native static archive
-        id: native-archive-cache
-        uses: actions/cache@v4
-        with:
-          path: modules/ffi-native/_build/native/release/libwasmoffice_native.a
-          key: moon-native-capi-${{ runner.os }}-${{ hashFiles('moon-toolchain', 'moon.work', 'modules/**/*.mbt', 'modules/**/*.c', 'modules/**/*.h', 'modules/**/moon.mod', 'modules/**/moon.pkg', 'tools/build-native.mbtx', 'tools/prepare-dependencies.mbtx', 'tools/pdflite-patches/**') }}
+          mkdir -p .temp/manifests
+          find \
+            packages/*/dist \
+            examples/web-sdk/dist \
+            examples/client-adapters/web-element/dist \
+            _build/wasm-gc/release/build/wasmoffice/ffi-wasm/probe/probe.wasm \
+            internal/test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm \
+            .temp/p24/tarballs \
+            .temp/p24/tarballs-manifest.json \
+            internal/test-lab/.temp/ci-prep/artifacts \
+            internal/test-lab/.temp/ci-prep/*-node.json \
+            -type f | LC_ALL=C sort > .temp/manifests/sdk-files.list
+          (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --producer build-sdk-wasm \
+            --out "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --base-dir "${PWD}/../.." \
+            --files-from "${PWD}/../../.temp/manifests/sdk-files.list")
 
-      - name: Cache Cargo registry and native target
-        uses: actions/cache@v4
-        with:
-          path: |
-            /opt/cargo/registry/index
-            /opt/cargo/registry/cache
-            /opt/cargo/git/db
-            native/target
-          key: cargo-native-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}
-          restore-keys: |
-            cargo-native-${{ runner.os }}-
+          find apps/website/.cloudflare/output/v1/workers/default/bundle -type f | LC_ALL=C sort > .temp/manifests/website-files.list
+          (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --producer build-website \
+            --out "${PWD}/../../.temp/manifests/website-artifacts.json" \
+            --base-dir "${PWD}/../.." \
+            --files-from "${PWD}/../../.temp/manifests/website-files.list")
 
-      - name: Build native CLI and generate P38 parity artifacts
-        run: |
-          if [ "${{ steps.native-archive-cache.outputs.cache-hit }}" != "true" ] || [ ! -s modules/ffi-native/_build/native/release/libwasmoffice_native.a ]; then
-            moon run tools/build-native.mbtx -- --static-only
-          else
-            echo "Using exact-hash cached modules/ffi-native/_build/native/release/libwasmoffice_native.a"
-          fi
-          cargo build --release --locked --manifest-path native/Cargo.toml
-          test -x native/target/release/wasmoffice
-          (cd test-lab && bun test tests/integration/p38-native-raster.test.ts)
-          test -f .temp/p38/parity/manifest.json
-
-      - name: Upload built artifacts
+      - name: Upload sdk-dist
         uses: actions/upload-artifact@v4
         with:
-          name: wasmoffice-built
+          name: sdk-dist
           retention-days: 1
+          if-no-files-found: error
           path: |
             packages/*/dist
             examples/web-sdk/dist
             examples/client-adapters/web-element/dist
             _build/wasm-gc/release/build/wasmoffice/ffi-wasm/probe/probe.wasm
-            test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
+            internal/test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
+      - name: Upload sdk-tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-tarballs
+          retention-days: 1
+          if-no-files-found: error
+          path: |
             .temp/p24/tarballs
             .temp/p24/tarballs-manifest.json
-            .temp/p38/parity
-            test-lab/.temp/ci-prep/artifacts
-            test-lab/.temp/ci-prep/*-node.json
-            apps/website/.cloudflare/output/v1/workers/default/bundle
+      - name: Upload test-lab-prep
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-lab-prep
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            internal/test-lab/.temp/ci-prep/artifacts
+            internal/test-lab/.temp/ci-prep/*-node.json
+      - name: Upload website-dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-dist
+          retention-days: 1
+          if-no-files-found: error
+          path: apps/website/.cloudflare/output/v1/workers/default/bundle
+      - name: Upload sdk-artifacts-manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-artifacts-manifest
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            .temp/manifests/sdk-artifacts.json
+            .temp/manifests/website-artifacts.json
+            .temp/manifests/browser-plan.json
+            .temp/manifests/browser-plan.json.sha256
 
-  native-matrix:
-    needs: build-and-prepare
+  native-linux-x64:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_native_linux_x64 == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
+      - name: Install Linux dependencies (pkg-config, nfpm, OTP runtime)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1 jq qpdf poppler-utils libxml2-utils unzip
+          nfpm_ver=2.49.2
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_x86_64.tar.gz" -o /tmp/nfpm.tar.gz
+          mkdir -p /tmp/nfpm && tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm
+          sudo install -m 0755 /tmp/nfpm/nfpm /usr/local/bin/nfpm
+          rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
+      - name: Install pinned MoonBit toolchain
+        run: |
+          set -euo pipefail
+          encoded="${MOONBIT_ARCHIVE_VERSION//+/%2B}"
+          moon_home="${RUNNER_TEMP}/moon"
+          mkdir -p "${moon_home}/lib"
+          curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/${encoded}/moonbit-linux-x86_64.tar.gz" -o "${RUNNER_TEMP}/moonbit.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/moonbit.tar.gz" -C "${moon_home}"
+          chmod +x "${moon_home}/bin/"*
+          if [ -f "${moon_home}/bin/internal/tcc" ]; then chmod +x "${moon_home}/bin/internal/tcc"; fi
+          curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-${encoded}.tar.gz" -o "${RUNNER_TEMP}/core.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/core.tar.gz" -C "${moon_home}/lib"
+          echo "MOON_HOME=${moon_home}" >> "${GITHUB_ENV}"
+          echo "${moon_home}/bin" >> "${GITHUB_PATH}"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "stable"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.6"
+      - name: Cache native release libraries
+        id: native-release-cache
+        uses: actions/cache@v4
+        with:
+          path: modules/ffi-native/_build/native/release
+          key: moon-native-release-linux-x64-${{ hashFiles('sdk-release.json', 'moon-toolchain', 'moon.work', 'modules/**/*.mbt', 'modules/**/*.c', 'modules/**/*.h', 'modules/**/moon.mod', 'modules/**/moon.pkg', 'tools/build-native.mbtx', 'tools/prepare-dependencies.mbtx', 'tools/pdflite-patches/**') }}
+      - name: Cache Cargo registry and native target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/target
+          key: cargo-native-linux-x64-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: cargo-native-linux-x64-
+      - name: Build native library, CLI, .deb/.rpm, P37, 8 language bindings, and verify artifacts
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+
+          repo_native="${PWD}"
+          out_dir="${repo_native}/modules/ffi-native/_build/native/release"
+          static_lib="${out_dir}/libwasmoffice_native.a"
+          shared_lib="${out_dir}/libwasmoffice_native.so"
+          cli_bin="${repo_native}/native/target/release/wasmoffice"
+          version="$(jq -r '.version' sdk-release.json)"
+
+          moon update
+          if [[ "${{ steps.native-release-cache.outputs.cache-hit }}" != "true" || ! -s "${static_lib}" || ! -s "${shared_lib}" ]]; then
+            moon run tools/build-native.mbtx
+          else
+            moon run tools/build-native.mbtx -- --pc-only --pc-layout=in-tree
+          fi
+          test -s "${static_lib}" && test -s "${shared_lib}"
+
+          echo "=== Diagnostic: max GLIBC symbol version (non-strict) ==="
+          readelf -V "${shared_lib}" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 5 || true
+
+          export WASMOFFICE_NATIVE_LIB="${shared_lib}"
+          export WASMOFFICE_NATIVE_LIB_DIR="${out_dir}"
+          export PKG_CONFIG_PATH="${out_dir}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+          export LD_LIBRARY_PATH="${out_dir}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+
+          cargo test --manifest-path native/Cargo.toml
+          cargo build --release --locked --manifest-path native/Cargo.toml
+          test -x "${cli_bin}"
+          "${cli_bin}" version
+
+          # P37 Native CLI & C ABI contract suite
+          (cd internal/test-lab && bun test tests/integration/p37-native-cli.test.ts)
+
+          # Stage release-format archives & relocatable pkg-config
+          stage="${repo_native}/.temp/verify-stage"
+          native_stage="${repo_native}/.temp/stage-native"
+          cli_stage="${repo_native}/.temp/stage-cli"
+          rm -rf "${stage}" "${native_stage}" "${cli_stage}"
+          mkdir -p "${stage}" "${native_stage}/lib/pkgconfig" "${native_stage}/include" "${cli_stage}"
+          cp modules/ffi-native/include/wasmoffice.h "${native_stage}/include/"
+          cp LICENSE bindings/python/NOTICE "${native_stage}/"
+          cp LICENSE bindings/python/NOTICE "${cli_stage}/"
+          cp "${static_lib}" "${shared_lib}" "${native_stage}/lib/"
+          cp "${cli_bin}" "${cli_stage}/"
+          moon run tools/build-native.mbtx -- --pc-only --pc-layout=archive --pc-out="${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
+          tar -czf "${stage}/wasmoffice-native-linux-x64.tar.gz" -C "${native_stage}" .
+          tar -czf "${stage}/wasmoffice-cli-linux-x64.tar.gz" -C "${cli_stage}" .
+          native_sha="$(sha256sum "${stage}/wasmoffice-native-linux-x64.tar.gz" | awk '{print $1}')"
+
+          # Linux .deb / .rpm via nfpm
+          mkdir -p .temp/nfpm
+          sed -e "s|\${NFPM_ARCH}|amd64|g" -e "s|\${SDK_VERSION}|${version}|g" -e "s|\${CLI_BIN}|${cli_bin}|g" packaging/nfpm.yaml > .temp/nfpm/nfpm.yaml
+          nfpm package --config .temp/nfpm/nfpm.yaml --packager deb --target "${stage}/wasmoffice_${version}_amd64.deb"
+          nfpm package --config .temp/nfpm/nfpm.yaml --packager rpm --target "${stage}/wasmoffice-${version}-1.x86_64.rpm"
+
+          # Rust crate archive
+          cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
+          cp "native/target/package/wasmoffice-host-${version}.crate" "${stage}/"
+
+          # Python wheel + pytest + isolated import smoke
+          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_x86_64 --native-lib "${shared_lib}" --out-dir "${stage}"
+          python3 -m venv .temp/py-venv
+          .temp/py-venv/bin/pip install --no-deps --force-reinstall "${stage}"/wasmoffice-*.whl
+          .temp/py-venv/bin/pip install --quiet pytest mypy
+          PATH="${PWD}/.temp/py-venv/bin:${PATH}" .temp/py-venv/bin/pytest bindings/python/tests/test_wasmoffice.py
+          env -u WASMOFFICE_NATIVE_LIB .temp/py-venv/bin/python -c "import wasmoffice as w; s = w.create_document('docx'); print('PY_OK', w.__version__); s.close()"
+
+          # .NET, Go, Java, Dart, Ruby, Elixir
+          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o "${stage}"
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-x64/WasmOffice.Native.linux-x64.csproj -c Release -p:NativeLibPath="${shared_lib}" -o "${stage}"
+          dotnet run --project bindings/dotnet/tests/SmokeTest.csproj
+          (cd bindings/go && go test -v ./...)
+          mvn -B -f bindings/java/pom.xml test package
+          cp "bindings/java/target/wasmoffice-${version}.jar" "${stage}/"
+          bash bindings/java/scripts/build-classifier-jar.sh "${version}" linux-x86_64 "${shared_lib}" "${stage}"
+          (cd bindings/dart && dart pub get && dart analyze --fatal-infos && dart test)
+          mkdir -p bindings/ruby/lib/wasmoffice/native
+          cp "${shared_lib}" bindings/ruby/lib/wasmoffice/native/
+          (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM=x86_64-linux gem build wasmoffice.gemspec --output "${stage}/wasmoffice-${version}-x86_64-linux.gem" && ruby -Ilib test/test_wasmoffice.rb)
+          rm -rf bindings/ruby/lib/wasmoffice/native
+          (cd bindings/elixir && mix local.hex --force && mix local.rebar --force && mix deps.get && mix test)
+
+          # Stage Elixir Hex tarball & Dart tarball with actual native archive checksum
+          rm -rf .temp/stage-elixir .temp/stage-dart
+          cp -R bindings/elixir .temp/stage-elixir
+          printf '%s  wasmoffice-native-linux-x64.tar.gz\n' "${native_sha}" > .temp/stage-elixir/checksums.txt
+          (cd .temp/stage-elixir && mix deps.get && mix hex.build -o "${stage}/wasmoffice-${version}.tar")
+          cp -R bindings/dart .temp/stage-dart
+          printf "const Map<String, String> prebuiltArchiveChecksums = <String, String>{\n  'wasmoffice-native-linux-x64.tar.gz': '%s',\n};\n" "${native_sha}" > .temp/stage-dart/lib/src/prebuilt_checksums.dart
+          tar -czf "${stage}/wasmoffice-dart-${version}.tar.gz" -C .temp/stage-dart --exclude=.dart_tool .
+
+          # Out-of-repo clean consumption verification via local staging HTTP server
+          bun -e '
+            import { join, resolve, sep } from "node:path";
+            const [stage, repoRoot] = process.argv.slice(1);
+            const stageRoot = resolve(stage);
+            const rootPrefix = stageRoot.endsWith(sep) ? stageRoot : stageRoot + sep;
+            const server = Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              async fetch(req) {
+                let name = "";
+                try {
+                  name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+                } catch {
+                  return new Response("Bad Request", { status: 400 });
+                }
+                const filePath = resolve(stageRoot, name);
+                if (!filePath.startsWith(rootPrefix)) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                const file = Bun.file(filePath);
+                if (!(await file.exists())) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                return new Response(file);
+              },
+            });
+            let exitCode = 0;
+            try {
+              const url = `http://127.0.0.1:${server.port}/wasmoffice-native-linux-x64.tar.gz`;
+              const proc = Bun.spawn([
+                "bun",
+                "tools/verify-layer5-artifacts.ts",
+                "--artifacts-dir", stage,
+                "--platform", "linux-x64",
+                "--staging-url", url,
+                "--json-out", join(stage, "layer5-linux-x64.json"),
+              ], {
+                cwd: join(repoRoot, "internal/test-lab"),
+                stdout: "inherit",
+                stderr: "inherit",
+                stdin: "inherit",
+              });
+              exitCode = await proc.exited;
+            } finally {
+              server.stop(true);
+            }
+            if (exitCode !== 0) process.exit(exitCode);
+          ' "${stage}" "${repo_native}"
+
+          # Clean container verification for wheel, .deb, and .rpm
+          wheel_path="$(ls "${stage}"/wasmoffice-"${version}"-*.whl | head -n 1)"
+          bash internal/test-lab/tools/verify-linux-packages.sh \
+            --arch x64 \
+            --wheel "${wheel_path}" \
+            --deb "${stage}/wasmoffice_${version}_amd64.deb" \
+            --rpm "${stage}/wasmoffice-${version}-1.x86_64.rpm" \
+            --fonts-dir packages/wasm/dist/fonts
+
+          mkdir -p .temp/manifests
+          (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --producer native-linux-x64 \
+            --platform linux --arch x64 \
+            --out "${PWD}/../../.temp/manifests/native-linux-x64-artifacts.json" \
+            --base-dir "${PWD}/../.." \
+            --files "modules/ffi-native/_build/native/release/libwasmoffice_native.a,modules/ffi-native/_build/native/release/libwasmoffice_native.so,modules/ffi-native/_build/native/release/wasmoffice_native.pc,native/target/release/wasmoffice")
+
+      - name: Upload native-linux-x64-bin
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-x64-bin
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            modules/ffi-native/_build/native/release/libwasmoffice_native.a
+            modules/ffi-native/_build/native/release/libwasmoffice_native.so
+            modules/ffi-native/_build/native/release/wasmoffice_native.pc
+            native/target/release/wasmoffice
+      - name: Upload native-linux-x64-artifacts-manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-x64-artifacts-manifest
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/manifests/native-linux-x64-artifacts.json
+
+  native-other-3:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_native_other_3 == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: linux-x64
-            os: ubuntu-24.04
-            mb_archive: moonbit-linux-x86_64.tar.gz
-            py_tag: manylinux_2_28_x86_64
-            java_classifier: linux-x86_64
-            gem_platform: x86_64-linux
-            rid: linux-x64
-            nfpm_arch: amd64
           - platform: linux-arm64
             os: ubuntu-24.04-arm
+            plan_platform: linux
+            plan_arch: arm64
             mb_archive: moonbit-linux-aarch64.tar.gz
             py_tag: manylinux_2_28_aarch64
             java_classifier: linux-aarch64
@@ -319,6 +1035,8 @@ jobs:
             nfpm_arch: arm64
           - platform: darwin-arm64
             os: macos-15
+            plan_platform: darwin
+            plan_arch: arm64
             mb_archive: moonbit-darwin-aarch64.tar.gz
             py_tag: macosx_13_0_arm64
             java_classifier: osx-aarch64
@@ -327,6 +1045,8 @@ jobs:
             nfpm_arch: ""
           - platform: windows-x64
             os: windows-2025
+            plan_platform: win32
+            plan_arch: x64
             mb_archive: moonbit-windows-x86_64.zip
             py_tag: win_amd64
             java_classifier: windows-x86_64
@@ -338,25 +1058,36 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
       - name: Activate MSVC on Windows
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Install Linux dependencies (pkg-config, nfpm, OTP runtime)
+      - name: Install Linux ARM64 dependencies (pkg-config, nfpm, OTP runtime)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1
+          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1 jq qpdf poppler-utils libxml2-utils unzip
           nfpm_ver=2.49.2
-          arch="${{ matrix.platform == 'linux-arm64' && 'arm64' || 'x86_64' }}"
-          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_${arch}.tar.gz" -o /tmp/nfpm.tar.gz
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_arm64.tar.gz" -o /tmp/nfpm.tar.gz
           mkdir -p /tmp/nfpm && tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm
           sudo install -m 0755 /tmp/nfpm/nfpm /usr/local/bin/nfpm
           rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
-
-      - name: Install MoonBit toolchain
-        shell: bash
+      - name: Install macOS P37 CLI test tools (qpdf, poppler)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qpdf poppler
+          for tool in unzip xmllint qpdf pdftotext; do
+            command -v "${tool}"
+          done
+      - name: Install pinned MoonBit toolchain
         run: |
           set -euo pipefail
           encoded="${MOONBIT_ARCHIVE_VERSION//+/%2B}"
@@ -373,7 +1104,6 @@ jobs:
             tar --force-local -xzf "${core_tar_posix}" -C "${moon_home_posix}/lib" --exclude='*/README.md'
             echo "MOON_HOME=${moon_home_win}" >> "${GITHUB_ENV}"
             echo "${moon_home_win}\\bin" >> "${GITHUB_PATH}"
-            "${moon_home_posix}/bin/moon" version --all
           else
             moon_home="${RUNNER_TEMP}/moon"
             mkdir -p "${moon_home}/lib"
@@ -385,121 +1115,164 @@ jobs:
             tar -xzf "${RUNNER_TEMP}/core.tar.gz" -C "${moon_home}/lib"
             echo "MOON_HOME=${moon_home}" >> "${GITHUB_ENV}"
             echo "${moon_home}/bin" >> "${GITHUB_PATH}"
-            "${moon_home}/bin/moon" version --all
           fi
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.98.0"
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@v5
+        if: matrix.platform != 'windows-x64'
         with:
           go-version: "1.24"
-
-      - name: Setup Java 25 LTS
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
-
-      - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@v1
         with:
           sdk: "stable"
-
-      - name: Setup Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-
-      - name: Setup Elixir and OTP 27
-        if: runner.os != 'Windows'
-        uses: erlef/setup-beam@v1
+      - name: Install Windows P37 CLI test tools (qpdf, poppler)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          tools_win="${RUNNER_TEMP}\\p37-tools"
+          tools_posix="$(cygpath -u "${tools_win}")"
+          qpdf_zip_win="${tools_win}\\qpdf.zip"
+          poppler_zip_win="${tools_win}\\poppler.zip"
+          qpdf_dir_win="${tools_win}\\qpdf"
+          poppler_dir_win="${tools_win}\\poppler"
+          mkdir -p "${tools_posix}/qpdf" "${tools_posix}/poppler"
+          curl -fsSL --retry 3 "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4-msvc64.zip" -o "${tools_posix}/qpdf.zip"
+          curl -fsSL --retry 3 "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -o "${tools_posix}/poppler.zip"
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${qpdf_zip_win}' -DestinationPath '${qpdf_dir_win}' -Force"
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${poppler_zip_win}' -DestinationPath '${poppler_dir_win}' -Force"
+          qpdf_exe="$(find "${tools_posix}/qpdf" -type f -name qpdf.exe -print -quit)"
+          pdftotext_exe="$(find "${tools_posix}/poppler" -type f -name pdftotext.exe -print -quit)"
+          test -n "${qpdf_exe}"
+          test -n "${pdftotext_exe}"
+          qpdf_bin_posix="$(dirname "${qpdf_exe}")"
+          poppler_bin_posix="$(dirname "${pdftotext_exe}")"
+          cygpath -w "${qpdf_bin_posix}" >> "${GITHUB_PATH}"
+          cygpath -w "${poppler_bin_posix}" >> "${GITHUB_PATH}"
+          export PATH="${qpdf_bin_posix}:${poppler_bin_posix}:${PATH}"
+          for tool in unzip xmllint; do
+            if ! command -v "${tool}" >/dev/null 2>&1; then
+              for dir in /c/msys64/usr/bin /c/msys64/ucrt64/bin /c/msys64/mingw64/bin "/c/Program Files/Git/usr/bin" /c/Strawberry/c/bin; do
+                if [[ -x "${dir}/${tool}.exe" ]]; then
+                  cygpath -w "${dir}" >> "${GITHUB_PATH}"
+                  export PATH="${dir}:${PATH}"
+                  break
+                fi
+              done
+            fi
+          done
+          if ! command -v unzip >/dev/null 2>&1 || ! command -v xmllint >/dev/null 2>&1; then
+            if [[ -x /c/msys64/usr/bin/pacman.exe ]]; then
+              /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed unzip mingw-w64-ucrt-x86_64-libxml2
+              for dir in /c/msys64/usr/bin /c/msys64/ucrt64/bin; do
+                if [[ -d "${dir}" ]]; then
+                  cygpath -w "${dir}" >> "${GITHUB_PATH}"
+                  export PATH="${dir}:${PATH}"
+                fi
+              done
+            fi
+          fi
+          qpdf --version
+          pdftotext -v
+          unzip -v
+          xmllint --version
+      - uses: erlef/setup-beam@v1
+        if: matrix.platform != 'windows-x64'
         with:
           otp-version: "27.3"
           elixir-version: "1.18.6"
-
       - name: Cache native release libraries
         id: native-release-cache
         uses: actions/cache@v4
         with:
           path: modules/ffi-native/_build/native/release
           key: moon-native-release-${{ matrix.platform }}-${{ hashFiles('sdk-release.json', 'moon-toolchain', 'moon.work', 'modules/**/*.mbt', 'modules/**/*.c', 'modules/**/*.h', 'modules/**/moon.mod', 'modules/**/moon.pkg', 'tools/build-native.mbtx', 'tools/prepare-dependencies.mbtx', 'tools/pdflite-patches/**') }}
-
-      - name: Build native library, Rust crates, CLI, and verify bindings
-        shell: bash
+      - name: Build native library, CLI, P37, 31-combo bindings, and verify artifacts
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+          MATRIX_PLATFORM: ${{ matrix.platform }}
+          PLAN_PLATFORM: ${{ matrix.plan_platform }}
+          PLAN_ARCH: ${{ matrix.plan_arch }}
         run: |
           set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             repo_native="$(cygpath -m "${PWD}")"
             PY="python"
+            vbin="${PWD}/.temp/py-venv/Scripts"
+            vpy=".temp/py-venv/Scripts/python.exe"
+            vpip=".temp/py-venv/Scripts/pip.exe"
+            vpytest=".temp/py-venv/Scripts/pytest.exe"
             if [[ -n "${VCToolsInstallDir:-}" ]]; then
               msvc_bin="$(cygpath -u "${VCToolsInstallDir%\\}")/bin/Hostx64/x64"
-              if [[ -x "${msvc_bin}/link.exe" ]]; then
-                export PATH="${msvc_bin}:${PATH}"
-              fi
+              if [[ -x "${msvc_bin}/link.exe" ]]; then export PATH="${msvc_bin}:${PATH}"; fi
             fi
             if command -v clang-cl >/dev/null 2>&1; then
               export MOON_CC="clang-cl"
-              clang-cl --version
             else
               echo "ERROR: clang-cl not found on Windows runner" >&2
               exit 1
             fi
+            out_dir="${repo_native}/modules/ffi-native/_build/native/release"
+            static_lib="${out_dir}/wasmoffice_native.lib"
+            shared_lib="${out_dir}/wasmoffice_native.dll"
+            cli_bin="${repo_native}/native/target/release/wasmoffice.exe"
+            native_ext="zip"
+          elif [[ "${{ runner.os }}" == "macOS" ]]; then
+            repo_native="${PWD}"
+            PY="python3"
+            vbin="${PWD}/.temp/py-venv/bin"
+            vpy=".temp/py-venv/bin/python"
+            vpip=".temp/py-venv/bin/pip"
+            vpytest=".temp/py-venv/bin/pytest"
+            out_dir="${repo_native}/modules/ffi-native/_build/native/release"
+            static_lib="${out_dir}/libwasmoffice_native.a"
+            shared_lib="${out_dir}/libwasmoffice_native.dylib"
+            cli_bin="${repo_native}/native/target/release/wasmoffice"
+            native_ext="tar.gz"
           else
             repo_native="${PWD}"
             PY="python3"
-          fi
-          out_dir="${repo_native}/modules/ffi-native/_build/native/release"
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            shared_lib="${out_dir}/wasmoffice_native.dll"
-            static_lib="${out_dir}/wasmoffice_native.lib"
-            cli_bin="${repo_native}/native/target/release/wasmoffice.exe"
-            extra_libs="-lws2_32 -lbcrypt -ladvapi32 -luserenv -lntdll -ldbghelp"
-          elif [[ "${{ runner.os }}" == "macOS" ]]; then
-            shared_lib="${out_dir}/libwasmoffice_native.dylib"
+            vbin="${PWD}/.temp/py-venv/bin"
+            vpy=".temp/py-venv/bin/python"
+            vpip=".temp/py-venv/bin/pip"
+            vpytest=".temp/py-venv/bin/pytest"
+            out_dir="${repo_native}/modules/ffi-native/_build/native/release"
             static_lib="${out_dir}/libwasmoffice_native.a"
-            cli_bin="${repo_native}/native/target/release/wasmoffice"
-            extra_libs="-lpthread -lm"
-          else
             shared_lib="${out_dir}/libwasmoffice_native.so"
-            static_lib="${out_dir}/libwasmoffice_native.a"
             cli_bin="${repo_native}/native/target/release/wasmoffice"
-            extra_libs="-lpthread -lm -ldl"
+            native_ext="tar.gz"
           fi
+          version="$(jq -r '.version' sdk-release.json)"
 
-          if [[ "${{ steps.native-release-cache.outputs.cache-hit }}" == "true" && -s "${static_lib}" && -s "${shared_lib}" ]]; then
-            echo "Using exact-hash cached native release libraries for ${{ matrix.platform }}"
-            version="$(jq -r '.version' sdk-release.json)"
-            cat > "${out_dir}/wasmoffice_native.pc" <<EOF
-          prefix=${repo_native}
-          libdir=\${prefix}/modules/ffi-native/_build/native/release
-          includedir=\${prefix}/modules/ffi-native/include
-
-          Name: wasmoffice_native
-          Description: WasmOffice native C ABI library
-          Version: ${version}
-          Cflags: -I\${includedir}
-          Libs: -L\${libdir} -lwasmoffice_native ${extra_libs}
-          EOF
-          else
-            moon update
+          moon update
+          if [[ "${{ steps.native-release-cache.outputs.cache-hit }}" != "true" || ! -s "${static_lib}" || ! -s "${shared_lib}" ]]; then
             moon run tools/build-native.mbtx
+          else
+            moon run tools/build-native.mbtx -- --pc-only --pc-layout=in-tree
           fi
-          test -f "${static_lib}"
-          test -f "${shared_lib}"
+          test -s "${static_lib}" && test -s "${shared_lib}"
+
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            echo "=== Diagnostic: max GLIBC symbol version (non-strict) ==="
+            readelf -V "${shared_lib}" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 5 || true
+          fi
 
           export WASMOFFICE_NATIVE_LIB="${shared_lib}"
           export WASMOFFICE_NATIVE_LIB_DIR="${out_dir}"
@@ -507,187 +1280,176 @@ jobs:
           export LD_LIBRARY_PATH="${out_dir}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
           export DYLD_LIBRARY_PATH="${out_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
 
-          # Rust workspace (all 5 crates) + CLI
           cargo test --manifest-path native/Cargo.toml
-          cargo build --release --manifest-path native/Cargo.toml
+          cargo build --release --locked --manifest-path native/Cargo.toml
           test -f "${cli_bin}"
           "${cli_bin}" version
 
-          # Linux .deb / .rpm via nfpm
+          (cd internal/test-lab && bun test tests/integration/p37-native-cli.test.ts)
+
+          stage="${repo_native}/.temp/verify-stage"
+          native_stage="${repo_native}/.temp/stage-native"
+          cli_stage="${repo_native}/.temp/stage-cli"
+          rm -rf "${stage}" "${native_stage}" "${cli_stage}"
+          mkdir -p "${stage}" "${native_stage}/lib" "${native_stage}/include" "${cli_stage}"
+          cp modules/ffi-native/include/wasmoffice.h "${native_stage}/include/"
+          cp LICENSE bindings/python/NOTICE "${native_stage}/"
+          cp LICENSE bindings/python/NOTICE "${cli_stage}/"
+          cp "${static_lib}" "${shared_lib}" "${native_stage}/lib/"
+          cp "${cli_bin}" "${cli_stage}/"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            cp "${out_dir}/wasmoffice_native.dll.lib" "${native_stage}/lib/"
+            powershell -NoProfile -Command "Compress-Archive -Path '${native_stage}/*' -DestinationPath '${stage}/wasmoffice-native-${MATRIX_PLATFORM}.zip' -Force"
+            powershell -NoProfile -Command "Compress-Archive -Path '${cli_stage}/*' -DestinationPath '${stage}/wasmoffice-cli-${MATRIX_PLATFORM}.zip' -Force"
+          else
+            mkdir -p "${native_stage}/lib/pkgconfig"
+            moon run tools/build-native.mbtx -- --pc-only --pc-layout=archive --pc-out="${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
+            tar -czf "${stage}/wasmoffice-native-${MATRIX_PLATFORM}.tar.gz" -C "${native_stage}" .
+            tar -czf "${stage}/wasmoffice-cli-${MATRIX_PLATFORM}.tar.gz" -C "${cli_stage}" .
+          fi
+          native_sha="$("${PY}" -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "${stage}/wasmoffice-native-${MATRIX_PLATFORM}.${native_ext}")"
+
           if [[ "${{ runner.os }}" == "Linux" ]]; then
-            version="$(jq -r '.version' sdk-release.json)"
             mkdir -p .temp/nfpm
-            sed -e "s|\${NFPM_ARCH}|${{ matrix.nfpm_arch }}|g" \
-                -e "s|\${SDK_VERSION}|${version}|g" \
-                -e "s|\${CLI_BIN}|${cli_bin}|g" \
-                packaging/nfpm.yaml > .temp/nfpm/nfpm.yaml
-            nfpm package --config .temp/nfpm/nfpm.yaml --packager deb --target ".temp/nfpm/wasmoffice_${version}_${{ matrix.nfpm_arch }}.deb"
-            nfpm package --config .temp/nfpm/nfpm.yaml --packager rpm --target ".temp/nfpm/wasmoffice-${version}-1.${{ matrix.platform == 'linux-arm64' && 'aarch64' || 'x86_64' }}.rpm"
+            sed -e "s|\${NFPM_ARCH}|${{ matrix.nfpm_arch }}|g" -e "s|\${SDK_VERSION}|${version}|g" -e "s|\${CLI_BIN}|${cli_bin}|g" packaging/nfpm.yaml > .temp/nfpm/nfpm.yaml
+            nfpm package --config .temp/nfpm/nfpm.yaml --packager deb --target "${stage}/wasmoffice_${version}_${{ matrix.nfpm_arch }}.deb"
+            nfpm package --config .temp/nfpm/nfpm.yaml --packager rpm --target "${stage}/wasmoffice-${version}-1.aarch64.rpm"
           fi
 
-          # Python wheel build & isolated import smoke
-          "${PY}" bindings/python/scripts/build_wheel.py --platform-tag "${{ matrix.py_tag }}" --native-lib "${shared_lib}" --out-dir .temp/py-wheel
+          cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
+          cp "native/target/package/wasmoffice-host-${version}.crate" "${stage}/"
+
+          # Python wheel + pytest + isolated import smoke
+          "${PY}" bindings/python/scripts/build_wheel.py --platform-tag "${{ matrix.py_tag }}" --native-lib "${shared_lib}" --out-dir "${stage}"
           "${PY}" -m venv .temp/py-venv
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            vpy=".temp/py-venv/Scripts/python.exe"
-          else
-            vpy=".temp/py-venv/bin/python"
-          fi
-          "${vpy}" -m pip install --no-deps --force-reinstall .temp/py-wheel/wasmoffice-*.whl
+          "${vpip}" install --no-deps --force-reinstall "${stage}"/wasmoffice-*.whl
+          "${vpip}" install --quiet pytest mypy
+          PATH="${vbin}:${PATH}" "${vpytest}" bindings/python/tests/test_wasmoffice.py
           env -u WASMOFFICE_NATIVE_LIB "${vpy}" -c "import wasmoffice as w; s = w.create_document('docx'); print('PY_OK', w.__version__); s.close()"
 
-          # .NET pack + smoke
-          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o .temp/nuget
-          dotnet pack "bindings/dotnet/native/WasmOffice.Native.${{ matrix.rid }}/WasmOffice.Native.${{ matrix.rid }}.csproj" -c Release -p:NativeLibPath="${shared_lib}" -o .temp/nuget
+          # .NET, Java, Dart, Ruby
+          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o "${stage}"
+          dotnet pack "bindings/dotnet/native/WasmOffice.Native.${{ matrix.rid }}/WasmOffice.Native.${{ matrix.rid }}.csproj" -c Release -p:NativeLibPath="${shared_lib}" -o "${stage}"
           dotnet run --project bindings/dotnet/tests/SmokeTest.csproj
-
-          # Go cgo via pkg-config (POSIX runners)
-          if [[ "${{ runner.os }}" != "Windows" ]]; then
-            (cd bindings/go && go test -v ./...)
-          fi
-
-          # Java 25 Maven test + classifier JAR
-          version="$(jq -r '.version' sdk-release.json)"
-          mvn -B -f bindings/java/pom.xml test
-          bash bindings/java/scripts/build-classifier-jar.sh "${version}" "${{ matrix.java_classifier }}" "${shared_lib}" .temp/java-jars
-
-          # Dart analyze & test
+          mvn -B -f bindings/java/pom.xml test package
+          cp "bindings/java/target/wasmoffice-${version}.jar" "${stage}/"
+          bash bindings/java/scripts/build-classifier-jar.sh "${version}" "${{ matrix.java_classifier }}" "${shared_lib}" "${stage}"
           (cd bindings/dart && dart pub get && dart analyze --fatal-infos && dart test)
-
-          # Ruby gem build & smoke
           mkdir -p bindings/ruby/lib/wasmoffice/native
           cp "${shared_lib}" bindings/ruby/lib/wasmoffice/native/
-          (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM="${{ matrix.gem_platform }}" gem build wasmoffice.gemspec && ruby -Ilib test/test_wasmoffice.rb)
+          (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM="${{ matrix.gem_platform }}" gem build wasmoffice.gemspec --output "${stage}/wasmoffice-${version}-${{ matrix.gem_platform }}.gem" && ruby -Ilib test/test_wasmoffice.rb)
           rm -rf bindings/ruby/lib/wasmoffice/native
 
-          # Elixir NIF (POSIX runners)
+          # Dart tarball with actual native archive checksum (uses Python tarfile for Windows portability)
+          rm -rf .temp/stage-dart
+          cp -R bindings/dart .temp/stage-dart
+          printf "const Map<String, String> prebuiltArchiveChecksums = <String, String>{\n  'wasmoffice-native-%s.%s': '%s',\n};\n" "${MATRIX_PLATFORM}" "${native_ext}" "${native_sha}" > .temp/stage-dart/lib/src/prebuilt_checksums.dart
+          "${PY}" -c "import os, sys, tarfile; src, out = sys.argv[1], sys.argv[2]; tf = tarfile.open(out, 'w:gz'); [tf.add(os.path.join(r, f), os.path.relpath(os.path.join(r, f), src)) for r, ds, fs in os.walk(src) if '.dart_tool' not in r.split(os.sep) for f in fs]; tf.close()" .temp/stage-dart "${stage}/wasmoffice-dart-${version}.tar.gz"
+
+          # Go + Elixir (POSIX runners; explicitly excluded on Windows per R4 §4.4)
           if [[ "${{ runner.os }}" != "Windows" ]]; then
+            (cd bindings/go && go test -v ./...)
             (cd bindings/elixir && mix local.hex --force && mix local.rebar --force && mix deps.get && mix test)
+            rm -rf .temp/stage-elixir
+            cp -R bindings/elixir .temp/stage-elixir
+            printf '%s  wasmoffice-native-%s.%s\n' "${native_sha}" "${MATRIX_PLATFORM}" "${native_ext}" > .temp/stage-elixir/checksums.txt
+            (cd .temp/stage-elixir && mix deps.get && mix hex.build -o "${stage}/wasmoffice-${version}.tar")
           fi
 
-          # Swift test + XCFramework (macOS arm64)
+          # Swift + XCFramework + static Mach-O audit (darwin-arm64 only)
           if [[ "${{ runner.os }}" == "macOS" ]]; then
             (cd bindings/swift && swift test -Xcc "-I${repo_native}/modules/ffi-native/include" -Xlinker "-L${out_dir}" -Xlinker -rpath -Xlinker "${out_dir}")
-            bash bindings/swift/scripts/package-xcframework.sh "${version}" "${static_lib}" .temp/swift-xc
+            bash bindings/swift/scripts/package-xcframework.sh "${version}" "${static_lib}" "${stage}"
+            bash internal/test-lab/tools/verify-macos-binaries.sh --expected-arch arm64 "${static_lib}" "${shared_lib}" "${cli_bin}"
           fi
 
-  moon-tests:
-    needs: build-and-prepare
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
-        with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/cache@v4
-        with:
-          path: |
-            /opt/moon/registry
-            /opt/moon/cache
-            .mooncakes
-          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-      - name: Update MoonBit registry index if uncached
-        run: |
-          if [ ! -d "${MOON_HOME}/registry/index" ]; then
-            moon update
-          fi
-      - name: Run MoonBit checks and tests
-        run: |
-          moon run tools/prepare-dependencies.mbtx
-          moon check --target native --deny-warn
-          moon test --target native --deny-warn -p wasmoffice/ffi-native
-          moon test --target wasm-gc --deny-warn -p wasmoffice/protocol/common -p wasmoffice/sdk/docx -p wasmoffice/sdk/xlsx -p wasmoffice/sdk/pptx -p wasmoffice/sdk/pdf
-          moon test --target wasm-gc --deny-warn -p wasmoffice/collaboration/protocol -p wasmoffice/collaboration/crdt -p wasmoffice/collaboration/replica -p wasmoffice/collaboration/xlsx -p wasmoffice/collaboration/docx -p wasmoffice/collaboration/pptx_pdf
-          moon test --target native --deny-warn -p wasmoffice/collaboration/protocol -p wasmoffice/collaboration/crdt -p wasmoffice/collaboration/replica -p wasmoffice/collaboration/xlsx -p wasmoffice/collaboration/docx -p wasmoffice/collaboration/pptx_pdf
-          (cd tools/gen-sdk && moon check --target native --deny-warn)
-          (cd tools/pack-sdk && moon test --target native --deny-warn)
+          # Out-of-repo clean consumption verification via local staging HTTP server
+          bun -e '
+            import { join, resolve, sep } from "node:path";
+            const [stage, repoRoot, platform, archiveName] = process.argv.slice(1);
+            const stageRoot = resolve(stage);
+            const rootPrefix = stageRoot.endsWith(sep) ? stageRoot : stageRoot + sep;
+            const server = Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              async fetch(req) {
+                let name = "";
+                try {
+                  name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+                } catch {
+                  return new Response("Bad Request", { status: 400 });
+                }
+                const filePath = resolve(stageRoot, name);
+                if (!filePath.startsWith(rootPrefix)) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                const file = Bun.file(filePath);
+                if (!(await file.exists())) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                return new Response(file);
+              },
+            });
+            let exitCode = 0;
+            try {
+              const url = `http://127.0.0.1:${server.port}/${archiveName}`;
+              const proc = Bun.spawn([
+                "bun",
+                "tools/verify-layer5-artifacts.ts",
+                "--artifacts-dir", stage,
+                "--platform", platform,
+                "--staging-url", url,
+                "--json-out", join(stage, `layer5-${platform}.json`),
+              ], {
+                cwd: join(repoRoot, "internal/test-lab"),
+                stdout: "inherit",
+                stderr: "inherit",
+                stdin: "inherit",
+              });
+              exitCode = await proc.exited;
+            } finally {
+              server.stop(true);
+            }
+            if (exitCode !== 0) process.exit(exitCode);
+          ' "${stage}" "${repo_native}" "${MATRIX_PLATFORM}" "wasmoffice-native-${MATRIX_PLATFORM}.${native_ext}"
 
-  node-and-unit:
-    needs: build-and-prepare
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-      options: --shm-size=2g
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
-        with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: wasmoffice-built
-          path: .
-      - uses: actions/cache@v4
-        with:
-          path: |
-            /opt/moon/registry
-            /opt/moon/cache
-            .mooncakes
-          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-      - name: Update MoonBit registry index if uncached
-        run: |
-          if [ ! -d "${MOON_HOME}/registry/index" ]; then
-            moon update
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            wheel_path="$(ls "${stage}"/wasmoffice-"${version}"-*.whl | head -n 1)"
+            bash internal/test-lab/tools/verify-linux-packages.sh \
+              --arch arm64 \
+              --wheel "${wheel_path}" \
+              --deb "${stage}/wasmoffice_${version}_${{ matrix.nfpm_arch }}.deb" \
+              --rpm "${stage}/wasmoffice-${version}-1.aarch64.rpm" \
+              --fonts-dir packages/wasm/dist/fonts
           fi
-      - name: Install dependencies
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-      - name: Run test-lab static checks, unit, node-engine, integration, and p16-core
-        run: |
-          moon run tools/prepare-dependencies.mbtx
-          cd test-lab
-          bun run format:check
-          bun run typecheck
-          bun run lint
-          bun run check:lines
-          bun run test:unit
-          bun run test:node-engine
-          bun run test:p16-core
-          bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts tests/integration/p30-distribution.test.ts tests/integration/p39-agent-tools.test.ts tests/integration/p39-dsh-and-http.test.ts tests/integration/p39-runtime-regressions.test.ts
-          bun test ../packages/collaboration/tests ../packages/collaboration-server/tests
-          bun test tests/integration/p40-host-providers.test.ts tests/integration/p41-pdf-signatures.test.ts tests/integration/p42-external-importers.test.ts tests/integration/p43-functions-and-objects.test.ts tests/integration/p46-transaction-sync.test.ts tests/integration/p47-collaboration-sdk.test.ts tests/integration/p48-xlsx-collaboration.test.ts tests/integration/p49-docx-collaboration.test.ts tests/integration/p50-pptx-pdf-collaboration.test.ts tests/integration/p52-collaboration-service.test.ts
-          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" bun test tests/integration/p54-web-element-frameworks.test.ts
 
-  quality-visual-chaos:
-    needs: build-and-prepare
+          mkdir -p .temp/manifests
+          rel_static="modules/ffi-native/_build/native/release/$(basename "${static_lib}")"
+          rel_shared="modules/ffi-native/_build/native/release/$(basename "${shared_lib}")"
+          rel_cli="native/target/release/$(basename "${cli_bin}")"
+          (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --producer "native-${MATRIX_PLATFORM}" \
+            --platform "${PLAN_PLATFORM}" --arch "${PLAN_ARCH}" \
+            --out "${PWD}/../../.temp/manifests/native-${MATRIX_PLATFORM}-artifacts.json" \
+            --base-dir "${PWD}/../.." \
+            --files "${rel_static},${rel_shared},${rel_cli}")
+
+      - name: Upload native-${{ matrix.platform }}-artifacts-manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-other-manifest-${{ matrix.platform }}
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/manifests/native-${{ matrix.platform }}-artifacts.json
+
+  layer1-node-integration:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_layer1_node == 'true'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
       options: --shm-size=2g
     timeout-minutes: 30
     steps:
@@ -695,81 +1457,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: wasmoffice-built
-          path: .
-      - uses: actions/cache@v4
-        with:
-          path: |
-            /opt/moon/registry
-            /opt/moon/cache
-          key: moon-registry-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-      - name: Update MoonBit registry index if uncached
-        run: |
-          if [ ! -d "${MOON_HOME}/registry/index" ]; then
-            moon update
-          fi
-      - name: Install dependencies
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-      - name: Run visual-diff and chaos-edit on Ubuntu Linux
-        run: |
-          cd test-lab
-          bun run test:visual-diff -- --suite smoke
-          bun run test:chaos-edit -- --seed 731731
-
-  browser-shards:
-    needs: build-and-prepare
-    runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-      options: --shm-size=2g
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
-        with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: wasmoffice-built
-          path: .
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_website: "true"
       - uses: actions/cache@v4
         with:
           path: |
@@ -777,44 +1472,79 @@ jobs:
             /opt/moon/cache
             .mooncakes
           key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-      - name: Update MoonBit registry index if uncached
+      - name: Run unit, Node 26/24 engine, p16-core, and all integration-node-wasm tests
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+          CI_MODE: ${{ needs.freeze-plan.outputs.mode }}
         run: |
-          if [ ! -d "${MOON_HOME}/registry/index" ]; then
-            moon update
-          fi
-      - name: Install dependencies
-        run: |
+          set -euo pipefail
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-      - name: Run Playwright shard ${{ matrix.shard }}/12
-        run: |
-          mkdir -p "test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
-          cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
-          cp test-lab/.temp/ci-prep/*-node.json "test-lab/.temp/shard-${{ matrix.shard }}/"
-          P24_DIR="$(pwd)/.temp/p24"
-          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-1}"
-          echo "Running shard ${{ matrix.shard }}/12 with PW_WORKERS=${PW_WORKERS}"
-          cd test-lab
-          WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_PW_WORKERS="${PW_WORKERS}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
-            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
-            bun x playwright test --shard=${{ matrix.shard }}/12 --workers="${PW_WORKERS}"
-      - name: Upload shard results
-        if: always()
-        uses: actions/upload-artifact@v4
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --manifest "${PWD}/../../.temp/manifests/website-artifacts.json" --artifact-root "${PWD}/../..")
+          moon run tools/prepare-dependencies.mbtx
+          node --version
+          (cd internal/test-lab && bun run test:unit)
+          (cd internal/test-lab && bun run test:node-engine)
+          (cd internal/test-lab && bun run test:p16-core)
+          mkdir -p internal/test-lab/.temp/layer1-run/library
+          bun -e '
+            import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+            import { resolve } from "node:path";
+            const p24 = resolve(".temp/p24");
+            const manifest = JSON.parse(readFileSync(resolve(p24, "tarballs-manifest.json"), "utf8"));
+            const dependencies = { react: "19.3.1", "react-dom": "19.3.1" };
+            const overrides = {};
+            for (const entry of manifest.tarballs) {
+              const spec = "file:" + resolve(p24, entry.tarball);
+              dependencies[entry.package] = spec;
+              overrides[entry.package] = spec;
+            }
+            const libraryDir = resolve("internal/test-lab/.temp/layer1-run/library");
+            mkdirSync(libraryDir, { recursive: true });
+            writeFileSync(resolve(libraryDir, "package.json"), JSON.stringify({ private: true, type: "module", dependencies, overrides }, null, 2) + "\n");
+          '
+          (cd internal/test-lab/.temp/layer1-run/library && bun install --ignore-scripts)
+          (cd internal/test-lab && \
+            bun build tests/library/editing.ts --target=node --external "@wasmoffice/*" --outfile=.temp/layer1-run/library/editing.mjs && \
+            bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/layer1-run/library/control-wrap-selections.mjs && \
+            bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/layer1-run/library/performance.mjs)
+          (cd internal/test-lab && \
+            WASMOFFICE_SNAPSHOT_LAB="${PWD}" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/layer1-run" \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            bun tools/discover-and-classify.ts --execute --bucket integration-node-wasm)
+          (cd internal/test-lab && bun test tests/integration/p52-collaboration-service.test.ts)
+          (cd internal/test-lab && bun tools/run-layer.ts layer1 --mode "${CI_MODE}" --node-smoke-only)
+          if [[ "${CI_MODE}" == "full" ]]; then
+            "${WASMOFFICE_NODE24_BIN}" --version
+            (cd internal/test-lab && PATH="/opt/node24/bin:${PATH}" bun run test:node-engine)
+          fi
+          mkdir -p .temp/receipts
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/website-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer1-node-integration.json" \
+            --consumer layer1-node-integration \
+            --runtime-profile "node-$(node -p 'process.versions.node')" \
+            --status passed --selected 1 --executed 1 --passed 1 --failed 0 --skipped 0 \
+            --duplicates 0 --first-attempt-failures 0 --retry-masked 0)
+      - uses: actions/upload-artifact@v4
         with:
-          name: browser-shard-${{ matrix.shard }}
-          overwrite: true
-          retention-days: 1
-          path: |
-            test-lab/.temp/shard-${{ matrix.shard }}/results.jsonl
-            test-lab/.temp/shard-${{ matrix.shard }}/browser-summary.json
-            test-lab/.temp/shard-${{ matrix.shard }}/blob-report
+          name: consumer-receipt-layer1-node-integration
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/receipts/layer1-node-integration.json
 
-  collab-services-test:
-    needs: build-and-prepare
+  layer1-collab-services:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_layer1_collab == 'true'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
     timeout-minutes: 15
     services:
       postgres:
@@ -853,31 +1583,16 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: wasmoffice-built
-          path: .
-      - name: Install dependencies
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-      - name: Run P52 real PostgreSQL, RustFS (S3), and Redis integration tests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+      - name: Run P52 real PostgreSQL, RustFS (S3), and Redis tests
         env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
           WASMOFFICE_REQUIRE_COLLAB_SERVICES: "1"
           WASMOFFICE_TEST_PG_URL: "postgres://wasmoffice:wasmoffice_test@postgres:5432/wasmoffice_collab"
           WASMOFFICE_TEST_S3_ENDPOINT: "http://rustfs:9000"
@@ -886,92 +1601,1010 @@ jobs:
           WASMOFFICE_TEST_S3_SECRET_KEY: "wasmoffice_test_secret"
           WASMOFFICE_TEST_REDIS_URL: "redis://redis:6379"
         run: |
-          cd test-lab
-          bun test tests/integration/p52-postgres-s3-redis.test.ts
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          (cd internal/test-lab && bun test tests/integration/p52-postgres-s3-redis.test.ts)
+          mkdir -p .temp/receipts
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer1-collab-services.json" \
+            --consumer layer1-collab-services \
+            --runtime-profile "collab-pg17-rustfs-redis7" \
+            --status passed --selected 1 --executed 1 --passed 1 --failed 0 --skipped 0 \
+            --duplicates 0 --first-attempt-failures 0 --retry-masked 0)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-receipt-layer1-collab-services
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/receipts/layer1-collab-services.json
 
-  merge-and-qualify:
-    needs: [detect-changes, website-docs-check, moon-tests, node-and-unit, quality-visual-chaos, browser-shards, collab-services-test, native-matrix]
-    if: always() && !cancelled()
+  web-consumers:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_web_consumers == 'true'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-    timeout-minutes: 10
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 25
     steps:
-      - name: Verify required gate results
-        env:
-          CI_MODE: ${{ needs.detect-changes.outputs.mode }}
-          DETECT_RESULT: ${{ needs.detect-changes.result }}
-          WEBSITE_RESULT: ${{ needs.website-docs-check.result }}
-          MOON_RESULT: ${{ needs.moon-tests.result }}
-          NODE_RESULT: ${{ needs.node-and-unit.result }}
-          QUALITY_RESULT: ${{ needs.quality-visual-chaos.result }}
-          BROWSER_RESULT: ${{ needs.browser-shards.result }}
-          COLLAB_RESULT: ${{ needs.collab-services-test.result }}
-          NATIVE_RESULT: ${{ needs.native-matrix.result }}
-        run: |
-          set -euo pipefail
-          echo "detect-changes=${DETECT_RESULT} mode=${CI_MODE} website-docs-check=${WEBSITE_RESULT}"
-          if [[ "${DETECT_RESULT}" != "success" ]]; then
-            echo "ERROR: detect-changes did not succeed (${DETECT_RESULT})" >&2
-            exit 1
-          fi
-          if [[ "${CI_MODE}" == "website-docs" ]]; then
-            if [[ "${WEBSITE_RESULT}" != "success" ]]; then
-              echo "ERROR: website-docs-check did not succeed (${WEBSITE_RESULT})" >&2
-              exit 1
-            fi
-            echo "Fast-path website/docs gate passed; full core/browser/native suites skipped."
-            exit 0
-          fi
-          for pair in \
-            "moon-tests:${MOON_RESULT}" \
-            "node-and-unit:${NODE_RESULT}" \
-            "quality-visual-chaos:${QUALITY_RESULT}" \
-            "browser-shards:${BROWSER_RESULT}" \
-            "collab-services-test:${COLLAB_RESULT}" \
-            "native-matrix:${NATIVE_RESULT}"; do
-            name="${pair%%:*}"
-            res="${pair#*:}"
-            echo "  ${name}=${res}"
-            if [[ "${res}" != "success" ]]; then
-              echo "ERROR: required job ${name} did not succeed (${res})" >&2
-              exit 1
-            fi
-          done
-
       - uses: actions/checkout@v4
-        if: needs.detect-changes.outputs.mode == 'full'
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: needs.detect-changes.outputs.mode == 'full' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_website: "true"
+      - name: Verify website Worker, examples, and Vue/Svelte/Solid/Web Element tarballs
+        env:
+          HOME: /root
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+          WASMOFFICE_BROWSER_ENGINES: "chromium,firefox"
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/website-artifacts.json" \
+            --artifact-root "${PWD}/../..")
+          bun test apps/website/tests/worker.test.ts
+          (cd examples/node-sdk && bun x tsc --noEmit)
+          (cd examples/react-sdk && bun x tsc --noEmit)
+          test -f examples/client-adapters/web-element/dist/vanilla-demo.js
+          (cd internal/test-lab && xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" bun test tests/integration/p54-web-element-frameworks.test.ts)
+          mkdir -p .temp/receipts
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/website-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/web-consumers.json" \
+            --consumer web-consumers \
+            --runtime-profile "chromium+firefox" \
+            --status passed --selected 1 --executed 1 --passed 1 --failed 0 --skipped 0 \
+            --duplicates 0 --first-attempt-failures 0 --retry-masked 0)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-receipt-web-consumers
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/receipts/web-consumers.json
+
+  layer2-headless-visual:
+    needs: [freeze-plan, build-sdk-wasm, native-linux-x64]
+    if: needs.freeze-plan.outputs.run_layer2 == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 30
+    steps:
       - uses: actions/checkout@v4
-        if: needs.detect-changes.outputs.mode == 'full'
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
           persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_native_linux_x64: "true"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+          key: moon-registry-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            /opt/cargo/git/db
+          key: cargo-l2-linux-x64-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: cargo-l2-linux-x64-
+      - name: Run P38 headless raster, visual-diff, and chaos-edit; record L2 baseline
+        env:
+          HOME: /root
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
+          chmod +x native/target/release/wasmoffice
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/native-linux-x64-artifacts.json" \
+            --artifact-root "${PWD}/../..")
+          cargo fetch --locked --manifest-path native/Cargo.toml
+          (cd internal/test-lab && bun test tests/integration/p38-native-raster.test.ts)
+          test -f .temp/p38/parity/manifest.json
+          (cd internal/test-lab && bun run test:visual-diff -- --suite smoke)
+          (cd internal/test-lab && bun run test:chaos-edit -- --seed 731731)
+
+          mkdir -p .temp/manifests
+          find .temp/p38/parity -type f | LC_ALL=C sort > .temp/manifests/l2-files.list
+          (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --producer layer2-headless-visual \
+            --upstream "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --upstream "${PWD}/../../.temp/manifests/native-linux-x64-artifacts.json" \
+            --out "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
+            --base-dir "${PWD}/../.." \
+            --files-from "${PWD}/../../.temp/manifests/l2-files.list")
+          mkdir -p .temp/receipts
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/native-linux-x64-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer2-headless-visual.json" \
+            --consumer layer2-headless-visual \
+            --runtime-profile "headless-linux-x64" \
+            --status passed --selected 1 --executed 1 --passed 1 --failed 0 --skipped 0 \
+            --duplicates 0 --first-attempt-failures 0 --retry-masked 0)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p38-baseline
+          retention-days: 1
+          if-no-files-found: error
+          path: .temp/p38/parity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: l2-baseline-artifacts-manifest
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/manifests/l2-baseline-artifacts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-receipt-layer2-headless-visual
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/receipts/layer2-headless-visual.json
+
+  layer3-parity-linux:
+    needs: [freeze-plan, build-sdk-wasm, layer2-headless-visual]
+    if: needs.freeze-plan.outputs.run_layer3 == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_l2: "true"
+      - name: Run Layer 3 parity specs on Linux ${{ matrix.engine }}
+        env:
+          HOME: /root
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
+            --artifact-root "${PWD}/../..")
+          mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l3-${ENGINE}/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l3-${ENGINE}/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l3-${ENGINE}/"
+          report_path="${PWD}/.temp/receipts/raw-l3-${ENGINE}.json"
+          l3_specs=()
+          while IFS= read -r spec; do
+            [[ -n "${spec}" ]] && l3_specs+=("${spec}")
+          done < <(jq -r '.crossEngineBrowserSpecs.layer3[] | sub("^internal/test-lab/"; "")' internal/test-lab/cases/test-inventory.json)
+          test "${#l3_specs[@]}" -gt 0
+          (cd internal/test-lab && \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l3-${ENGINE}" \
+            PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project="${ENGINE}" --reporter=list,json "${l3_specs[@]}")
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer3-parity-linux-${ENGINE}.json" \
+            --consumer "layer3-parity-linux-${ENGINE}" \
+            --runtime-profile "${ENGINE}" \
+            --platform linux --arch x64)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consumer-receipt-layer3-parity-linux-${{ matrix.engine }}
+          retention-days: 7
+          path: .temp/receipts/layer3-parity-linux-${{ matrix.engine }}.json
+
+  layer3-parity-macos-webkit:
+    needs: [freeze-plan, build-sdk-wasm, layer2-headless-visual]
+    if: needs.freeze-plan.outputs.run_layer3_macos == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_l2: "true"
+          setup_bun: "true"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Install macOS PDF test tools (qpdf, poppler)
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qpdf poppler
+          node --version
+          qpdf --version
+          pdftotext -v
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: pw-webkit-macos-${{ hashFiles('internal/test-lab/package.json', 'internal/test-lab/bun.lock') }}
+      - name: Run Layer 3 parity specs on macOS WebKit
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts && bun x playwright install webkit)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
+            --artifact-root "${PWD}/../..")
+          mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l3-webkit/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l3-webkit/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l3-webkit/"
+          report_path="${PWD}/.temp/receipts/raw-l3-webkit.json"
+          l3_specs=()
+          while IFS= read -r spec; do
+            [[ -n "${spec}" ]] && l3_specs+=("${spec}")
+          done < <(jq -r '.crossEngineBrowserSpecs.layer3[] | sub("^internal/test-lab/"; "")' internal/test-lab/cases/test-inventory.json)
+          test "${#l3_specs[@]}" -gt 0
+          (cd internal/test-lab && \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l3-webkit" \
+            PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
+            bun x playwright test --project=webkit --reporter=list,json "${l3_specs[@]}")
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer3-parity-macos-webkit.json" \
+            --consumer layer3-parity-macos-webkit \
+            --runtime-profile webkit \
+            --platform darwin --arch arm64)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consumer-receipt-layer3-parity-macos-webkit
+          retention-days: 7
+          path: .temp/receipts/layer3-parity-macos-webkit.json
+
+  layer4-cross-engine-linux-firefox:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_layer4 == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+      - name: Run curated Layer 4 cross-engine specs on Linux Firefox
+        env:
+          HOME: /root
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l4-firefox/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-firefox/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-firefox/"
+          report_path="${PWD}/.temp/receipts/raw-l4-firefox.json"
+          l4_ce_specs=()
+          while IFS= read -r spec; do
+            [[ -n "${spec}" ]] && l4_ce_specs+=("${spec}")
+          done < <(jq -r '.crossEngineBrowserSpecs.layer4CrossEngine[] | sub("^internal/test-lab/"; "")' internal/test-lab/cases/test-inventory.json)
+          test "${#l4_ce_specs[@]}" -gt 0
+          (cd internal/test-lab && \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-firefox" \
+            PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project=firefox --reporter=list,json "${l4_ce_specs[@]}")
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer4-cross-engine-linux-firefox.json" \
+            --consumer layer4-cross-engine-linux-firefox \
+            --runtime-profile firefox \
+            --platform linux --arch x64)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consumer-receipt-layer4-cross-engine-linux-firefox
+          retention-days: 7
+          path: .temp/receipts/layer4-cross-engine-linux-firefox.json
+
+  layer4-cross-engine-macos-webkit:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_layer4_macos == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Install macOS PDF test tools (qpdf, poppler)
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qpdf poppler
+          node --version
+          qpdf --version
+          pdftotext -v
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: pw-webkit-macos-${{ hashFiles('internal/test-lab/package.json', 'internal/test-lab/bun.lock') }}
+      - name: Run curated Layer 4 cross-engine specs on macOS WebKit
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts && bun x playwright install webkit)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l4-webkit/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-webkit/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-webkit/"
+          report_path="${PWD}/.temp/receipts/raw-l4-webkit.json"
+          l4_ce_specs=()
+          while IFS= read -r spec; do
+            [[ -n "${spec}" ]] && l4_ce_specs+=("${spec}")
+          done < <(jq -r '.crossEngineBrowserSpecs.layer4CrossEngine[] | sub("^internal/test-lab/"; "")' internal/test-lab/cases/test-inventory.json)
+          test "${#l4_ce_specs[@]}" -gt 0
+          (cd internal/test-lab && \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-webkit" \
+            PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
+            bun x playwright test --project=webkit --reporter=list,json "${l4_ce_specs[@]}")
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer4-cross-engine-macos-webkit.json" \
+            --consumer layer4-cross-engine-macos-webkit \
+            --runtime-profile webkit \
+            --platform darwin --arch arm64)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consumer-receipt-layer4-cross-engine-macos-webkit
+          retention-days: 7
+          path: .temp/receipts/layer4-cross-engine-macos-webkit.json
+
+  layer4-chromium-shards:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_layer4 == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.freeze-plan.outputs.chromium_shards_json) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+      - name: Run full Chromium shard ${{ matrix.shard }}/12
+        if: needs.freeze-plan.outputs.mode == 'full'
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/shard-${{ matrix.shard }}/"
+          BROWSER_PLAN_PATH="${PWD}/.temp/manifests/browser-plan.json"
+          BROWSER_PLAN_HASH="$(tr -d '[:space:]' < .temp/manifests/browser-plan.json.sha256)"
+          P24_DIR="${PWD}/.temp/p24"
+          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-1}"
+          cd internal/test-lab
+          WASMOFFICE_PW_EXCLUDE_LAYER3=1 \
+          WASMOFFICE_PLAN_PATH="${BROWSER_PLAN_PATH}" \
+          WASMOFFICE_PLAN_HASH="${BROWSER_PLAN_HASH}" \
+          WASMOFFICE_PW_SHARD_INDEX="${{ matrix.shard }}" \
+          WASMOFFICE_PW_SHARD_TOTAL="12" \
+          WASMOFFICE_P24_DIR="${P24_DIR}" \
+          WASMOFFICE_PW_WORKERS="${PW_WORKERS}" \
+          WASMOFFICE_RUN_DIR="${PWD}/.temp/shard-${{ matrix.shard }}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project=chromium --shard=${{ matrix.shard }}/12 --workers="${PW_WORKERS}"
+      - name: Run fast-mode Chromium smoke
+        if: needs.freeze-plan.outputs.mode == 'fast'
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/l4-smoke/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-smoke/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-smoke/"
+          mkdir -p .temp/receipts
+          report_path="${PWD}/.temp/receipts/raw-l4-chromium-smoke.json"
+          (cd internal/test-lab && \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-smoke" \
+            PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project=chromium --reporter=list,json \
+            tests/browser/layer4-runtime-lifecycle.spec.ts \
+            tests/browser/layer4-save-degradation.spec.ts \
+            tests/browser/layer4-offscreen-fallback.spec.ts \
+            tests/browser/layer4-web-platform.spec.ts \
+            tests/browser/layer4-framework-wrappers.spec.ts)
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer4-chromium-smoke.json" \
+            --consumer layer4-chromium-smoke \
+            --runtime-profile chromium)
+      - name: Upload Chromium shard results
+        if: always() && needs.freeze-plan.outputs.mode == 'full'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-shard-${{ matrix.shard }}
+          overwrite: true
+          retention-days: 1
+          path: |
+            internal/test-lab/.temp/shard-${{ matrix.shard }}/results.jsonl
+            internal/test-lab/.temp/shard-${{ matrix.shard }}/browser-summary.json
+            internal/test-lab/.temp/shard-${{ matrix.shard }}/blob-report
+      - name: Upload fast-mode Chromium smoke receipt
+        if: always() && needs.freeze-plan.outputs.mode == 'fast'
+        uses: actions/upload-artifact@v4
+        with:
+          name: consumer-receipt-layer4-chromium-smoke
+          retention-days: 7
+          path: .temp/receipts/layer4-chromium-smoke.json
+
+  layer4-chromium-only:
+    needs: [freeze-plan, build-sdk-wasm]
+    if: needs.freeze-plan.outputs.run_layer4 == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+      options: --shm-size=2g
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.freeze-plan.outputs.chromium_only_shards_json) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+      - name: Run full chromium-only shard ${{ matrix.shard }}/4
+        if: needs.freeze-plan.outputs.mode == 'full'
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/"
+          BROWSER_PLAN_PATH="${PWD}/.temp/manifests/browser-plan.json"
+          BROWSER_PLAN_HASH="$(tr -d '[:space:]' < .temp/manifests/browser-plan.json.sha256)"
+          P24_DIR="${PWD}/.temp/p24"
+          cd internal/test-lab
+          WASMOFFICE_PLAN_PATH="${BROWSER_PLAN_PATH}" \
+          WASMOFFICE_PLAN_HASH="${BROWSER_PLAN_HASH}" \
+          WASMOFFICE_PW_SHARD_INDEX="${{ matrix.shard }}" \
+          WASMOFFICE_PW_SHARD_TOTAL="4" \
+          WASMOFFICE_P24_DIR="${P24_DIR}" \
+          WASMOFFICE_PW_WORKERS="1" \
+          WASMOFFICE_RUN_DIR="${PWD}/.temp/chromium-only-shard-${{ matrix.shard }}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project=chromium-only --shard=${{ matrix.shard }}/4 --workers=1
+      - name: Run fast-mode chromium-only smoke
+        if: needs.freeze-plan.outputs.mode == 'fast'
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/l4-chromium-only-smoke/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-chromium-only-smoke/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-chromium-only-smoke/"
+          mkdir -p .temp/receipts
+          report_path="${PWD}/.temp/receipts/raw-l4-chromium-only-smoke.json"
+          (cd internal/test-lab && \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-chromium-only-smoke" \
+            PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project=chromium-only --reporter=list,json \
+            tests/browser/office-print.spec.ts \
+            tests/browser/p15-2-stream.spec.ts \
+            tests/browser/p15-3-pdf-range.spec.ts \
+            tests/browser/editor-clipboard.spec.ts)
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --artifact-root "${PWD}/../.." \
+            --receipt "${PWD}/../../.temp/receipts/layer4-chromium-only-smoke.json" \
+            --consumer layer4-chromium-only-smoke \
+            --runtime-profile chromium-only)
+      - name: Upload chromium-only shard results
+        if: always() && needs.freeze-plan.outputs.mode == 'full'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-only-shard-${{ matrix.shard }}
+          overwrite: true
+          retention-days: 1
+          path: |
+            internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/results.jsonl
+            internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/browser-summary.json
+            internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/blob-report
+      - name: Upload fast-mode chromium-only smoke receipt
+        if: always() && needs.freeze-plan.outputs.mode == 'fast'
+        uses: actions/upload-artifact@v4
+        with:
+          name: consumer-receipt-layer4-chromium-only-smoke
+          retention-days: 7
+          path: .temp/receipts/layer4-chromium-only-smoke.json
+
+  layer4-macos-safari-smoke:
+    needs: [freeze-plan, build-sdk-wasm, layer4-cross-engine-macos-webkit]
+    if: always() && !cancelled() && needs.freeze-plan.result == 'success' && needs.build-sdk-wasm.result == 'success' && needs.freeze-plan.outputs.run_safari == 'true'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
+      - name: Run real macOS Safari WebDriver smoke (honest unverified if blocked)
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          port="$(bun -e 'const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") }); const p = s.port; s.stop(true); console.log(p);')"
+          cd internal/test-lab
+          mkdir -p .temp/safari-smoke/artifacts && cp -r .temp/ci-prep/artifacts/* .temp/safari-smoke/artifacts/
+          rm -f .temp/safari-smoke/stdin.fifo
+          mkfifo .temp/safari-smoke/stdin.fifo
+          exec 3<> .temp/safari-smoke/stdin.fifo
+          WASMOFFICE_TEST_PORT="${port}" WASMOFFICE_RUN_DIR="${PWD}/.temp/safari-smoke" bun tools/server.ts <&3 > .temp/safari-server.log 2>&1 &
+          srv_pid=$!
+          trap 'exec 3>&- 2>/dev/null || true; kill "${srv_pid}" 2>/dev/null || true; rm -f .temp/safari-smoke/stdin.fifo' EXIT
+          ready=0
+          for _ in $(seq 1 300); do
+            if ! kill -0 "${srv_pid}" 2>/dev/null; then
+              break
+            fi
+            if curl -fsS "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 0.1
+          done
+          if test "${ready}" -ne 1; then
+            cat .temp/safari-server.log >&2 || true
+            exit 1
+          fi
+          bun tools/safari-smoke.ts --url "http://127.0.0.1:${port}" --output .temp/safari-smoke/safari-receipt.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-smoke-receipt
+          retention-days: 7
+          path: internal/test-lab/.temp/safari-smoke/safari-receipt.json
+
+  qualify-and-merge:
+    needs:
+      - freeze-plan
+      - website-docs-check
+      - static-checks
+      - moon-public
+      - moon-private
+      - build-sdk-wasm
+      - native-linux-x64
+      - native-other-3
+      - layer1-node-integration
+      - layer1-collab-services
+      - web-consumers
+      - layer2-headless-visual
+      - layer3-parity-linux
+      - layer3-parity-macos-webkit
+      - layer4-cross-engine-linux-firefox
+      - layer4-cross-engine-macos-webkit
+      - layer4-chromium-shards
+      - layer4-chromium-only
+      - layer4-macos-safari-smoke
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
+    timeout-minutes: 15
+    steps:
+      - name: Enforce required job success for active CI mode
+        env:
+          CI_MODE: ${{ needs.freeze-plan.outputs.mode }}
+          FREEZE_RES: ${{ needs.freeze-plan.result }}
+          WEBSITE_RES: ${{ needs.website-docs-check.result }}
+          STATIC_RES: ${{ needs.static-checks.result }}
+          MOON_PUB_RUN: ${{ needs.freeze-plan.outputs.run_moon_public }}
+          MOON_PUB_RES: ${{ needs.moon-public.result }}
+          MOON_PRIV_RUN: ${{ needs.freeze-plan.outputs.run_moon_private }}
+          MOON_PRIV_RES: ${{ needs.moon-private.result }}
+          BUILD_SDK_RUN: ${{ needs.freeze-plan.outputs.run_build_sdk_wasm }}
+          BUILD_SDK_RES: ${{ needs.build-sdk-wasm.result }}
+          NATIVE_LX64_RUN: ${{ needs.freeze-plan.outputs.run_native_linux_x64 }}
+          NATIVE_LX64_RES: ${{ needs.native-linux-x64.result }}
+          NATIVE_O3_RUN: ${{ needs.freeze-plan.outputs.run_native_other_3 }}
+          NATIVE_O3_RES: ${{ needs.native-other-3.result }}
+          L1_NODE_RUN: ${{ needs.freeze-plan.outputs.run_layer1_node }}
+          L1_NODE_RES: ${{ needs.layer1-node-integration.result }}
+          L1_COLLAB_RUN: ${{ needs.freeze-plan.outputs.run_layer1_collab }}
+          L1_COLLAB_RES: ${{ needs.layer1-collab-services.result }}
+          WEB_RUN: ${{ needs.freeze-plan.outputs.run_web_consumers }}
+          WEB_RES: ${{ needs.web-consumers.result }}
+          L2_RUN: ${{ needs.freeze-plan.outputs.run_layer2 }}
+          L2_RES: ${{ needs.layer2-headless-visual.result }}
+          L3_RUN: ${{ needs.freeze-plan.outputs.run_layer3 }}
+          L3_LNX_RES: ${{ needs.layer3-parity-linux.result }}
+          L3_MAC_RUN: ${{ needs.freeze-plan.outputs.run_layer3_macos }}
+          L3_MAC_RES: ${{ needs.layer3-parity-macos-webkit.result }}
+          L4_RUN: ${{ needs.freeze-plan.outputs.run_layer4 }}
+          L4_FF_RES: ${{ needs.layer4-cross-engine-linux-firefox.result }}
+          L4_MAC_RUN: ${{ needs.freeze-plan.outputs.run_layer4_macos }}
+          L4_WK_RES: ${{ needs.layer4-cross-engine-macos-webkit.result }}
+          L4_SHARDS_RES: ${{ needs.layer4-chromium-shards.result }}
+          L4_CR_ONLY_RES: ${{ needs.layer4-chromium-only.result }}
+          SAFARI_RUN: ${{ needs.freeze-plan.outputs.run_safari }}
+          SAFARI_RES: ${{ needs.layer4-macos-safari-smoke.result }}
+        run: |
+          set -euo pipefail
+          if [[ "${FREEZE_RES}" != "success" ]]; then
+            echo "ERROR: freeze-plan did not succeed (${FREEZE_RES})" >&2
+            exit 1
+          fi
+          if [[ "${CI_MODE}" == "noop" ]]; then
+            echo "Nightly noop: main HEAD already passed full CI."
+            exit 0
+          fi
+          if [[ "${CI_MODE}" == "website-docs" ]]; then
+            if [[ "${WEBSITE_RES}" != "success" ]]; then
+              echo "ERROR: website-docs-check did not succeed (${WEBSITE_RES})" >&2
+              exit 1
+            fi
+            echo "website-docs fast gate passed."
+            exit 0
+          fi
+          check_job() {
+            local name="$1" flag="$2" res="$3"
+            echo "  ${name}: required=${flag} result=${res}"
+            if [[ "${flag}" == "true" && "${res}" != "success" ]]; then
+              echo "ERROR: required job ${name} did not succeed (${res})" >&2
+              exit 1
+            fi
+            if [[ "${flag}" != "true" && "${res}" != "skipped" ]]; then
+              echo "ERROR: unselected job ${name} was not skipped (${res})" >&2
+              exit 1
+            fi
+          }
+          check_job static-checks true "${STATIC_RES}"
+          check_job moon-public "${MOON_PUB_RUN}" "${MOON_PUB_RES}"
+          check_job moon-private "${MOON_PRIV_RUN}" "${MOON_PRIV_RES}"
+          check_job build-sdk-wasm "${BUILD_SDK_RUN}" "${BUILD_SDK_RES}"
+          check_job native-linux-x64 "${NATIVE_LX64_RUN}" "${NATIVE_LX64_RES}"
+          check_job native-other-3 "${NATIVE_O3_RUN}" "${NATIVE_O3_RES}"
+          check_job layer1-node-integration "${L1_NODE_RUN}" "${L1_NODE_RES}"
+          check_job layer1-collab-services "${L1_COLLAB_RUN}" "${L1_COLLAB_RES}"
+          check_job web-consumers "${WEB_RUN}" "${WEB_RES}"
+          check_job layer2-headless-visual "${L2_RUN}" "${L2_RES}"
+          check_job layer3-parity-linux "${L3_RUN}" "${L3_LNX_RES}"
+          check_job layer3-parity-macos-webkit "${L3_MAC_RUN}" "${L3_MAC_RES}"
+          check_job layer4-cross-engine-linux-firefox "${L4_RUN}" "${L4_FF_RES}"
+          check_job layer4-cross-engine-macos-webkit "${L4_MAC_RUN}" "${L4_WK_RES}"
+          check_job layer4-chromium-shards "${L4_RUN}" "${L4_SHARDS_RES}"
+          check_job layer4-chromium-only "${L4_RUN}" "${L4_CR_ONLY_RES}"
+          check_job layer4-macos-safari-smoke "${SAFARI_RUN}" "${SAFARI_RES}"
+
+      - uses: actions/checkout@v4
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup-ci-job
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
+        with:
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
       - uses: actions/download-artifact@v4
-        if: needs.detect-changes.outputs.mode == 'full'
+        if: needs.freeze-plan.outputs.run_build_sdk_wasm == 'true'
+        with:
+          name: sdk-artifacts-manifest
+          path: .temp/manifests
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.run_native_linux_x64 == 'true'
+        with:
+          name: native-linux-x64-artifacts-manifest
+          path: .temp/manifests
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.run_native_other_3 == 'true'
+        with:
+          pattern: native-other-manifest-*
+          merge-multiple: true
+          path: .temp/manifests
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.run_layer2 == 'true'
+        with:
+          name: l2-baseline-artifacts-manifest
+          path: .temp/manifests
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
+        with:
+          pattern: consumer-receipt-*
+          merge-multiple: true
+          path: .temp/receipts
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.mode == 'full'
         with:
           pattern: browser-shard-*
-          path: test-lab/.temp/shards
-      - name: Install dependencies
-        if: needs.detect-changes.outputs.mode == 'full'
+          path: internal/test-lab/.temp/shards
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.mode == 'full'
+        with:
+          pattern: chromium-only-shard-*
+          path: internal/test-lab/.temp/chromium-only-shards
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.run_safari == 'true'
+        continue-on-error: true
+        with:
+          name: safari-smoke-receipt
+          path: .temp/safari-smoke
+      - name: Merge full shards and write immutable qualification index (zero recomputation)
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
+        env:
+          CI_MODE: ${{ needs.freeze-plan.outputs.mode }}
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+          EXPECTED_PRODUCERS: ${{ needs.freeze-plan.outputs.expected_producers }}
+          EXPECTED_CONSUMERS: ${{ needs.freeze-plan.outputs.expected_consumers }}
         run: |
-          bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-      - name: Verify full sharded browser completeness
-        if: needs.detect-changes.outputs.mode == 'full'
-        run: |
-          cd test-lab
-          bun tools/merge-shards.ts .temp/merged-browser .temp/shards/browser-shard-*
+          set -euo pipefail
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          mkdir -p .temp/qualification
+          cp .temp/plan/plan.json .temp/plan/plan.json.sha256 .temp/qualification/
+          browser_plan_args=()
+          if [[ -f .temp/manifests/browser-plan.json ]]; then
+            cp .temp/manifests/browser-plan.json .temp/manifests/browser-plan.json.sha256 .temp/qualification/
+            browser_plan_args=(--browser-plan "${PWD}/.temp/manifests/browser-plan.json")
+          fi
+
+          if [[ "${CI_MODE}" == "full" ]]; then
+            test -s .temp/manifests/browser-plan.json
+            test -s .temp/manifests/browser-plan.json.sha256
+            BROWSER_PLAN_HASH="$(tr -d '[:space:]' < .temp/manifests/browser-plan.json.sha256)"
+            (cd internal/test-lab && bun tools/merge-shards.ts \
+              --plan "${PWD}/../../.temp/manifests/browser-plan.json" \
+              --expected-plan-hash "${BROWSER_PLAN_HASH}" \
+              --surface browser \
+              --profile chromium \
+              --expected-shards 12 \
+              .temp/merged-browser \
+              .temp/shards/browser-shard-*)
+            cp internal/test-lab/.temp/merged-browser/merged-browser-summary.json .temp/qualification/
+            merged_counts="$(bun -e '
+              import { readFileSync } from "node:fs";
+              const m = JSON.parse(readFileSync("internal/test-lab/.temp/merged-browser/merged-browser-summary.json", "utf8"));
+              console.log([m.status, m.planned, m.merged, m.skippedCount, m.duplicateExecutions, m.firstAttemptFailureCount, m.retryMaskedCoreContractCount].join(" "));
+            ')"
+            read -r m_status m_planned m_merged m_skip m_dup m_first m_retry <<< "${merged_counts}"
+            (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+              --plan "${PWD}/../../.temp/plan/plan.json" \
+              --expected-plan-hash "${PLAN_HASH}" \
+              --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+              --receipt "${PWD}/../../.temp/receipts/layer4-chromium-merged.json" \
+              --consumer layer4-chromium-merged \
+              --runtime-profile chromium \
+              --status "${m_status}" \
+              --selected "${m_planned}" --executed "${m_merged}" --passed "${m_merged}" \
+              --failed "$((m_planned - m_merged))" --skipped "${m_skip}" \
+              --duplicates "${m_dup}" --first-attempt-failures "${m_first}" --retry-masked "${m_retry}" \
+              --results "${PWD}/.temp/merged-browser/results.jsonl")
+            (cd internal/test-lab && bun tools/merge-shards.ts \
+              --plan "${PWD}/../../.temp/manifests/browser-plan.json" \
+              --expected-plan-hash "${BROWSER_PLAN_HASH}" \
+              --surface browser \
+              --profile chromium-only \
+              --expected-shards 4 \
+              .temp/merged-chromium-only \
+              .temp/chromium-only-shards/chromium-only-shard-*)
+            cp internal/test-lab/.temp/merged-chromium-only/merged-browser-summary.json .temp/qualification/merged-chromium-only-summary.json
+            co_counts="$(bun -e '
+              import { readFileSync } from "node:fs";
+              const m = JSON.parse(readFileSync("internal/test-lab/.temp/merged-chromium-only/merged-browser-summary.json", "utf8"));
+              console.log([m.status, m.planned, m.merged, m.skippedCount, m.duplicateExecutions, m.firstAttemptFailureCount, m.retryMaskedCoreContractCount].join(" "));
+            ')"
+            read -r co_status co_planned co_merged co_skip co_dup co_first co_retry <<< "${co_counts}"
+            (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+              --plan "${PWD}/../../.temp/plan/plan.json" \
+              --expected-plan-hash "${PLAN_HASH}" \
+              --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+              --receipt "${PWD}/../../.temp/receipts/layer4-chromium-only-merged.json" \
+              --consumer layer4-chromium-only-merged \
+              --runtime-profile chromium-only \
+              --status "${co_status}" \
+              --selected "${co_planned}" --executed "${co_merged}" --passed "${co_merged}" \
+              --failed "$((co_planned - co_merged))" --skipped "${co_skip}" \
+              --duplicates "${co_dup}" --first-attempt-failures "${co_first}" --retry-masked "${co_retry}" \
+              --results "${PWD}/.temp/merged-chromium-only/results.jsonl")
+            if [[ -f .temp/safari-smoke/safari-receipt.json ]]; then
+              cp .temp/safari-smoke/safari-receipt.json .temp/qualification/safari-smoke-receipt.json
+            fi
+          fi
+
+          producer_args=()
+          for f in .temp/manifests/*.json; do
+            [[ -f "${f}" ]] || continue
+            [[ "$(basename "${f}")" == "browser-plan.json" ]] && continue
+            producer_args+=(--producer-manifest "${PWD}/${f}")
+          done
+          receipt_args=()
+          for f in .temp/receipts/*.json; do
+            [[ -f "${f}" ]] || continue
+            receipt_args+=(--receipt "${PWD}/${f}")
+          done
+          (cd internal/test-lab && bun tools/freeze-plan.ts qualify-and-merge \
+            --plan "${PWD}/../../.temp/plan/plan.json" \
+            --expected-plan-hash "${PLAN_HASH}" \
+            "${browser_plan_args[@]}" \
+            --out "${PWD}/../../.temp/qualification/artifacts.json" \
+            --expected-producers "${EXPECTED_PRODUCERS}" \
+            --expected-consumers "${EXPECTED_CONSUMERS}" \
+            "${producer_args[@]}" \
+            "${receipt_args[@]}")
+      - name: Upload ci-qualification-artifacts
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-qualification-artifacts
+          retention-days: 7
+          if-no-files-found: error
+          path: .temp/qualification

@@ -245,9 +245,10 @@ body[data-ds-dark-theme] .wo-dsh-activity-bar.is-warning {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 8px;
   padding: 32px;
+  overflow-y: auto;
   text-align: center;
   color: var(--wo-fg-muted);
   background: var(--wo-stage-bg);
@@ -286,14 +287,153 @@ body[data-ds-dark-theme] .wo-dsh-activity-bar.is-warning {
   margin-top: 6px;
 }
 
-.wo-dsh-overlay-error {
-  color: var(--wo-error);
+.wo-dsh-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(360px, 100%);
+  padding: 8px 4px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  text-align: center;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.wo-dsh-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--wo-error-soft);
-  padding: 10px 14px;
-  border-radius: var(--wo-radius);
-  max-width: 360px;
+  color: var(--wo-error);
+  flex-shrink: 0;
+}
+
+.wo-dsh-error-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--wo-fg);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.wo-dsh-error-file {
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: none;
+  background: var(--wo-surface-subtle);
+  color: var(--wo-fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.wo-dsh-error-hint {
+  margin: 0;
+  max-width: 300px;
   font-size: 12px;
-  word-break: break-word;
+  line-height: 1.55;
+  color: var(--wo-fg-faint);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.wo-dsh-error-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wo-dsh-error-btn-primary {
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--wo-fg);
+  color: var(--wo-bg);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wo-dsh-error-btn-primary:hover {
+  background: var(--wo-fg);
+  opacity: 0.88;
+}
+
+.wo-dsh-error-btn-ghost {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.07);
+  color: var(--wo-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wo-dsh-error-btn-ghost:hover {
+  background: rgba(15, 23, 42, 0.12);
+  color: var(--wo-fg);
+}
+
+body[data-ds-dark-theme] .wo-dsh-error-btn-ghost {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--wo-fg);
+}
+
+body[data-ds-dark-theme] .wo-dsh-error-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--wo-fg);
+}
+
+.wo-dsh-error-details {
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: none;
+  text-align: center;
+}
+
+.wo-dsh-error-details summary {
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--wo-fg-faint);
+}
+
+.wo-dsh-error-details summary:hover {
+  color: var(--wo-fg-muted);
+}
+
+.wo-dsh-error-pre {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: 8px;
+  border: none;
+  background: var(--wo-surface-subtle);
+  color: var(--wo-fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .wo-dsh-spinner {

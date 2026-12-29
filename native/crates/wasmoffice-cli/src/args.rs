@@ -9,11 +9,11 @@ wasmoffice — native headless Office/PDF processor
 
 USAGE:
   wasmoffice version
-  wasmoffice inspect <files...> [--mode quick|full] [--password <pw>] [--font-dir <dir>] [--max-read-bytes N] [--max-range-requests N]
-  wasmoffice extract <files...> [--mode blocks|text|rows|outline] [--sheet <id>] [--range <A1>] [--from N] [--to N] [--password <pw>] [--font-dir <dir>] [--max-bytes N]
-  wasmoffice exec <files...> --batch <json-path|-> [--dry-run] [--out <path> | --out-dir <dir>] [--force] [--journal <path>] [--replay-journal <path>] [--password <pw>] [--font-dir <dir>]
-  wasmoffice convert <files...> --to <pdf|html|md|markdown|csv|docx|xlsx|pptx|txt> [--out <path> | --out-dir <dir>] [--sheet <id>] [--force] [--password <pw>] [--font-dir <dir>]
-  wasmoffice render <file> --out <path> [--page N | --slide N | --sheet <id> [--range A1] [--sheet-page N]] [--rect x,y,w,h] [--scale S] [--max-edge N] [--format png|rgba] [--background white|transparent] [--strict-fonts] [--allow-hidden] [--max-edge-limit N] [--max-pixels N] [--max-working-set N] [--tile-size N] [--force] [--password <pw>] [--font-dir <dir>]
+  wasmoffice inspect <files...> [--mode quick|full] [--password <pw>] [--font-pack <dir>] [--max-read-bytes N] [--max-range-requests N]
+  wasmoffice extract <files...> [--mode blocks|text|rows|outline] [--sheet <id>] [--range <A1>] [--from N] [--to N] [--password <pw>] [--font-pack <dir>] [--max-bytes N]
+  wasmoffice exec <files...> --batch <json-path|-> [--dry-run] [--out <path> | --out-dir <dir>] [--force] [--journal <path>] [--replay-journal <path>] [--password <pw>] [--font-pack <dir>]
+  wasmoffice convert <files...> --to <pdf|html|md|markdown|csv|docx|xlsx|pptx|txt> [--out <path> | --out-dir <dir>] [--sheet <id>] [--force] [--password <pw>] [--font-pack <dir>]
+  wasmoffice render <file> --out <path> [--page N | --slide N | --sheet <id> [--range A1] [--sheet-page N]] [--rect x,y,w,h] [--scale S] [--max-edge N] [--format png|rgba] [--background white|transparent] [--strict-fonts] [--allow-hidden] [--max-edge-limit N] [--max-pixels N] [--max-working-set N] [--tile-size N] [--force] [--password <pw>] [--font-pack <dir>]
 ";
 
 #[derive(Debug)]
@@ -38,7 +38,7 @@ pub struct InspectArgs {
     pub files: Vec<PathBuf>,
     pub mode: InspectMode,
     pub password: Option<String>,
-    pub font_dir: Option<PathBuf>,
+    pub font_pack: Option<PathBuf>,
     pub max_read_bytes: Option<u64>,
     pub max_range_requests: Option<u64>,
 }
@@ -60,7 +60,7 @@ pub struct ExtractArgs {
     pub from: Option<i64>,
     pub to: Option<i64>,
     pub password: Option<String>,
-    pub font_dir: Option<PathBuf>,
+    pub font_pack: Option<PathBuf>,
     pub max_bytes: Option<u64>,
 }
 
@@ -81,7 +81,7 @@ pub struct ExecArgs {
     pub journal: Option<PathBuf>,
     pub replay_journal: Option<PathBuf>,
     pub password: Option<String>,
-    pub font_dir: Option<PathBuf>,
+    pub font_pack: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -93,7 +93,7 @@ pub struct ConvertArgs {
     pub sheet: Option<String>,
     pub force: bool,
     pub password: Option<String>,
-    pub font_dir: Option<PathBuf>,
+    pub font_pack: Option<PathBuf>,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -138,7 +138,7 @@ pub struct RenderArgs {
     pub tile_size: Option<u32>,
     pub force: bool,
     pub password: Option<String>,
-    pub font_dir: Option<PathBuf>,
+    pub font_pack: Option<PathBuf>,
 }
 
 /// Split `--flag=value` into `("--flag", Some("value"))` without losing embedded `=`.
@@ -328,7 +328,7 @@ fn parse_inspect(args: &[String]) -> Result<InspectArgs, CliError> {
     let mut files = Vec::new();
     let mut mode: Option<InspectMode> = None;
     let mut password = None;
-    let mut font_dir = None;
+    let mut font_pack = None;
     let mut max_read_bytes = None;
     let mut max_range_requests = None;
     let mut end_opts = false;
@@ -361,9 +361,9 @@ fn parse_inspect(args: &[String]) -> Result<InspectArgs, CliError> {
                     let v = take_value(args, &mut i, flag, inline)?;
                     set_once(&mut password, flag, v)?;
                 }
-                "--font-dir" => {
+                "--font-pack" => {
                     let v = take_value(args, &mut i, flag, inline)?;
-                    set_once(&mut font_dir, flag, PathBuf::from(v))?;
+                    set_once(&mut font_pack, flag, PathBuf::from(v))?;
                 }
                 "--max-read-bytes" => {
                     let v = take_value(args, &mut i, flag, inline)?;
@@ -395,7 +395,7 @@ fn parse_inspect(args: &[String]) -> Result<InspectArgs, CliError> {
         files,
         mode: mode.unwrap_or(InspectMode::Quick),
         password,
-        font_dir,
+        font_pack,
         max_read_bytes,
         max_range_requests,
     })
@@ -409,7 +409,7 @@ fn parse_extract(args: &[String]) -> Result<ExtractArgs, CliError> {
     let mut from = None;
     let mut to = None;
     let mut password = None;
-    let mut font_dir = None;
+    let mut font_pack = None;
     let mut max_bytes = None;
     let mut end_opts = false;
     let mut i = 0;
@@ -461,9 +461,9 @@ fn parse_extract(args: &[String]) -> Result<ExtractArgs, CliError> {
                     let v = take_value(args, &mut i, flag, inline)?;
                     set_once(&mut password, flag, v)?;
                 }
-                "--font-dir" => {
+                "--font-pack" => {
                     let v = take_value(args, &mut i, flag, inline)?;
-                    set_once(&mut font_dir, flag, PathBuf::from(v))?;
+                    set_once(&mut font_pack, flag, PathBuf::from(v))?;
                 }
                 "--max-bytes" => {
                     let v = take_value(args, &mut i, flag, inline)?;
@@ -503,7 +503,7 @@ fn parse_extract(args: &[String]) -> Result<ExtractArgs, CliError> {
         from,
         to,
         password,
-        font_dir,
+        font_pack,
         max_bytes,
     })
 }
@@ -518,7 +518,7 @@ fn parse_exec(args: &[String]) -> Result<ExecArgs, CliError> {
     let mut journal = None;
     let mut replay_journal = None;
     let mut password = None;
-    let mut font_dir = None;
+    let mut font_pack = None;
     let mut end_opts = false;
     let mut i = 0;
     while i < args.len() {
@@ -568,9 +568,9 @@ fn parse_exec(args: &[String]) -> Result<ExecArgs, CliError> {
                     let v = take_value(args, &mut i, flag, inline)?;
                     set_once(&mut password, flag, v)?;
                 }
-                "--font-dir" => {
+                "--font-pack" => {
                     let v = take_value(args, &mut i, flag, inline)?;
-                    set_once(&mut font_dir, flag, PathBuf::from(v))?;
+                    set_once(&mut font_pack, flag, PathBuf::from(v))?;
                 }
                 other => {
                     return Err(CliError::usage(
@@ -624,7 +624,7 @@ fn parse_exec(args: &[String]) -> Result<ExecArgs, CliError> {
         journal,
         replay_journal,
         password,
-        font_dir,
+        font_pack,
     })
 }
 
@@ -636,7 +636,7 @@ fn parse_convert(args: &[String]) -> Result<ConvertArgs, CliError> {
     let mut sheet = None;
     let mut force = false;
     let mut password = None;
-    let mut font_dir = None;
+    let mut font_pack = None;
     let mut end_opts = false;
     let mut i = 0;
     while i < args.len() {
@@ -683,9 +683,9 @@ fn parse_convert(args: &[String]) -> Result<ConvertArgs, CliError> {
                     let v = take_value(args, &mut i, flag, inline)?;
                     set_once(&mut password, flag, v)?;
                 }
-                "--font-dir" => {
+                "--font-pack" => {
                     let v = take_value(args, &mut i, flag, inline)?;
-                    set_once(&mut font_dir, flag, PathBuf::from(v))?;
+                    set_once(&mut font_pack, flag, PathBuf::from(v))?;
                 }
                 other => {
                     return Err(CliError::usage(
@@ -740,7 +740,7 @@ fn parse_convert(args: &[String]) -> Result<ConvertArgs, CliError> {
         sheet,
         force,
         password,
-        font_dir,
+        font_pack,
     })
 }
 
@@ -765,7 +765,7 @@ fn parse_render(args: &[String]) -> Result<RenderArgs, CliError> {
     let mut tile_size = None;
     let mut force = false;
     let mut password = None;
-    let mut font_dir = None;
+    let mut font_pack = None;
     let mut end_opts = false;
     let mut i = 0;
     while i < args.len() {
@@ -876,9 +876,9 @@ fn parse_render(args: &[String]) -> Result<RenderArgs, CliError> {
                     let v = take_value(args, &mut i, flag, inline)?;
                     set_once(&mut password, flag, v)?;
                 }
-                "--font-dir" => {
+                "--font-pack" => {
                     let v = take_value(args, &mut i, flag, inline)?;
-                    set_once(&mut font_dir, flag, PathBuf::from(v))?;
+                    set_once(&mut font_pack, flag, PathBuf::from(v))?;
                 }
                 other => {
                     return Err(CliError::usage(
@@ -935,6 +935,41 @@ fn parse_render(args: &[String]) -> Result<RenderArgs, CliError> {
         tile_size,
         force,
         password,
-        font_dir,
+        font_pack,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_args_uses_font_pack_and_rejects_legacy_flags() {
+        let ok = parse_args(&[
+            "render".into(),
+            "in.docx".into(),
+            "--out".into(),
+            "out.png".into(),
+            "--font-pack".into(),
+            "./fonts".into(),
+        ])
+        .unwrap();
+        match ok {
+            Command::Render(args) => assert_eq!(args.font_pack, Some(PathBuf::from("./fonts"))),
+            other => panic!("Unexpected command: {other:?}"),
+        }
+
+        for legacy in ["--font-dir", "--profile"] {
+            let err = parse_args(&[
+                "render".into(),
+                "in.docx".into(),
+                "--out".into(),
+                "out.png".into(),
+                legacy.into(),
+                "./fonts".into(),
+            ])
+            .unwrap_err();
+            assert_eq!(err.code, "unknown-flag");
+        }
+    }
 }

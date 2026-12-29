@@ -404,7 +404,7 @@ export function extractFullDetails(
         nonEmptyString(pc.state) ??
         (value !== null ? "computed" : "uncomputed");
       const source = nonEmptyString(pc.source) ?? "uncomputed";
-      const fontProfile = readStringMap(pc.profile ?? pc.fontProfile);
+      const fontProfile = readStringMap(pc.fontProfile);
       const reason = nonEmptyString(pc.reason);
       pageCount = {
         value,

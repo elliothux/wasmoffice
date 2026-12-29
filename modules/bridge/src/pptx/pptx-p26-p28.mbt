@@ -32,7 +32,6 @@ let p26_p28_handlers : Map[
     let allow_hidden = command.allowHidden.unwrap_or(false)
     let transparent = command.transparent.unwrap_or(false)
     let strict_fonts = command.strictFonts.unwrap_or(false)
-    let profile = command.profile.map(p => p.value)
     let (meta, scene_bytes) = session.render_target(
       slide,
       rect?,
@@ -40,7 +39,6 @@ let p26_p28_handlers : Map[
       transparent~,
       strict_fonts~,
       probe=context.probe,
-      profile?,
       images=context.images,
     )
     let slot = context.output.add(scene_bytes)
@@ -54,6 +52,20 @@ let p26_p28_handlers : Map[
     let max_bytes = command.maxBytes.map(v => v.value)
     if max_bytes is Some(limit) && limit < 0 {
       @failure.reject("invalid-operation", "maxBytes must be non-negative")
+    }
+    if command.key.has_prefix("bmp:") {
+      let (width, height, rgba) = @model.decode_bitmap_glyph_rgba(
+        context.probe,
+        command.key,
+        max_bytes?,
+      )
+      let slot = context.output.add(rgba)
+      let result : @proto.DecodePptxImageResult = {
+        width,
+        height,
+        bytes: { slot, },
+      }
+      return ToJson::to_json(result)
     }
     let (width, height, rgba) = match
       context.images.get_by_identity(command.key) {
@@ -127,7 +139,6 @@ let p26_p28_handlers : Map[
           mr.startUtf16.value,
           mr.endUtf16.value,
           probe=context.probe,
-          profile?=command.profile.map(p => p.value),
         )
         match result {
           Object(fields) => {

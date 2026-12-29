@@ -69,7 +69,6 @@ let clipboard_handlers : Map[
         selection_value(command.selection),
         command.html,
         context.probe,
-        command.profile.value,
         images=Some(context.images),
         mode=command.mode,
       ),
@@ -83,7 +82,6 @@ let clipboard_handlers : Map[
         selection_value(command.selection),
         command.markdown,
         context.probe,
-        command.profile.value,
         images=Some(context.images),
         mode=command.mode,
       ),
@@ -97,7 +95,6 @@ let clipboard_handlers : Map[
         selection_value(command.selection),
         command.fragment,
         context.probe,
-        command.profile.value,
         images=Some(context.images),
       ),
     )

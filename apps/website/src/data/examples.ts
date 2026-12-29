@@ -143,9 +143,9 @@ createRoot(document.getElementById("root")!).render(
     "build": "vite build"
   },
   "dependencies": {
-    "@wasmoffice/react": "0.0.5",
-    "@wasmoffice/ui": "0.0.5",
-    "@wasmoffice/wasm": "0.0.5",
+    "@wasmoffice/react": "0.0.6",
+    "@wasmoffice/ui": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }
@@ -222,9 +222,9 @@ export function App() {
         language: "json",
         content: `{
   "dependencies": {
-    "@wasmoffice/react": "0.0.5",
-    "@wasmoffice/ui": "0.0.5",
-    "@wasmoffice/wasm": "0.0.5"
+    "@wasmoffice/react": "0.0.6",
+    "@wasmoffice/ui": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6"
   }
 }
 `,
@@ -569,7 +569,7 @@ try {
     "start": "node src/run.ts"
   },
   "dependencies": {
-    "@wasmoffice/node": "0.0.5"
+    "@wasmoffice/node": "0.0.6"
   }
 }
 `,

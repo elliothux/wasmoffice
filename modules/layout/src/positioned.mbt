@@ -67,6 +67,7 @@ pub(all) enum PositionedPrimitive {
   Text(PositionedText)
   TextRule(Array[PathSegment], String, Double)
   Image(PlacedImage, Double)
+  BitmapGlyph(PlacedImage, ppem_x~ : Int32, ppem_y~ : Int32, opacity~ : Double)
   Path(Array[PathSegment], String, String, Double, PathStyle)
   Transform(Matrix)
   Clip(Border)
@@ -103,10 +104,65 @@ pub fn PositionedDocument::drawing_images(
     for primitive in page.primitives {
       if primitive is Image(image, _) {
         keys[images.get(image.key).identity] = ()
+      } else if primitive is BitmapGlyph(image, ..) {
+        keys[image.key] = ()
       }
     }
   }
   keys.keys().to_array()
+}
+
+///|
+fn collect_bitmap_glyph_keys(
+  commands : Array[DrawCommand],
+  seen : Map[String, Unit],
+  out : Array[String],
+) -> Unit {
+  for command in commands {
+    match command {
+      BitmapGlyph(image, ..) =>
+        if !seen.contains(image.key) {
+          seen[image.key] = ()
+          out.push(image.key)
+        }
+      Layer(_, children) | Tile(_, _, _, _, _, _, _, children) =>
+        collect_bitmap_glyph_keys(children, seen, out)
+      Mask(mask, children, ..) => {
+        collect_bitmap_glyph_keys(mask, seen, out)
+        collect_bitmap_glyph_keys(children, seen, out)
+      }
+      CachedDrawing(_, body) => collect_bitmap_glyph_keys(body, seen, out)
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Return unique `bmp:` glyph source keys referenced by `regions` in emission order.
+pub fn drawing_bitmap_glyph_keys(
+  regions : Array[DrawingRegion],
+) -> Array[String] {
+  let seen : Map[String, Unit] = Map([])
+  let out : Array[String] = []
+  for region in regions {
+    collect_bitmap_glyph_keys(region.commands, seen, out)
+  }
+  out
+}
+
+///|
+/// Append unique `bmp:` glyph source keys emitted inside `regions` to `target`.
+pub fn append_bitmap_glyph_images(
+  target : Array[String],
+  regions : Array[DrawingRegion],
+) -> Unit {
+  let seen : Map[String, Unit] = Map([])
+  for key in target {
+    seen[key] = ()
+  }
+  for region in regions {
+    collect_bitmap_glyph_keys(region.commands, seen, target)
+  }
 }
 
 ///|
@@ -210,6 +266,7 @@ pub fn PositionedDocument::drawing(
   stroke_raster~ : StrokeRaster = IntegerStroke,
   glyph_raster~ : GlyphRaster = IntegerGlyphs,
   share_empty~ : Bool = false,
+  probe? : TextProbe,
 ) -> Array[DrawingRegion] raise @failure.Failure {
   let fractional_screen = stroke_raster is FractionalStroke
   let coverage = stroke_raster is CoverageStroke
@@ -301,6 +358,15 @@ pub fn PositionedDocument::drawing(
             commands.push(Style(DrawStyle::default()))
           }
         }
+        BitmapGlyph(image, ppem_x~, ppem_y~, opacity~) => {
+          guard !opacity.is_nan() &&
+            !opacity.is_inf() &&
+            opacity >= 0 &&
+            opacity <= 1 else {
+            @failure.reject("invalid-drawing", "Invalid bitmap glyph opacity")
+          }
+          commands.push(BitmapGlyph(image, ppem_x~, ppem_y~, opacity~))
+        }
         Path(path, fill, stroke, width, pen) => {
           pen.validate()
           let style = {
@@ -336,6 +402,96 @@ pub fn PositionedDocument::drawing(
         Restore => close_drawing_scope(commands)
         Text(text) =>
           for run in text.runs {
+            let color_expanded : Array[PositionedPrimitive] = []
+            if probe is Some(active_probe) {
+              for glyph in run.glyphs {
+                guard glyph.outline.is_empty() else { continue }
+                guard active_probe.fonts.get(glyph.font) is Some(font) else {
+                  continue
+                }
+                match font.color_kind {
+                  ColrV0 | ColrV1 =>
+                    if active_probe.resolve_colr_glyph(
+                        glyph.font,
+                        glyph.id,
+                        run.color,
+                        run.x + glyph.x,
+                        run.baseline + glyph.y,
+                        glyph.scale,
+                      )
+                      is (Some(prims), _) {
+                      color_expanded.append(prims)
+                    }
+                  Sbix | Cbdt => {
+                    let target_ppem = (glyph.scale * font.upem.to_double())
+                      .round()
+                      .to_int()
+                      .max(1)
+                    if active_probe.extract_bitmap_glyph(
+                        glyph.font,
+                        glyph.id,
+                        target_ppem,
+                      )
+                      is Ok(Some(bmp)) {
+                      let placed = bitmap_glyph_placed_image(
+                        bmp,
+                        run.x + glyph.x,
+                        run.baseline + glyph.y,
+                        glyph.scale,
+                        font.upem,
+                      )
+                      color_expanded.push(
+                        BitmapGlyph(
+                          placed,
+                          ppem_x=bmp.ppem_x,
+                          ppem_y=bmp.ppem_y,
+                          opacity=1.0,
+                        ),
+                      )
+                    }
+                  }
+                  None => ()
+                }
+              }
+            }
+            for item in color_expanded {
+              match item {
+                Transform(matrix) => commands.push(Transform(matrix))
+                ClipPath(path, even_odd) =>
+                  commands.push(ClipPath(path, even_odd))
+                Restore => close_drawing_scope(commands)
+                Path(path, fill, stroke, width, pen) => {
+                  let style = {
+                    ..DrawStyle::default(),
+                    fillAlpha: pen.fillAlpha,
+                    strokeAlpha: pen.strokeAlpha,
+                    evenOdd: pen.evenOdd,
+                    dash: pen.dash,
+                    cap: pen.cap,
+                    join: pen.join,
+                    miter: pen.miter,
+                  }
+                  commands.push(Style(style))
+                  commands.push(
+                    DrawCommand::Path(path, fill, stroke, width).prepare_fill_outline(
+                      style,
+                    ),
+                  )
+                  commands.push(Style(DrawStyle::default()))
+                }
+                GradientRectangle(rect, stops) => {
+                  validate_gradient(rect, stops)
+                  commands.push(GradientRect(rect, stops))
+                }
+                RadialGradientRectangle(rect, stops) => {
+                  validate_gradient(rect, stops)
+                  commands.push(RadialGradientRect(rect, stops, circles=None))
+                }
+                BitmapGlyph(image, ppem_x~, ppem_y~, opacity~) =>
+                  commands.push(BitmapGlyph(image, ppem_x~, ppem_y~, opacity~))
+                _ => ()
+              }
+            }
             commands.push(
               Glyphs(
                 run.x,
@@ -444,7 +600,6 @@ pub fn TextProbe::text_block(
   self : TextProbe,
   text : String,
   style : TextStyle,
-  profile : Map[String, String],
   width : Double,
   wrap : Bool,
   justify~ : Bool = false,
@@ -453,7 +608,6 @@ pub fn TextProbe::text_block(
   self.span_block(
     [{ node: 0, text, style, drawing: None, field: "", }],
     style.size,
-    profile,
     width,
     wrap,
     justify~,
@@ -470,7 +624,6 @@ pub fn TextProbe::span_block(
   self : TextProbe,
   spans : Array[Span],
   nominal_size : Double,
-  profile : Map[String, String],
   width : Double,
   wrap : Bool,
   justify~ : Bool = false,
@@ -527,7 +680,7 @@ pub fn TextProbe::span_block(
     marker: None,
     readOnlyReason: "",
   }
-  let cache = ParagraphCache::new(self, profile)
+  let cache = ParagraphCache::new(self)
   let key = if paragraph.finite_geometry() {
     Some({
       source: Block(
@@ -537,7 +690,7 @@ pub fn TextProbe::span_block(
         distributed,
       ),
       width: width.reinterpret_as_uint64(),
-      profile: cache.profile,
+      fontEpoch: cache.fontEpoch,
       startOffset: 0,
       baseLevel: None,
       inTable: false,
@@ -555,9 +708,9 @@ pub fn TextProbe::span_block(
     return block.copy_geometry()
   }
   let available = if wrap { width } else { 1000000000.0 }
-  let measured = paragraph_lines(self, paragraph, profile, available, cell~) catch {
+  let measured = paragraph_lines(self, paragraph, available, cell~) catch {
     Failure(code="layout-overflow", ..) =>
-      paragraph_lines(self, paragraph, profile, 1000000000.0, cell~)
+      paragraph_lines(self, paragraph, 1000000000.0, cell~)
     error => raise error
   }
   let lines : Array[Array[PositionedPrimitive]] = []

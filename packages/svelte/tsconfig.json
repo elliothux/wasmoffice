@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "allowArbitraryExtensions": true
+  },
+  "include": ["src/**/*.ts", "../ui/src/env.d.ts"]
+}

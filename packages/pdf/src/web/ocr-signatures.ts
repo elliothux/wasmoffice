@@ -170,7 +170,6 @@ function errorText(error: unknown): string {
  */
 export function createPdfOcrSignatures(
   client: PdfP40P41CommandClient,
-  profile: Record<string, string>,
   host: PdfOcrSignaturesHost,
 ) {
   let providers: PdfHostProviders | undefined;
@@ -386,7 +385,6 @@ export function createPdfOcrSignatures(
               revision,
               pageId,
               items: pageItems,
-              profile,
               ...(runResult.response.language !== undefined
                 ? { language: runResult.response.language }
                 : options?.language !== undefined

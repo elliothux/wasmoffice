@@ -162,7 +162,6 @@ fn Session::set_theme_font(
   script : String,
   font : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard ["major", "minor"].contains(kind) &&
     theme_font_script(script) &&
@@ -214,12 +213,12 @@ fn Session::set_theme_font(
         continue
       }
       for key in keys {
-        guard @layout.font_profile_identity(profile, key) is Some(identity) else {
+        guard probe.resolve_font_identity(key) is Some(identity) else {
           @failure.reject("missing-font", "Missing theme font profile: " + key)
         }
         ignore(probe.font_index(identity))
       }
-      let updates = derived_frame_changes(object, probe, profile)
+      let updates = derived_frame_changes(object, probe)
       if !updates.is_empty() {
         let entry = changes.get_or_init(object.source.tree.part, () => {
           (object.source.tree, [])

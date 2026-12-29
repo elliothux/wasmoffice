@@ -1,8 +1,7 @@
 //! Thread-safe engine and document session wrappers over `wasmoffice-sys`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::ffi::CStr;
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -16,7 +15,9 @@ use wasmoffice_sys::{
 };
 
 use crate::error::{CancelToken, HostError};
-use crate::fonts::load_font_dir;
+use crate::fonts::{
+    parse_pending_envelope, FontPackSource, FontPendingEnvelope, DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE,
+};
 use crate::range::{parse_range_required, RangeReader};
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
@@ -147,7 +148,8 @@ impl Engine {
             inner: Arc::new(Mutex::new(SessionInner {
                 ctx,
                 resource_generation: 0,
-                profile: BTreeMap::new(),
+                font_packs: HashMap::new(),
+                max_fetch_rounds_per_stage: DEFAULT_MAX_FETCH_ROUNDS_PER_STAGE,
                 xlsx_font_context_ready: false,
                 cached_outlines: HashMap::new(),
                 domains: HashMap::new(),
@@ -161,8 +163,12 @@ impl Engine {
 pub struct OpenSessionOptions {
     pub password: Option<String>,
     pub filename: Option<String>,
-    pub profile: BTreeMap<String, String>,
     pub cancel: Option<CancelToken>,
+}
+
+pub(crate) enum CallOutcome {
+    Value(Value),
+    Pending(FontPendingEnvelope),
 }
 
 struct OwnedBytesGuard(wasmoffice_owned_bytes_t);
@@ -196,7 +202,8 @@ impl Drop for OwnedBytesGuard {
 pub(crate) struct SessionInner {
     ctx: *mut wasmoffice_context_t,
     resource_generation: u64,
-    profile: BTreeMap<String, String>,
+    font_packs: HashMap<String, Arc<FontPackSource>>,
+    max_fetch_rounds_per_stage: usize,
     xlsx_font_context_ready: bool,
     cached_outlines: HashMap<String, String>,
     domains: HashMap<String, (i64, Value)>,
@@ -237,7 +244,7 @@ impl SessionInner {
         Ok(self.ctx)
     }
 
-    fn parse_envelope(&self, json_bytes: &[u8]) -> Result<Value, HostError> {
+    fn parse_outcome(&self, json_bytes: &[u8]) -> Result<CallOutcome, HostError> {
         let text = core::str::from_utf8(json_bytes).map_err(|e| {
             HostError::invalid_utf8(format!("Bridge response is not valid UTF-8: {e}"))
         })?;
@@ -245,14 +252,19 @@ impl SessionInner {
             HostError::internal("invalid-bridge-json", format!("Failed to parse bridge JSON: {e}"))
         })?;
         if parsed.get("ok").and_then(Value::as_bool) == Some(true) {
-            return Ok(parsed.get("value").cloned().unwrap_or(Value::Null));
+            return Ok(CallOutcome::Value(
+                parsed.get("value").cloned().unwrap_or(Value::Null),
+            ));
+        }
+        if let Some(pending) = parse_pending_envelope(&parsed)? {
+            return Ok(CallOutcome::Pending(pending));
         }
         if let Some(err) = parsed.get("error") {
             return Err(HostError::from_bridge_error(err));
         }
         Err(HostError::internal(
             "invalid-bridge-envelope",
-            "Bridge response missing ok/error envelope",
+            "Bridge response missing ok/error/pending envelope",
         ))
     }
 
@@ -327,7 +339,33 @@ impl SessionInner {
         }
     }
 
-    pub(crate) fn call_json(&mut self, req: &Value, attachments: &[&[u8]]) -> Result<Value, HostError> {
+    pub(crate) fn insert_font_pack(&mut self, key: String, pack: Arc<FontPackSource>) {
+        self.font_packs.insert(key, pack);
+    }
+
+    pub(crate) fn font_packs_snapshot(&self) -> HashMap<String, Arc<FontPackSource>> {
+        self.font_packs.clone()
+    }
+
+    pub(crate) fn max_fetch_rounds(&self) -> usize {
+        self.max_fetch_rounds_per_stage
+    }
+
+    pub(crate) fn set_max_fetch_rounds(&mut self, rounds: usize) {
+        self.max_fetch_rounds_per_stage = rounds;
+    }
+
+    pub(crate) fn bump_font_generation(&mut self) {
+        self.resource_generation = self.resource_generation.wrapping_add(1);
+        self.xlsx_font_context_ready = false;
+        self.cached_outlines.clear();
+    }
+
+    pub(crate) fn call_raw_outcome(
+        &mut self,
+        req: &Value,
+        attachments: &[&[u8]],
+    ) -> Result<CallOutcome, HostError> {
         let ctx = self.ensure_open()?;
         let req_bytes = serde_json::to_vec(req).map_err(|e| {
             HostError::internal("request-serialize", format!("Failed to serialize request: {e}"))
@@ -369,9 +407,44 @@ impl SessionInner {
             return Err(HostError::from_status(status, msg));
         }
         let bytes = out_json.copy_to_vec();
-        let mut val = self.parse_envelope(&bytes)?;
-        self.hydrate_domains(&mut val);
-        Ok(val)
+        match self.parse_outcome(&bytes)? {
+            CallOutcome::Value(mut val) => {
+                self.hydrate_domains(&mut val);
+                Ok(CallOutcome::Value(val))
+            }
+            CallOutcome::Pending(pending) => Ok(CallOutcome::Pending(pending)),
+        }
+    }
+
+    pub(crate) fn call_control_json(
+        &mut self,
+        req: &Value,
+        attachments: &[&[u8]],
+    ) -> Result<Value, HostError> {
+        match self.call_raw_outcome(req, attachments)? {
+            CallOutcome::Value(val) => Ok(val),
+            CallOutcome::Pending(pending) => {
+                let _ = self.call_raw_outcome(
+                    &json!({
+                        "operation": "cancelFontOperation",
+                        "operationId": pending.operation_id,
+                    }),
+                    &[],
+                );
+                Err(HostError::internal(
+                    "unexpected-pending",
+                    "Bridge returned unexpected font pending envelope for control operation",
+                ))
+            }
+        }
+    }
+
+    pub(crate) fn call_json(
+        &mut self,
+        req: &Value,
+        attachments: &[&[u8]],
+    ) -> Result<Value, HostError> {
+        self.call_control_json(req, attachments)
     }
 
     fn supply_range_op(format: Format) -> Result<&'static str, HostError> {
@@ -563,10 +636,16 @@ impl SessionInner {
             let msg = self.last_error_message("wasmoffice_add_font failed");
             return Err(HostError::from_status(status, msg));
         }
-        let value = self.parse_envelope(&out_json.copy_to_vec())?;
-        self.resource_generation = self.resource_generation.wrapping_add(1);
-        self.xlsx_font_context_ready = false;
-        self.cached_outlines.clear();
+        let value = match self.parse_outcome(&out_json.copy_to_vec())? {
+            CallOutcome::Value(val) => val,
+            CallOutcome::Pending(_) => {
+                return Err(HostError::internal(
+                    "unexpected-pending",
+                    "wasmoffice_add_font returned unexpected pending envelope",
+                ));
+            }
+        };
+        self.bump_font_generation();
         Ok(value)
     }
 
@@ -632,36 +711,100 @@ impl Session {
         self.lock_inner()?.add_font(bytes, identity)
     }
 
-    pub fn load_font_dir(&self, dir: &Path) -> Result<BTreeMap<String, String>, HostError> {
-        let (fonts, profile) = load_font_dir(dir)?;
-        let mut inner = self.lock_inner()?;
-        for font in &fonts {
-            inner.add_font(&font.bytes, &font.identity)?;
+    fn execute_with_pull<'r>(
+        &self,
+        req: &Value,
+        attachments: &[&[u8]],
+        mut source_reader: Option<&mut (dyn RangeReader + 'r)>,
+        cancel: Option<&CancelToken>,
+        slot_field: Option<&str>,
+        optional_slot: bool,
+        context: &str,
+    ) -> Result<(Value, Option<Vec<u8>>), HostError> {
+        let supply_op = if source_reader.is_some() {
+            Some(SessionInner::supply_range_op(self.format)?)
+        } else {
+            None
+        };
+        let mut prev_progress = String::new();
+        for _ in 0..MAX_RANGE_STEPS {
+            if let Some(tok) = cancel {
+                tok.check()?;
+            }
+            let step_res = {
+                let mut inner = self.lock_inner()?;
+                match inner.call_raw_outcome(req, attachments) {
+                    Ok(CallOutcome::Value(val)) => {
+                        let bytes = match slot_field {
+                            None => None,
+                            Some(field) => {
+                                if optional_slot
+                                    && matches!(val.get(field), None | Some(Value::Null))
+                                {
+                                    None
+                                } else {
+                                    let slot =
+                                        SessionInner::extract_output_slot(&val, field, context)?;
+                                    Some(inner.take_required_output(slot, context)?)
+                                }
+                            }
+                        };
+                        return Ok((val, bytes));
+                    }
+                    Ok(CallOutcome::Pending(env)) => Ok(env),
+                    Err(err) => Err(err),
+                }
+            };
+            let err = match step_res {
+                Ok(pending) => {
+                    match self.drive_pull_call(pending, slot_field, optional_slot, context, cancel) {
+                        Ok(done) => return Ok(done),
+                        Err(err) => err,
+                    }
+                }
+                Err(err) => err,
+            };
+            if let (Some(reader), Some(op)) = (source_reader.as_deref_mut(), supply_op) {
+                if err.code == "source-range-required" {
+                    let err_json = json!({
+                        "code": err.code,
+                        "part": err.part,
+                        "offset": err.offset,
+                        "message": err.message,
+                    });
+                    let (offset, len) = parse_range_required(&err_json)?;
+                    let slice = reader.read_at(offset, len)?;
+                    if let Some(tok) = cancel {
+                        tok.check()?;
+                    }
+                    let supply_req = if self.format == Format::Inspect {
+                        json!({ "operation": op, "offset": offset, "bytes": 0 })
+                    } else {
+                        json!({ "operation": op, "bytes": 0 })
+                    };
+                    self.lock_inner()?.call_control_json(&supply_req, &[&slice])?;
+                    continue;
+                }
+                if err.code == "row-index-required" {
+                    let key = format!("{}:{}", err.part, err.offset);
+                    if key == prev_progress {
+                        return Err(err);
+                    }
+                    prev_progress = key;
+                    continue;
+                }
+            }
+            return Err(err);
         }
-        inner.profile = profile.clone();
-        inner.resource_generation = inner.resource_generation.wrapping_add(1);
-        inner.xlsx_font_context_ready = false;
-        inner.cached_outlines.clear();
-        Ok(profile)
-    }
-
-    pub fn set_profile(&self, profile: BTreeMap<String, String>) -> Result<(), HostError> {
-        let mut inner = self.lock_inner()?;
-        inner.profile = profile;
-        inner.resource_generation = inner.resource_generation.wrapping_add(1);
-        inner.xlsx_font_context_ready = false;
-        Ok(())
-    }
-
-    pub fn profile(&self) -> BTreeMap<String, String> {
-        self.inner
-            .lock()
-            .map(|g| g.profile.clone())
-            .unwrap_or_default()
+        Err(HostError::budget(
+            "limit-exceeded",
+            "Exceeded maximum source range retry steps",
+        ))
     }
 
     pub fn call_json(&self, req: &Value, attachments: &[&[u8]]) -> Result<Value, HostError> {
-        self.lock_inner()?.call_json(req, attachments)
+        let (val, _) = self.execute_with_pull(req, attachments, None, None, None, false, "Bridge")?;
+        Ok(val)
     }
 
     /// Execute a generated typed command, validating session format compatibility and
@@ -694,18 +837,17 @@ impl Session {
         })
     }
 
-    /// Execute a bridge request and consume its output slot atomically under the session lock.
+    /// Execute a bridge request (driving ABI 20 Pull rounds if needed) and consume its output
+    /// slot atomically under the session lock.
     pub fn call_json_take_output(
         &self,
         req: &Value,
         attachments: &[&[u8]],
         slot_field: &str,
     ) -> Result<(Value, Vec<u8>), HostError> {
-        let mut inner = self.lock_inner()?;
-        let reply = inner.call_json(req, attachments)?;
-        let slot = SessionInner::extract_output_slot(&reply, slot_field, "Bridge")?;
-        let bytes = inner.take_required_output(slot, "Bridge")?;
-        Ok((reply, bytes))
+        let (reply, bytes) =
+            self.execute_with_pull(req, attachments, None, None, Some(slot_field), false, "Bridge")?;
+        Ok((reply, bytes.unwrap_or_default()))
     }
 
     /// Execute a bridge request and consume its output slot atomically when the slot field is present and non-null.
@@ -715,17 +857,11 @@ impl Session {
         attachments: &[&[u8]],
         slot_field: &str,
     ) -> Result<(Value, Option<Vec<u8>>), HostError> {
-        let mut inner = self.lock_inner()?;
-        let reply = inner.call_json(req, attachments)?;
-        if matches!(reply.get(slot_field), None | Some(Value::Null)) {
-            return Ok((reply, None));
-        }
-        let slot = SessionInner::extract_output_slot(&reply, slot_field, "Bridge")?;
-        let bytes = inner.take_required_output(slot, "Bridge")?;
-        Ok((reply, Some(bytes)))
+        self.execute_with_pull(req, attachments, None, None, Some(slot_field), true, "Bridge")
     }
 
-    /// Execute a bridge request while satisfying any `source-range-required` retries from `reader`.
+    /// Execute a bridge request while satisfying any `source-range-required` retries from `reader`
+    /// and ABI 20 Pull rounds without holding the session lock across host I/O.
     pub fn call_with_ranges<'r>(
         &self,
         req: &Value,
@@ -733,8 +869,9 @@ impl Session {
         reader: &mut (dyn RangeReader + 'r),
         cancel: Option<&CancelToken>,
     ) -> Result<Value, HostError> {
-        self.lock_inner()?
-            .call_with_ranges(self.format, req, attachments, reader, cancel)
+        let (val, _) =
+            self.execute_with_pull(req, attachments, Some(reader), cancel, None, false, "Bridge")?;
+        Ok(val)
     }
 
     pub fn take_output(&self, slot: i32) -> Result<Option<Vec<u8>>, HostError> {
@@ -769,8 +906,9 @@ impl Session {
         source_reader: Option<&mut (dyn RangeReader + 'r)>,
         cancel: Option<&CancelToken>,
     ) -> Result<Value, HostError> {
-        self.lock_inner()?
-            .call_maybe_ranged(self.format, req, attachments, source_reader, cancel)
+        let (val, _) =
+            self.execute_with_pull(req, attachments, source_reader, cancel, None, false, "Bridge")?;
+        Ok(val)
     }
 
     pub(crate) fn call_maybe_ranged_take_output<'r>(
@@ -782,11 +920,28 @@ impl Session {
         slot_field: &str,
         context: &str,
     ) -> Result<(Value, Vec<u8>), HostError> {
-        let mut inner = self.lock_inner()?;
-        let reply = inner.call_maybe_ranged(self.format, req, attachments, source_reader, cancel)?;
-        let slot = SessionInner::extract_output_slot(&reply, slot_field, context)?;
-        let bytes = inner.take_required_output(slot, context)?;
-        Ok((reply, bytes))
+        let (reply, bytes) = self.execute_with_pull(
+            req,
+            attachments,
+            source_reader,
+            cancel,
+            Some(slot_field),
+            false,
+            context,
+        )?;
+        Ok((reply, bytes.unwrap_or_default()))
+    }
+
+    pub(crate) fn call_maybe_ranged_raw_outcome<'r>(
+        &self,
+        req: &Value,
+        attachments: &[&[u8]],
+        mut source_reader: Option<&mut (dyn RangeReader + 'r)>,
+        cancel: Option<&CancelToken>,
+        slot_field: Option<&str>,
+        context: &str,
+    ) -> Result<(Value, Option<Vec<u8>>), HostError> {
+        self.execute_with_pull(req, attachments, source_reader.as_deref_mut(), cancel, slot_field, false, context)
     }
 
     pub(crate) fn xlsx_font_context_ready(&self) -> bool {

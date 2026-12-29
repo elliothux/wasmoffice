@@ -38,7 +38,6 @@ fn SheetObject::grid_object(
   selected : Bool,
   drawing_editable : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let fields : Map[String, Json] = {
     "id": Json(self.id),
@@ -170,12 +169,7 @@ fn SheetObject::grid_object(
     }
   }
   if self.slicer is Some(slicer) {
-    let geometry = slicer.geometry(
-      self.rect.width,
-      self.rect.height,
-      probe,
-      profile,
-    )
+    let geometry = slicer.geometry(self.rect.width, self.rect.height, probe)
     let movable = try {
       self.check_change(false, analysis_frame=true)
       ignore(self.transform_change(self.rect))
@@ -276,14 +270,14 @@ fn Session::slicer_target(
       "invalid-operation", "Slicer is outside the visible worksheet",
     )
   }
-  guard self.font_context is Some((probe, profile)) else {
+  guard self.font_context is Some(probe) else {
     @failure.reject("missing-font", "Measure slicer buttons before interaction")
   }
   (
     grid,
     object,
     slicer,
-    slicer.geometry(object.rect.width, object.rect.height, probe, profile),
+    slicer.geometry(object.rect.width, object.rect.height, probe),
   )
 }
 

@@ -43,7 +43,6 @@ export const xlsxDrawingCommands = {
       sheet: string;
       id: string;
       rotation: number;
-      profile: Record<string, string>;
     },
   ) {
     if (!integer(command.rotation, 0, 21599999))
@@ -94,13 +93,11 @@ export const xlsxDrawingCommands = {
       layout,
       id,
       gesture,
-      profile,
     }: {
       revision: number;
       layout: number;
       id: string;
       gesture: XlsxSlicerGesture;
-      profile: Record<string, string>;
     },
   ) {
     checkXlsxSlicerGesture(gesture);
@@ -110,7 +107,6 @@ export const xlsxDrawingCommands = {
       layout,
       objectId: id,
       ...gesture,
-      profile,
     });
   },
   timelineGestureXlsx(
@@ -120,13 +116,11 @@ export const xlsxDrawingCommands = {
       layout,
       id,
       gesture,
-      profile,
     }: {
       revision: number;
       layout: number;
       id: string;
       gesture: XlsxTimelineGesture;
-      profile: Record<string, string>;
     },
   ) {
     checkXlsxTimelineGesture(gesture);
@@ -136,7 +130,6 @@ export const xlsxDrawingCommands = {
       layout,
       objectId: id,
       ...gesture,
-      profile,
     });
   },
   frameXlsxTimeline(
@@ -146,13 +139,11 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       frame,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       frame: XlsxDrawingFrame;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxDrawingFrame(frame);
@@ -162,7 +153,6 @@ export const xlsxDrawingCommands = {
       sheet,
       objectId: id,
       frame,
-      profile,
     });
   },
   captureDrawingXlsx(
@@ -171,12 +161,10 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       objectId,
-      profile,
     }: {
       revision: number;
       sheet: string;
       objectId: string;
-      profile: Record<string, string>;
     },
   ) {
     return session.call<XlsxDrawingClipboard>({
@@ -184,7 +172,6 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       objectId,
-      profile,
     });
   },
   drawingFragmentImageXlsx(
@@ -204,12 +191,10 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       fragment,
-      profile,
     }: {
       revision: number;
       sheet: string;
       fragment: string;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -217,22 +202,16 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       fragment,
-      profile,
     });
   },
   getXlsxChart(
     session: XlsxRuntime,
-    {
-      revision,
-      sheet,
-      profile,
-    }: { revision: number; sheet: string; profile: Record<string, string> },
+    { revision, sheet }: { revision: number; sheet: string },
   ) {
     return session.call<XlsxCharts>({
       operation: "getXlsxChart",
       revision,
       sheet,
-      profile,
     });
   },
   insertXlsxChart(
@@ -243,14 +222,12 @@ export const xlsxDrawingCommands = {
       settings,
       width,
       height,
-      profile,
     }: {
       revision: number;
       sheet: string;
       settings: XlsxChartSettings;
       width: number;
       height: number;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxChartSettings(settings);
@@ -261,7 +238,6 @@ export const xlsxDrawingCommands = {
       settings,
       width,
       height,
-      profile,
     });
   },
   insertRangeXlsxChart(
@@ -274,7 +250,6 @@ export const xlsxDrawingCommands = {
       title,
       width,
       height,
-      profile,
     }: {
       revision: number;
       sheet: string;
@@ -283,7 +258,6 @@ export const xlsxDrawingCommands = {
       title: string;
       width: number;
       height: number;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -295,7 +269,6 @@ export const xlsxDrawingCommands = {
       title,
       width,
       height,
-      profile,
     });
   },
   setXlsxChart(
@@ -305,13 +278,11 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       settings: XlsxChartSettings;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxChartSettings(settings);
@@ -321,7 +292,6 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     });
   },
   setXlsxChartColor(
@@ -333,7 +303,6 @@ export const xlsxDrawingCommands = {
       series,
       point,
       color,
-      profile,
     }: {
       revision: number;
       sheet: string;
@@ -341,7 +310,6 @@ export const xlsxDrawingCommands = {
       series: number;
       point: number | null;
       color: string | null;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     if (
@@ -361,7 +329,6 @@ export const xlsxDrawingCommands = {
       series,
       point,
       color,
-      profile,
     });
   },
   frameXlsxChart(
@@ -371,13 +338,11 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       settings: XlsxChartFrame;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxChartFrame(settings);
@@ -387,7 +352,6 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     });
   },
   deleteXlsxChart(
@@ -396,12 +360,10 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       id,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -409,22 +371,16 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       id,
-      profile,
     });
   },
   shapesXlsx(
     session: XlsxRuntime,
-    {
-      revision,
-      sheet,
-      profile,
-    }: { revision: number; sheet: string; profile: Record<string, string> },
+    { revision, sheet }: { revision: number; sheet: string },
   ) {
     return session.call<XlsxShapes>({
       operation: "shapesXlsx",
       revision,
       sheet,
-      profile,
     });
   },
   insertShapeXlsx(
@@ -436,7 +392,6 @@ export const xlsxDrawingCommands = {
       width,
       height,
       text,
-      profile,
     }: {
       revision: number;
       sheet: string;
@@ -444,7 +399,6 @@ export const xlsxDrawingCommands = {
       width: number;
       height: number;
       text: string;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxShapeInsert(kind, width, height, text);
@@ -456,7 +410,6 @@ export const xlsxDrawingCommands = {
       width,
       height,
       text,
-      profile,
     });
   },
   setShapeXlsx(
@@ -466,13 +419,11 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       settings: XlsxShapeSettings;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxShapeSettings(settings);
@@ -482,7 +433,6 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     });
   },
   deleteShapeXlsx(
@@ -491,12 +441,10 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       id,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -504,22 +452,16 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       id,
-      profile,
     });
   },
   picturesXlsx(
     session: XlsxRuntime,
-    {
-      revision,
-      sheet,
-      profile,
-    }: { revision: number; sheet: string; profile: Record<string, string> },
+    { revision, sheet }: { revision: number; sheet: string },
   ) {
     return session.call<XlsxPictures>({
       operation: "picturesXlsx",
       revision,
       sheet,
-      profile,
     });
   },
   pictureResourceXlsx(
@@ -597,7 +539,6 @@ export const xlsxDrawingCommands = {
       width,
       height,
       bytes,
-      profile,
       name = "Picture",
       description = "",
     }: {
@@ -606,7 +547,6 @@ export const xlsxDrawingCommands = {
       width: number;
       height: number;
       bytes: Uint8Array;
-      profile: Record<string, string>;
       name?: string | undefined;
       description?: string | undefined;
     },
@@ -628,7 +568,6 @@ export const xlsxDrawingCommands = {
       width,
       height,
       bytes,
-      profile,
       name,
       description,
     });
@@ -640,13 +579,11 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       bytes,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       bytes: Uint8Array;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -655,7 +592,6 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       bytes,
-      profile,
     });
   },
   setPictureXlsx(
@@ -665,13 +601,11 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       settings: XlsxPictureSettings;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     checkXlsxPictureSettings(settings);
@@ -681,7 +615,6 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
-      profile,
     });
   },
   deletePictureXlsx(
@@ -690,12 +623,10 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       id,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -703,7 +634,6 @@ export const xlsxDrawingCommands = {
       revision,
       sheet,
       id,
-      profile,
     });
   },
 };

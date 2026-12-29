@@ -145,13 +145,13 @@ fn Session::axis_pictures(
   analysis~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   guard self.picture_drawing(before) is Some(_) else { return }
-  guard self.font_context is Some((probe, profile)) else {
+  guard self.font_context is Some(probe) else {
     @failure.reject(
       "missing-font", "Measure worksheet picture anchors before structural editing",
     )
   }
-  let before_dimensions = self.resolved_dimensions(before, probe, profile)
-  let after_dimensions = context.resolved_dimensions(after, probe, profile)
+  let before_dimensions = self.resolved_dimensions(before, probe)
+  let after_dimensions = context.resolved_dimensions(after, probe)
   let pictures = self.sheet_objects(before, before_dimensions)
   if pictures.is_empty() {
     return

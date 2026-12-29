@@ -1,12 +1,25 @@
-import { DocumentError, type InputLimits } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type CancelFontOperationControlResult,
+  type FontCatalogControlResult,
+  type FontSnapshotControlResult,
+  type InputLimits,
+  type SupplyFontResourceControlResult,
+} from "@wasmoffice/wasm/abi/session";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
-import type { Connection } from "./connection.js";
-import type {
-  RequestOptions,
-  RecoveryPoint,
-  WorkerControl,
+import type { Connection, FontControlOptions } from "./connection.js";
+import {
+  isFontControlBypassOp,
+  isFontControlOp,
+  type RequestOptions,
+  type RecoveryPoint,
+  type SetFontCatalogControl,
+  type SetFontPolicyControl,
+  type SupplyFontResourceControl,
 } from "./protocol.js";
 import type { SceneRasterClient } from "./raster-frame.js";
+import { RecoveryFontState, sameFaceSet } from "./recovery-fonts.js";
 import {
   isSource,
   readJournal,
@@ -47,7 +60,6 @@ export interface RecoveryOptions {
   format: "docx" | "xlsx" | "pptx" | "pdf";
   name: string;
   source?: Blob | Uint8Array | HttpRangeFile | undefined;
-  profile: Readonly<Record<string, string>>;
   scope?: RecoveryScope | undefined;
   signal: AbortSignal;
 }
@@ -62,7 +74,6 @@ export interface RecoveryStatus {
   readonly copy?: RecoveryCopy;
 }
 
-type Font = Extract<WorkerControl, { operation: "font" }>;
 type Journal = { head: JournalHead; entries: JournalEntry[] };
 
 export class RecoverableConnection<
@@ -70,7 +81,7 @@ export class RecoverableConnection<
   Limits extends InputLimits,
 > {
   private source: Operation | undefined;
-  private fonts: Font[] = [];
+  private readonly fontState = new RecoveryFontState();
   private storage: RecoveryStorage | undefined;
   private stored: JournalHead | undefined;
   private journal: Journal | undefined;
@@ -155,6 +166,78 @@ export class RecoverableConnection<
     for (const listener of this.listeners) listener();
   };
 
+  get fontPullController() {
+    return this.connection.fontPullController;
+  }
+
+  async configureFonts(
+    options: FontControlOptions,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.connection.configureFonts(options, signal);
+    const pull = this.connection.fontPullController;
+    if (pull) {
+      for (const catalog of pull.catalogs) {
+        this.fontState.recordCatalog({
+          sourceKey: catalog.sourceKey,
+          kind: catalog.kind,
+          ...(catalog.trust !== undefined ? { trust: catalog.trust } : {}),
+          manifestJson: catalog.manifestJson,
+        });
+      }
+      if (pull.fontPolicy) {
+        this.fontState.policy = pull.fontPolicy;
+      }
+    }
+    this.fontState.lastSnapshot = await this.connection
+      .getFontSnapshot(signal)
+      .catch(() => undefined);
+  }
+
+  setFontCatalog(
+    control: Omit<SetFontCatalogControl, "operation">,
+    signal?: AbortSignal,
+  ): Promise<FontCatalogControlResult> {
+    this.fontState.recordCatalog(control);
+    return this.connection.setFontCatalog(control, signal);
+  }
+
+  setFontPolicy(
+    control: Omit<SetFontPolicyControl, "operation">,
+    signal?: AbortSignal,
+  ): Promise<FontSnapshotControlResult> {
+    this.fontState.recordPolicy({ operation: "setFontPolicy", ...control });
+    return this.connection.setFontPolicy(control, signal).then((snap) => {
+      this.fontState.lastSnapshot = snap;
+      return snap;
+    });
+  }
+
+  getFontSnapshot(signal?: AbortSignal): Promise<FontSnapshotControlResult> {
+    return this.connection.getFontSnapshot(signal).then((snap) => {
+      this.fontState.lastSnapshot = snap;
+      return snap;
+    });
+  }
+
+  supplyFontResource(
+    control: Omit<SupplyFontResourceControl, "operation">,
+    transfer: Transferable[] = [],
+    signal?: AbortSignal,
+  ): Promise<SupplyFontResourceControlResult> {
+    if (control.status === "supplied") {
+      this.fontState.lastSnapshot = undefined;
+    }
+    return this.connection.supplyFontResource(control, transfer, signal);
+  }
+
+  cancelFontOperation(
+    operationId: number,
+    signal?: AbortSignal,
+  ): Promise<CancelFontOperationControlResult> {
+    return this.connection.cancelFontOperation(operationId, signal);
+  }
+
   async enableRecovery(options: RecoveryOptions): Promise<RecoveryStatus> {
     if (!this.source || this.journal)
       throw recoveryError("Recovery requires one open source");
@@ -193,8 +276,9 @@ export class RecoverableConnection<
             build: this.build,
             sourceIdentity,
             setup,
-            fonts: this.fonts,
-            profile: options.profile,
+            fonts: this.fontState.fonts,
+            fontCatalogs: this.fontState.catalogs,
+            fontPolicy: this.fontState.policy,
           },
           signal,
         )
@@ -233,6 +317,9 @@ export class RecoverableConnection<
         }
         signal.throwIfAborted();
         if (stored) {
+          if (stored.head.fontSnapshots) {
+            this.fontState.snapshots = { ...stored.head.fontSnapshots };
+          }
           await this.replace(stored, signal);
           this.stored = stored.head;
           this.journal = stored;
@@ -259,6 +346,12 @@ export class RecoverableConnection<
         savedRevision: origin.revision,
         savedContentRevision: origin.revision,
         savedSequence: origin.sequence,
+        ...(this.fontState.catalogs.length > 0
+          ? { fontCatalogs: [...this.fontState.catalogs] }
+          : {}),
+        ...(this.fontState.policy !== undefined
+          ? { fontPolicy: this.fontState.policy }
+          : {}),
         version: 0,
         bytes: 0,
         ...(typeof _date === "string"
@@ -277,9 +370,28 @@ export class RecoverableConnection<
     options?: RequestOptions,
     transfer: Transferable[] = [],
   ): Promise<unknown> {
+    if (isFontControlBypassOp(command.operation)) {
+      if (
+        this.fallback &&
+        command.operation !== "getFontSnapshot" &&
+        command.operation !== "cancelFontOperation"
+      ) {
+        return Promise.reject(
+          recoveryError(
+            "Editing is disabled because recovery validation failed",
+          ),
+        );
+      }
+      this.fontState.recordCommand(command);
+      return this.connection.requestRaw(
+        command,
+        { ...options, lane: "control" },
+        transfer,
+      );
+    }
     const mode = recoveryMode(command);
     if (this.fallback) {
-      if (mode === "edit" || isSource(command) || command.operation === "font")
+      if (mode === "edit" || isSource(command))
         return Promise.reject(
           recoveryError(
             "Editing is disabled because recovery validation failed",
@@ -296,10 +408,12 @@ export class RecoverableConnection<
         throw recoveryError(
           "Worker stopped. Resume editing to recover confirmed changes.",
         );
-      if (isSource(command) || command.operation === "font")
-        throw recoveryError(
-          "Recovery source and fonts are fixed for the open session",
-        );
+      if (isSource(command))
+        throw recoveryError("Recovery source is fixed for the open session");
+      if (command.operation === "font" || isFontControlOp(command.operation)) {
+        this.fontState.recordCommand(command);
+        return this.connection.requestRaw(command, options, transfer);
+      }
       if (mode === "skip")
         return this.connection.request(command, options, transfer);
       return this.track(command, mode, options, transfer);
@@ -313,19 +427,19 @@ export class RecoverableConnection<
   ) {
     const value = await this.connection.request(command, options, transfer);
     if (isSource(command)) this.source = structuredClone(command);
-    if (
-      command.operation === "font" &&
-      "bytes" in command &&
-      "identity" in command &&
-      command.bytes instanceof Uint8Array &&
-      typeof command.identity === "string"
-    )
-      this.fonts.push({
-        operation: "font",
-        bytes: new Uint8Array(command.bytes),
-        identity: command.identity,
-      });
+    this.fontState.recordCommand(command);
     return value;
+  }
+
+  private async ensureFontSnapshot(signal?: AbortSignal): Promise<void> {
+    if (this.fontState.lastSnapshot !== undefined) return;
+    try {
+      this.fontState.recordSnapshot(
+        await this.connection.getFontSnapshot(signal),
+      );
+    } catch {
+      /* Snapshot capture is best-effort if the session rejects control ops. */
+    }
   }
 
   private async track(
@@ -339,6 +453,7 @@ export class RecoverableConnection<
     if (!journal || !before || transfer.length)
       throw recoveryError("The command is unavailable during recovery");
     options?.signal?.throwIfAborted();
+    if (mode === "edit") await this.ensureFontSnapshot(options?.signal);
     const clock = new Date().toISOString();
     const owned = stripEphemeralJournalFields(structuredClone(command));
     const size = (await fingerprint(owned, options?.signal)).bytes;
@@ -358,22 +473,73 @@ export class RecoverableConnection<
     if (mode === "edit" && !wasPending)
       await this.update({ pending: true }, [], undefined, undefined, "relaxed");
     let acknowledgement: Promise<void> | undefined;
+    const confirmCb = (after: RecoveryPoint) => {
+      acknowledgement = this.confirm(before, after, clock, owned, wasPending);
+      return acknowledgement;
+    };
     try {
-      return await this.connection.request(
+      const initial = await this.connection.requestRaw(
         command,
         { ...options, awaitCancellation: true },
         transfer,
         { before, clock },
-        (after) => {
-          acknowledgement = this.confirm(
-            before,
-            after,
-            clock,
-            owned,
-            wasPending,
+        confirmCb,
+      );
+      if (!isFontPendingResult(initial)) return initial;
+      const pull = this.connection.fontPullController;
+      if (!pull) {
+        await this.connection
+          .cancelFontOperation(initial.pending.operationId)
+          .catch(() => undefined);
+        throw new DocumentError(
+          "font",
+          "Font resource requested, but no FontPullController is configured",
+          "font",
+          -1,
+          "font",
+        );
+      }
+      if (
+        initial.pending.commitPhase === "post-commit-view" &&
+        acknowledgement
+      ) {
+        await acknowledgement;
+      }
+      return await pull.drivePending(
+        initial.pending,
+        async (control, ctrlTransfer, ctrlSignal) => {
+          const reply = await this.connection.requestRaw(
+            control,
+            { lane: "control", ...(ctrlSignal ? { signal: ctrlSignal } : {}) },
+            ctrlTransfer,
           );
-          return acknowledgement;
+          if (
+            control.operation === "supplyFontResource" &&
+            control.status === "supplied"
+          ) {
+            this.fontState.lastSnapshot = undefined;
+          }
+          return reply;
         },
+        async (operationId, phase) => {
+          if (phase === "pre-commit" && mode === "edit") {
+            await this.ensureFontSnapshot(options?.signal);
+          }
+          const resumeOpts: RequestOptions = {
+            lane: "interactive",
+            awaitCancellation: true,
+            ...(options?.signal ? { signal: options.signal } : {}),
+          };
+          return phase === "pre-commit"
+            ? this.connection.resumeFontOperation(
+                operationId,
+                resumeOpts,
+                { before, clock },
+                confirmCb,
+              )
+            : this.connection.resumeFontOperation(operationId, resumeOpts);
+        },
+        options?.signal,
       );
     } catch (error) {
       if (acknowledgement)
@@ -413,7 +579,17 @@ export class RecoverableConnection<
       after.revision < before.revision
     )
       throw recoveryError("Worker returned an invalid recovery receipt");
-    const data = { before, after, clock, command };
+    const fontSnapshotId = this.fontState.lastSnapshot?.snapshotId;
+    if (this.fontState.lastSnapshot && fontSnapshotId) {
+      this.fontState.recordSnapshot(this.fontState.lastSnapshot);
+    }
+    const data = {
+      before,
+      after,
+      clock,
+      command,
+      ...(fontSnapshotId !== undefined ? { fontSnapshotId } : {}),
+    };
     const identity = await fingerprint(data);
     this.staged.push({ ...data, ...identity });
     this.stagedBytes += identity.bytes;
@@ -424,6 +600,15 @@ export class RecoverableConnection<
           tail: after,
           pending: false,
           bytes: journal.head.bytes + this.stagedBytes,
+          ...(this.fontState.catalogs.length > 0
+            ? { fontCatalogs: [...this.fontState.catalogs] }
+            : {}),
+          ...(this.fontState.policy !== undefined
+            ? { fontPolicy: this.fontState.policy }
+            : {}),
+          ...(Object.keys(this.fontState.snapshots).length > 0
+            ? { fontSnapshots: { ...this.fontState.snapshots } }
+            : {}),
         },
         this.staged,
       );
@@ -456,7 +641,18 @@ export class RecoverableConnection<
           );
         if (stored) this.journal = stored;
       }
-      await this.replace(this.journal ?? journal);
+      try {
+        await this.replace(this.journal ?? journal);
+      } catch (error) {
+        if (
+          error instanceof DocumentError &&
+          error.message.includes("font snapshot")
+        ) {
+          this.fallback = true;
+          this.notify();
+        }
+        throw error;
+      }
       return this.recoveryStatus;
     });
   }
@@ -607,22 +803,44 @@ export class RecoverableConnection<
     this.replaying = true;
     try {
       const candidate = await this.connect(signal);
+      let blockedByFonts = false;
       try {
         this.assertActive();
         if (!this.source) throw recoveryError("Recovery source is unavailable");
         const options = signal ? { signal } : undefined;
-        await candidate.request(
+        const pullController = this.connection.fontPullController;
+        if (pullController) candidate.attachFontPull(pullController);
+        await candidate.requestRaw(
           sourceAtClock(this.source, journal.head.sourceTime),
           options,
         );
-        for (const font of this.fonts) await candidate.request(font, options);
+        for (const catalog of journal.head.fontCatalogs ??
+          this.fontState.catalogs) {
+          await candidate.setFontCatalog(
+            {
+              sourceKey: catalog.sourceKey,
+              kind: catalog.kind,
+              manifestJson: catalog.manifestJson,
+              ...(catalog.trust !== undefined ? { trust: catalog.trust } : {}),
+            },
+            signal,
+          );
+        }
+        const policy = journal.head.fontPolicy ?? this.fontState.policy;
+        if (policy) await candidate.setFontPolicy(policy, signal);
+        for (const font of this.fontState.fonts) {
+          await candidate.requestRaw(font, options);
+        }
         const origin = await this.readPoint(candidate);
         if (!samePoint(origin, journal.head.origin))
           throw recoveryError(
             "Original document revision does not match the recovery checkpoint",
           );
-        for (const { before, after, clock, command: edit } of journal.entries) {
+        const snapshotMap =
+          journal.head.fontSnapshots ?? this.fontState.snapshots;
+        for (const entry of journal.entries) {
           signal?.throwIfAborted();
+          const { before, after, clock, command: edit, fontSnapshotId } = entry;
           const point = await candidate.request(
             edit as Operation,
             options,
@@ -637,6 +855,18 @@ export class RecoverableConnection<
             throw recoveryError(
               "Replayed command did not match its recovery receipt",
             );
+          if (fontSnapshotId !== undefined) {
+            const expectedFaces = snapshotMap[fontSnapshotId];
+            if (expectedFaces && expectedFaces.length > 0) {
+              const actualSnap = await candidate.getFontSnapshot(signal);
+              if (!sameFaceSet(expectedFaces, actualSnap.loadedFaces)) {
+                blockedByFonts = true;
+                throw recoveryError(
+                  `Required font snapshot "${fontSnapshotId}" is missing or digest drifted during recovery`,
+                );
+              }
+            }
+          }
         }
         if (!samePoint(await this.readPoint(candidate), journal.head.tail))
           throw recoveryError(
@@ -644,9 +874,13 @@ export class RecoverableConnection<
           );
         this.assertActive();
         return candidate;
-      } catch {
+      } catch (error) {
         candidate.dispose(false);
         signal?.throwIfAborted();
+        if (blockedByFonts) {
+          this.fallback = true;
+          throw error;
+        }
         throw recoveryError(
           "Recovery validation failed. The original and recovery material were preserved.",
         );
@@ -675,7 +909,7 @@ export class RecoverableConnection<
   dispose(): void {
     this.disposed = true;
     this.source = undefined;
-    this.fonts = [];
+    this.fontState.clear();
     this.identify = undefined;
     this.copy = undefined;
     this.connection.dispose();
@@ -692,7 +926,7 @@ export class RecoverableConnection<
   private async readPoint(
     connection: Connection<Operation, Limits>,
   ): Promise<RecoveryPoint> {
-    const value = await connection.request({ operation: "recoveryPoint" });
+    const value = await connection.requestRaw({ operation: "recoveryPoint" });
     if (!validPoint(value))
       throw recoveryError("Worker returned an invalid recovery checkpoint");
     return value;

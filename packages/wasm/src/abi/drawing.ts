@@ -210,6 +210,13 @@ export type DrawCommand =
       crop?: { clip: DrawRect; visible: DrawRect };
     }
   | {
+      op: "bitmapGlyph";
+      image: DrawRect & { key: string; interpolate: boolean | null };
+      ppemX: number;
+      ppemY: number;
+      opacity: number;
+    }
+  | {
       op: "path";
       path: PathSegment[];
       fill: string;

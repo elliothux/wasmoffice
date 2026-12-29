@@ -1,6 +1,7 @@
 import { sdkAbi } from "@wasmoffice/wasm/engine-source";
 import { byteTransportExports } from "./abi/byte-transport.js";
 import { DocumentError } from "./abi/session.js";
+import { preparedInstances, tryModuleExports } from "./module-reflection.js";
 
 const sha256Pattern = /^[0-9a-f]{64}$/;
 const maxEngineBytes = 32 * 1024 * 1024;
@@ -66,8 +67,10 @@ export interface EngineHandle {
 
 const modules = new WeakMap<EngineHandle, WebAssembly.Module>();
 const builds = new WeakMap<EngineHandle, string>();
-const instances = new WeakMap<WebAssembly.Module, WebAssembly.Instance>();
-const preparations = new WeakMap<WebAssembly.Module, Promise<void>>();
+const preparations = new WeakMap<
+  WebAssembly.Module,
+  Promise<WebAssembly.Instance>
+>();
 const engines = new Map<string, Promise<EngineHandle>>();
 
 /** Share fetch/compile per engine source. Cancellation belongs to each waiter. */
@@ -307,32 +310,51 @@ export function engineBuildOf(handle: EngineHandle): string | undefined {
   return builds.get(handle);
 }
 
+function prepareInstance(
+  module: WebAssembly.Module,
+): Promise<WebAssembly.Instance> {
+  const existing = preparedInstances.get(module);
+  if (existing) return Promise.resolve(existing);
+  let pending = preparations.get(module);
+  if (!pending) {
+    pending = WebAssembly.instantiate(module, {})
+      .then((instance) => {
+        const cached = preparedInstances.get(module);
+        if (cached) return cached;
+        preparedInstances.set(module, instance);
+        return instance;
+      })
+      .finally(() => preparations.delete(module));
+    preparations.set(module, pending);
+  }
+  return pending;
+}
+
 async function engineHandle(
   module: WebAssembly.Module,
   byteLength?: number,
 ): Promise<EngineHandle> {
-  if (
-    !WebAssembly.Module.exports(module).some(
-      (entry) => entry.name === "abi_version" && entry.kind === "function",
+  const moduleExports = tryModuleExports(module);
+  if (moduleExports !== undefined) {
+    if (
+      !moduleExports.some(
+        (entry) => entry.name === "abi_version" && entry.kind === "function",
+      )
     )
-  )
-    throw new Error("Missing engine ABI export");
-  // Chromium caps synchronous main-thread instantiation at 8 MiB.
-  if (
-    typeof window !== "undefined" &&
-    (byteLength === undefined || byteLength > 8 * 1024 * 1024) &&
-    !instances.has(module)
-  ) {
-    let pending = preparations.get(module);
-    if (!pending) {
-      pending = WebAssembly.instantiate(module, {})
-        .then((instance) => {
-          if (!instances.has(module)) instances.set(module, instance);
-        })
-        .finally(() => preparations.delete(module));
-      preparations.set(module, pending);
+      throw new Error("Missing engine ABI export");
+    // Chromium caps synchronous main-thread instantiation at 8 MiB.
+    if (
+      typeof window !== "undefined" &&
+      (byteLength === undefined || byteLength > 8 * 1024 * 1024) &&
+      !preparedInstances.has(module)
+    ) {
+      await prepareInstance(module);
     }
-    await pending;
+  } else {
+    // Safari 27.2 JSC throws on Module.exports for WasmGC/js-string modules.
+    const instance = await prepareInstance(module);
+    if (typeof instance.exports.abi_version !== "function")
+      throw new Error("Missing engine ABI export");
   }
   const handle = Object.freeze({}) as EngineHandle;
   modules.set(handle, module);
@@ -350,7 +372,7 @@ export function instantiateEngine(
   module: WebAssembly.Module,
   format: "docx" | "xlsx" | "pptx" | "pdf",
 ): { exports: WasmExports; context: unknown } {
-  for (const name of [
+  const required = [
     "abi_version",
     ...byteTransportExports,
     `${format}_new`,
@@ -358,16 +380,26 @@ export function instantiateEngine(
     `${format}_output`,
     `${format}_add_font`,
     `${format}_close`,
-  ]) {
-    if (
-      !WebAssembly.Module.exports(module).some(
-        (entry) => entry.name === name && entry.kind === "function",
+  ];
+  const moduleExports = tryModuleExports(module);
+  if (moduleExports) {
+    for (const name of required) {
+      if (
+        !moduleExports.some(
+          (entry) => entry.name === name && entry.kind === "function",
+        )
       )
-    )
-      throw new Error(`Missing ${name} export`);
+        throw new Error(`Missing ${name} export`);
+    }
   }
   const instance =
-    instances.get(module) ?? new WebAssembly.Instance(module, {});
+    preparedInstances.get(module) ?? new WebAssembly.Instance(module, {});
+  if (!moduleExports) {
+    for (const name of required) {
+      if (typeof instance.exports[name] !== "function")
+        throw new Error(`Missing ${name} export`);
+    }
+  }
   const version = instance.exports.abi_version;
   const create = instance.exports[`${format}_new`];
   if (
@@ -376,7 +408,7 @@ export function instantiateEngine(
     typeof create !== "function"
   )
     throw new Error("Unsupported engine ABI");
-  instances.set(module, instance);
+  preparedInstances.set(module, instance);
   return { exports: instance.exports, context: create() };
 }
 
@@ -401,25 +433,37 @@ function isInspectExports(
 
 export function instantiateInspect(handle: EngineHandle): InspectExports {
   const module = engineModule(handle);
-  const moduleExports = WebAssembly.Module.exports(module);
-  for (const name of inspectRequiredFunctions) {
+  const moduleExports = tryModuleExports(module);
+  if (moduleExports) {
+    for (const name of inspectRequiredFunctions) {
+      if (
+        !moduleExports.some(
+          (entry) => entry.name === name && entry.kind === "function",
+        )
+      ) {
+        throw new Error(`Missing ${name} export`);
+      }
+    }
     if (
       !moduleExports.some(
-        (entry) => entry.name === name && entry.kind === "function",
+        (entry) => entry.name === "abi_memory" && entry.kind === "memory",
       )
     ) {
-      throw new Error(`Missing ${name} export`);
+      throw new Error("Missing abi_memory export");
     }
   }
-  if (
-    !moduleExports.some(
-      (entry) => entry.name === "abi_memory" && entry.kind === "memory",
-    )
-  ) {
-    throw new Error("Missing abi_memory export");
-  }
   const instance =
-    instances.get(module) ?? new WebAssembly.Instance(module, {});
+    preparedInstances.get(module) ?? new WebAssembly.Instance(module, {});
+  if (!moduleExports) {
+    for (const name of inspectRequiredFunctions) {
+      if (typeof instance.exports[name] !== "function") {
+        throw new Error(`Missing ${name} export`);
+      }
+    }
+    if (!(instance.exports.abi_memory instanceof WebAssembly.Memory)) {
+      throw new Error("Missing abi_memory export");
+    }
+  }
   const version = instance.exports.abi_version;
   if (typeof version !== "function" || version() !== sdkAbi) {
     throw new Error("Unsupported inspect engine ABI");
@@ -427,6 +471,6 @@ export function instantiateInspect(handle: EngineHandle): InspectExports {
   if (!isInspectExports(instance.exports)) {
     throw new Error("Invalid inspect engine exports");
   }
-  instances.set(module, instance);
+  preparedInstances.set(module, instance);
   return instance.exports;
 }

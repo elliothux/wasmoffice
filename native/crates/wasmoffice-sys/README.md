@@ -1,6 +1,6 @@
 # wasmoffice-sys
 
-Low-level Rust FFI bindings for the WasmOffice native C ABI (ABI 19).
+Low-level Rust FFI bindings for the WasmOffice native C ABI (ABI 20).
 
 By default, `build.rs` searches:
 1. `WASMOFFICE_NATIVE_LIB_DIR` (directory containing `libwasmoffice_native.a` on Unix or `wasmoffice_native.lib` on Windows).

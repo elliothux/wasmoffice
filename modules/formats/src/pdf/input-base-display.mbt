@@ -12,10 +12,9 @@ fn PdfBaseDisplay::matches(
   self : PdfBaseDisplay,
   page : SourcePage,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Bool raise @failure.Failure {
   self.context.page.id == page.id &&
-  self.context.profile == profile &&
+  self.context.font_epoch == supplied.font_epoch() &&
   self.supplied_fonts == Json(supplied.font_info()).stringify()
 }
 
@@ -24,13 +23,12 @@ fn ContentContext::fork_base(
   self : ContentContext,
   page : SourcePage,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> ContentContext {
   {
     ..self,
     page,
     supplied,
-    profile: profile.copy(),
+    font_epoch: supplied.font_epoch(),
     probe: self.probe.fork_render_resources(),
     images: self.images.copy(),
     sources: self.sources.copy(),

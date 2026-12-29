@@ -1,5 +1,5 @@
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
-import type { Budget } from "@wasmoffice/wasm/abi/session";
+import { DocumentError, type Budget } from "@wasmoffice/wasm/abi/session";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type { RequestOptions } from "@wasmoffice/web-core/protocol";
 import { openSaveStream } from "@wasmoffice/web-core/save-stream";
@@ -282,6 +282,7 @@ export class XlsxClient extends XlsxWorkerSession {
     name: string,
     hostCallback: boolean,
   ): Promise<FileSystemFileHandle> | undefined {
+    this.pendingHandle = undefined;
     this.hostSaveCallback = hostCallback;
     if (
       !this.rangeBacked ||
@@ -300,8 +301,14 @@ export class XlsxClient extends XlsxWorkerSession {
         }) => Promise<FileSystemFileHandle>;
       }
     ).showSaveFilePicker;
-    if (!choose) throw new Error("This browser cannot save to a chosen file");
-    this.pendingHandle = undefined;
+    if (!choose)
+      throw new DocumentError(
+        "save-destination-unavailable",
+        "This browser cannot save to a chosen file",
+        "",
+        -1,
+        "save",
+      );
     const pending = choose({
       suggestedName: name,
       types: [

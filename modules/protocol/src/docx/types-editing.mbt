@@ -102,7 +102,6 @@ pub(all) struct PasteHtmlRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   html : String
-  profile : @common.RequestProfile
   mode : String
 }
 
@@ -116,7 +115,6 @@ pub(all) struct PasteMarkdownRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   markdown : String
-  profile : @common.RequestProfile
   mode : String
 }
 
@@ -130,7 +128,6 @@ pub(all) struct PasteBodyFragmentRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   fragment : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -190,7 +187,6 @@ pub extend DocxThemeFontEdit with @json.FromJson::{from_json}
 pub(all) struct SetDocxThemeFontsRequest {
   revision : @common.RequestInt
   fonts : Array[DocxThemeFontEdit]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -275,7 +271,6 @@ pub extend UpdateStyleRequest with @json.FromJson::{from_json}
 pub(all) struct FormatSelectionRequest {
   revision : @common.RequestInt
   selection : DocxSelection
-  profile : @common.RequestProfile
   format : Json?
 }
 

@@ -39,3 +39,15 @@ export {
   type PluginHost,
   type ReactEditorPluginAdditions,
 } from "./plugin-react.js";
+export {
+  deriveExternalImportNoticeModel,
+  type DeriveExternalImportNoticeOptions,
+  type DerivedExternalImportNotice,
+  type ExternalImportDifferenceItem,
+  type ExternalImportNotice,
+} from "./import-notice-model.js";
+export {
+  ExternalImportNoticeDialog,
+  type CreateEditableCopyHandler,
+  type ExternalImportNoticeDialogProps,
+} from "./import-notice.js";

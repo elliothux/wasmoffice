@@ -41,7 +41,6 @@ pub fn Session::apply_format(
   character : CharacterFormat,
   paragraph : ParagraphFormat,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -116,7 +115,6 @@ pub fn Session::apply_format(
       let layout = @layout.paginate(
         probe,
         self.flow_from(candidate),
-        profile,
         images.unwrap_or_else(() => @layout.Images::new()),
       )
       guard layout.diagnostics.is_empty() else {

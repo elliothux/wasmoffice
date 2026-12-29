@@ -52,29 +52,27 @@ export interface DocumentSubsystemHost extends DocumentHost {
 
 export function createDocumentSubsystems(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: DocumentSubsystemHost,
 ) {
   return {
-    formatting: createDocumentFormatting(client, profile, host),
+    formatting: createDocumentFormatting(client, host),
     review: createDocumentReview(client, host),
-    sources: createDocumentSources(client, profile, host),
-    pages: createDocumentPages(client, profile, host),
-    objects: createDocumentObjects(client, profile, host),
-    clipboard: createDocumentClipboard(client, profile, host),
-    tables: createDocumentTables(client, profile, host),
+    sources: createDocumentSources(client, host),
+    pages: createDocumentPages(client, host),
+    objects: createDocumentObjects(client, host),
+    clipboard: createDocumentClipboard(client, host),
+    tables: createDocumentTables(client, host),
     search: createDocumentSearch(client, host),
   };
 }
 
 export async function openDocumentSurface(
   client: FoundationClient,
-  profile: Record<string, string>,
   signal?: AbortSignal,
 ) {
   const surface = await PageCanvas.create(client, signal);
   try {
-    const layout = await surface.layout(profile);
+    const layout = await surface.layout();
     const state = await client.execute({ operation: "editState" });
     if (state.selection)
       await client.execute({

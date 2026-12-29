@@ -16,5 +16,5 @@ default = ["raster"]
 raster = ["dep:wasmoffice-raster"]
 
 [dependencies]
-wasmoffice-host = { version = "=0.0.5", path = "../wasmoffice-host" }
-wasmoffice-raster = { version = "=0.0.5", path = "../wasmoffice-raster", optional = true }
+wasmoffice-host = { version = "=0.0.6", path = "../wasmoffice-host" }
+wasmoffice-raster = { version = "=0.0.6", path = "../wasmoffice-raster", optional = true }

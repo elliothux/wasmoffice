@@ -9,6 +9,8 @@ import type { WasmExports } from "@wasmoffice/wasm";
 import {
   WasmSession,
   checkByteInput,
+  isFontPendingResult,
+  type CancelFontOperationControlResult,
   type InputLimits,
 } from "@wasmoffice/wasm/abi/session";
 
@@ -249,6 +251,7 @@ function decodePdfOutput<C extends PdfCommand>(
   value: unknown,
   decode: (slot: number) => Uint8Array,
 ): PdfResult<C> {
+  if (isFontPendingResult(value)) return value as PdfResult<C>;
   if (command.operation === "renderPdfPage") {
     const { spans, ...layout } = value as Omit<PdfLayout, "spans"> & {
       spans: [
@@ -317,6 +320,10 @@ function decodePdfOutput<C extends PdfCommand>(
 }
 /** PDF input and edits share one source object graph and one bounded history. */
 export class PdfSession extends WasmSession<PdfInputLimits> {
+  private readonly pendingDecoders = new Map<
+    number,
+    (raw: unknown) => unknown
+  >();
   private readonly runtime: PdfRuntime = {
     call: <T>(request: object) => this.call<T>(request),
     outputBytes: (slot) => this.outputBytes(slot),
@@ -324,6 +331,32 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
 
   constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "pdf");
+  }
+
+  override resumeFontOperation(operationId: number): unknown {
+    const decoder = this.pendingDecoders.get(operationId);
+    const res = super.resumeFontOperation(operationId);
+    if (isFontPendingResult(res)) {
+      if (decoder && res.pending.operationId !== operationId) {
+        this.pendingDecoders.delete(operationId);
+        this.pendingDecoders.set(res.pending.operationId, decoder);
+      }
+      return res;
+    }
+    this.pendingDecoders.delete(operationId);
+    return decoder ? decoder(res) : res;
+  }
+
+  override cancelFontOperation(
+    operationId: number,
+  ): CancelFontOperationControlResult {
+    this.pendingDecoders.delete(operationId);
+    return super.cancelFontOperation(operationId);
+  }
+
+  override close(): void {
+    this.pendingDecoders.clear();
+    super.close();
   }
 
   defaultPdfBudget(): PdfBudget {
@@ -390,9 +423,14 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
             bytes: globalThis.crypto.getRandomValues(new Uint8Array(48)),
           }
         : command;
-    return decodePdfOutput(command, this.call(input), (slot) =>
-      this.outputBytes(slot),
-    );
+    const raw = this.call(input);
+    if (isFontPendingResult(raw)) {
+      this.pendingDecoders.set(raw.pending.operationId, (res) =>
+        decodePdfOutput(command, res, (slot) => this.outputBytes(slot)),
+      );
+      return raw as PdfResult<C>;
+    }
+    return decodePdfOutput(command, raw, (slot) => this.outputBytes(slot));
   }
 }
 

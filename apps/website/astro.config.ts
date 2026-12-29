@@ -158,13 +158,12 @@ function wasmofficeAssetMiddleware(): Plugin {
       }
       req.url = `/wasmoffice/${rest}${search}`;
       cacheControl =
-        rest === "asset-manifest.json"
+        rest === "assets.manifest.json"
           ? "public, max-age=3600"
           : "public, max-age=31536000, immutable";
-    } else if (pathname === "/wasmoffice/asset-manifest.json") {
+    } else if (pathname === "/wasmoffice/assets.manifest.json") {
       cacheControl = "no-cache";
     } else if (
-      pathname.startsWith("/wasmoffice/fonts/") ||
       /^\/wasmoffice\/[^/]+-worker\.js$/.test(pathname) ||
       pathname.endsWith(".wasm") ||
       pathname.startsWith("/samples/")
@@ -172,8 +171,6 @@ function wasmofficeAssetMiddleware(): Plugin {
       cacheControl = "public, max-age=3600";
     } else if (pathname.startsWith("/videos/") || pathname.startsWith("/images/")) {
       cacheControl = "public, max-age=86400";
-    } else if (pathname.startsWith("/fonts/")) {
-      cacheControl = "public, max-age=31536000, immutable";
     }
 
     if (cacheControl) {

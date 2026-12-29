@@ -3,9 +3,10 @@ import { output, clipboard } from "./actions.js";
 import { PdfClient, PdfEditor } from "@wasmoffice/pdf/web";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
-import type {
-  OfficeDocument,
-  ResolvedDocumentInput,
+import {
+  collectEditorFontFamilies,
+  type OfficeDocument,
+  type ResolvedDocumentInput,
 } from "@wasmoffice/ui/types";
 import {
   checkDocumentInput,
@@ -14,7 +15,7 @@ import {
 } from "@wasmoffice/ui/file";
 import {
   documentFailure,
-  registerFonts,
+  initializeFontPull,
 } from "@wasmoffice/web-core/connection";
 import {
   DocumentError,
@@ -58,7 +59,6 @@ export async function prepareFile(
   let stage: DocumentStage = "worker";
   const abort = () => client?.dispose();
   signal.addEventListener("abort", abort, { once: true });
-  let profile: Record<string, string> = {};
   try {
     stage = "engine";
     const resources = await resolveBrowserResources(
@@ -66,7 +66,6 @@ export async function prepareFile(
       options.resources,
       signal,
     );
-    profile = { ...resources.profile };
     stage = "worker";
     const connection = (client = await PdfClient.open(
       resources.engine,
@@ -116,19 +115,42 @@ export async function prepareFile(
       );
     }
     stage = "font";
-    await registerFonts(connection, resources.fonts, signal);
+    const catalogFamilies = await initializeFontPull(
+      connection,
+      {
+        ...(resources.fontSources !== undefined
+          ? { fontSources: resources.fontSources }
+          : {}),
+        ...(resources.fontPolicy !== undefined
+          ? { fontPolicy: resources.fontPolicy }
+          : {}),
+        ...(resources.fontsManifestUrl !== undefined
+          ? { fontsManifestUrl: resources.fontsManifestUrl }
+          : {}),
+        ...(resources.bundledFontsManifestSha256 !== undefined
+          ? {
+              bundledFontsManifestSha256: resources.bundledFontsManifestSha256,
+            }
+          : {}),
+      },
+      resources.fonts,
+      signal,
+    );
+    const fontFamilies = collectEditorFontFamilies({
+      catalogFamilies,
+      policyAliases: resources.fontPolicy?.aliases,
+    });
     const recoveryStatus = await connection.enableRecovery({
       format: "pdf",
       name: document.name,
       source,
-      profile,
       scope: options.recovery,
       signal,
     });
     stage = "layout";
     file = {
       format: "pdf",
-      editor: await PdfEditor.create(surface, connection, profile, signal),
+      editor: await PdfEditor.create(surface, connection, signal),
     };
     if (contentVersion !== undefined) {
       file.editor.setContentVersion(contentVersion);
@@ -147,7 +169,7 @@ export async function prepareFile(
     return {
       ...opened,
       ...(originalBytes ? { originalBytes } : {}),
-      profile: Object.freeze({ ...profile }),
+      fontFamilies,
       originalName: document.name,
       imported:
         (!fromFile && document.blank === true) || pinned?.imported === true,

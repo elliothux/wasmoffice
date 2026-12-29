@@ -9,13 +9,12 @@ pub fn Session::set_chart_frame(
   name : String,
   description : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   check_picture_rect(anchor, rect, dimensions)
   check_picture_text(name, description)
   let object = self
@@ -49,7 +48,6 @@ pub fn Session::set_chart_frame(
       rect.width,
       rect.height,
       probe,
-      profile,
       visible=object.chart_visibility,
     ),
   )
@@ -88,7 +86,7 @@ pub fn Session::set_chart_frame(
     self.selection,
     parts~,
     drawing_selection=self.drawing_selection,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }

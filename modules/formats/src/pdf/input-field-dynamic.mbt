@@ -139,7 +139,6 @@ fn dynamic_variable_appearance(
   text : String,
   probe : @layout.TextProbe,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   strict~ : Bool = false,
 ) -> @syntax.PdfObject raise {
   let (width, height, border, background, border_color) = widget_appearance_box(
@@ -163,15 +162,7 @@ fn dynamic_variable_appearance(
   }
   let (font_name, requested, color, alignment) = field_default_appearance(field)
   let resources = field_resources(document, page)
-  let font = font_resource(
-    document,
-    resources,
-    font_name,
-    probe,
-    supplied,
-    profile,
-    [],
-  )
+  let font = font_resource(document, resources, font_name, probe, supplied, [])
   guard !font.font.is_identity_v() &&
     !(font.cmap is Some({ vertical: true, .. })) else {
     @failure.reject(
@@ -384,7 +375,6 @@ fn ContentContext::dynamic_widget(
       text,
       self.probe,
       self.supplied,
-      self.profile,
     )
   }
   @syntax.PdfNull

@@ -9,7 +9,6 @@ export type PdfRasterEdit =
       operation: "insertPdfRaster";
       revision: number;
       page: string;
-      profile: Record<string, string>;
       bytes: Uint8Array;
       replace?: { object: string; placement: PdfPlacement };
     }
@@ -30,14 +29,13 @@ export function pdfRasterEdit(command: PdfRasterEdit, image: PdfRasterPixels) {
     bytes: image.bytes,
   };
   if (command.operation === "insertPdfRaster") {
-    const { revision, page, profile, replace } = command;
+    const { revision, page, replace } = command;
     const width = Math.min(200, image.width);
     return {
       ...pixels,
       operation: "addPdfImage" as const,
       revision,
       page,
-      profile,
       placement: replace?.placement ?? {
         x: 20,
         y: 20,

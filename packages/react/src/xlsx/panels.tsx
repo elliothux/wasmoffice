@@ -10,7 +10,7 @@ import {
 import { Icon, type IconName } from "@wasmoffice/ui/icons";
 import { RibbonActions, RibbonMenu } from "@wasmoffice/ui/ribbon";
 import { messages, type MessageKey } from "@wasmoffice/ui/messages";
-import { editorFontProfile, type RibbonTab } from "@wasmoffice/ui/types";
+import { editorFontFamilies, type RibbonTab } from "@wasmoffice/ui/types";
 import { XlsxNumberFormat } from "./xlsx-number-format.js";
 import { XlsxBorders } from "./xlsx-borders.js";
 import {
@@ -174,7 +174,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
           <EditorFontControls
             commands={controller.commands}
             locale={state.locale}
-            profile={editorFontProfile(controller)}
+            families={editorFontFamilies(controller)}
             family={format.family}
             size={format.size}
             minSize={1}

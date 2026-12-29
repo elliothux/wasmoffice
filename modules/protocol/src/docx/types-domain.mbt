@@ -15,7 +15,6 @@ pub extend DocxCoverPageInput with @json.FromJson::{from_json}
 pub(all) struct SetCoverPageRequest {
   revision : @common.RequestInt
   cover : @common.RequiredNullable[DocxCoverPageInput]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -40,7 +39,6 @@ pub extend SetDocumentProtectionRequest with @json.FromJson::{from_json}
 pub(all) struct DocxReferenceEditRequest {
   revision : @common.RequestInt
   change : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -77,7 +75,6 @@ pub extend DocxCaptionInput with @json.FromJson::{from_json}
 pub(all) struct InsertDocxCaptionRequest {
   revision : @common.RequestInt
   caption : DocxCaptionInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -89,7 +86,6 @@ pub extend InsertDocxCaptionRequest with @json.FromJson::{from_json}
 pub(all) struct InsertSectionBreakRequest {
   revision : @common.RequestInt
   kind : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -100,7 +96,6 @@ pub extend InsertSectionBreakRequest with @json.FromJson::{from_json}
 #derive(@json.FromJson)
 pub(all) struct DocxPageProfileRequest {
   revision : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -112,7 +107,6 @@ pub extend DocxPageProfileRequest with @json.FromJson::{from_json}
 pub(all) struct InsertBodyPageFieldRequest {
   revision : @common.RequestInt
   field : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -125,7 +119,6 @@ pub(all) struct EditBodyPageFieldRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   field : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -162,7 +155,6 @@ pub(all) struct SetPageColumnsRequest {
   revision : @common.RequestInt
   section : @common.RequestInt
   columns : @common.RequiredNullable[DocxPageColumnsInput]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -186,7 +178,6 @@ pub(all) struct SetPageNumberingRequest {
   revision : @common.RequestInt
   section : @common.RequestInt
   numbering : @common.RequiredNullable[DocxPageNumberingInput]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -201,7 +192,6 @@ pub(all) struct SetRunningLinkRequest {
   kind : String
   variant : String
   linked : Bool
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -215,7 +205,6 @@ pub(all) struct SetRunningOptionsRequest {
   section : @common.RequestInt
   first : Bool
   even : Bool
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -231,7 +220,6 @@ pub(all) struct SetRunningAreaRequest {
   variant : String
   content : Array[Json]
   distance : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -287,7 +275,6 @@ pub(all) struct SetWatermarkRequest {
   revision : @common.RequestInt
   section : @common.RequestInt
   value : Json
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -353,7 +340,6 @@ pub(all) struct SetNoteNumberingRequest {
   kind : String
   section : @common.RequestInt
   numbering : DocxNoteNumberingInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -365,7 +351,6 @@ pub extend SetNoteNumberingRequest with @json.FromJson::{from_json}
 pub(all) struct SetEndnotePositionRequest {
   revision : @common.RequestInt
   position : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -388,7 +373,6 @@ pub extend DocxNoteInsertInput with @json.FromJson::{from_json}
 pub(all) struct InsertDocxNoteRequest {
   revision : @common.RequestInt
   note : DocxNoteInsertInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -411,7 +395,6 @@ pub extend DocxNoteRemoveInput with @json.FromJson::{from_json}
 pub(all) struct RemoveDocxNoteRequest {
   revision : @common.RequestInt
   note : DocxNoteRemoveInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -435,7 +418,6 @@ pub extend DocxNoteEditInput with @json.FromJson::{from_json}
 pub(all) struct EditDocxNoteRequest {
   revision : @common.RequestInt
   note : DocxNoteEditInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -447,7 +429,6 @@ pub extend EditDocxNoteRequest with @json.FromJson::{from_json}
 pub(all) struct EditDocxMathFractionRequest {
   revision : @common.RequestInt
   fraction : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -459,7 +440,6 @@ pub extend EditDocxMathFractionRequest with @json.FromJson::{from_json}
 pub(all) struct EditDocxMathScriptRequest {
   revision : @common.RequestInt
   script : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -471,7 +451,6 @@ pub extend EditDocxMathScriptRequest with @json.FromJson::{from_json}
 pub(all) struct EditDocxMathRequest {
   revision : @common.RequestInt
   math : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -483,7 +462,6 @@ pub extend EditDocxMathRequest with @json.FromJson::{from_json}
 pub(all) struct EditDocxChartRequest {
   revision : @common.RequestInt
   chart : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -495,7 +473,6 @@ pub extend EditDocxChartRequest with @json.FromJson::{from_json}
 pub(all) struct EditDocxShapeRequest {
   revision : @common.RequestInt
   shape : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -539,7 +516,6 @@ pub(all) struct InsertDocxInkRequest {
   layoutId : @common.RequestInt
   page : @common.RequestInt
   stroke : DocxInkStroke
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -567,7 +543,6 @@ pub extend EraseDocxInkRequest with @json.FromJson::{from_json}
 pub(all) struct EditDocxPictureRequest {
   revision : @common.RequestInt
   picture : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -579,7 +554,6 @@ pub extend EditDocxPictureRequest with @json.FromJson::{from_json}
 pub(all) struct DocxDrawingGestureRequest {
   revision : @common.RequestInt
   change : Json
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -593,7 +567,6 @@ pub(all) struct InsertDocxTableRequest {
   selection : DocxSelection
   rows : @common.RequestInt
   columns : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -606,7 +579,6 @@ pub(all) struct EditDocxTableRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   change : Json
-  profile : @common.RequestProfile?
 }
 
 ///|

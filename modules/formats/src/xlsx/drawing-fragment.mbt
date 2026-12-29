@@ -44,7 +44,6 @@ pub fn Session::capture_drawing(
   sheet : String,
   id : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   guard id.length() <= 10 else {
@@ -54,7 +53,7 @@ pub fn Session::capture_drawing(
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let object = self
-    .sheet_objects(current, self.resolved_dimensions(current, probe, profile))
+    .sheet_objects(current, self.resolved_dimensions(current, probe))
     .iter()
     .find_first(object => object.id == id)
     .unwrap_or_else(() => {

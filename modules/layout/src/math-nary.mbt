@@ -3,11 +3,10 @@ fn TextProbe::math_nary_sign(
   self : TextProbe,
   operator : String,
   style : TextStyle,
-  profile : Map[String, String],
   paths : Ref[Int32],
   display~ : Bool = false,
 ) -> MathBox raise @failure.Failure {
-  let index = self.math_font_index(style, profile)
+  let index = self.math_font_index(style)
   let font = self.fonts[index]
   if display {
     guard font.font.get_face().reference_table(@common.Tag::from_string("MATH"))
@@ -48,7 +47,7 @@ fn TextProbe::math_nary_sign(
       "missing-font", "N-ary operator requires actual glyph bounds",
     )
   }
-  let text = MathExpression::Text(operator).measure(style, self, profile, paths)
+  let text = MathExpression::Text(operator).measure(style, self, paths)
   let scale = style.size / font.upem.to_double()
   let ascent = bounds.y_max.to_double() * scale
   let primitives : Array[PositionedPrimitive] = []

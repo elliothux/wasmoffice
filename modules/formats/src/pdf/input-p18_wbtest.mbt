@@ -37,7 +37,7 @@ test "PDF P18 golden text and recovery source bytes" {
     defer session.close()
     let query = @json.parse(session.query().stringify())
     guard query is Object(_) else { fail("Invalid document query") }
-    let extracted = session.extract(0, session.pages[0].id, supplied, Map([]))
+    let extracted = session.extract(0, session.pages[0].id, supplied)
     let compact = extracted.text.replace_all(old="\n", new="")
     assert_true(compact.contains(text), msg=file + ": " + extracted.text)
     assert_eq(session.save(0), bytes)

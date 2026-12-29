@@ -3,7 +3,6 @@ fn write_xlsx(
   pages : Array[Page],
   budget : @archive.Budget,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Bytes, Array[PageMap]) raise @failure.Failure {
   let sheets : Array[@xlsx.ContentSheet] = []
   let mapping : Array[PageMap] = []
@@ -66,7 +65,7 @@ fn write_xlsx(
       mapping.push({ source: page.source, target: sheets.length(), })
     }
   }
-  let target = @xlsx.Session::create_content(sheets, budget, probe, profile)
+  let target = @xlsx.Session::create_content(sheets, budget, probe)
   defer target.close()
   (target.save(), mapping)
 }

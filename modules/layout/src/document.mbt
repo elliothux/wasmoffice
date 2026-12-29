@@ -16,6 +16,7 @@ pub(all) struct TextStyle {
   spacing : Double
   kerning : String
   fontLeading : Bool
+  language : String
 }
 
 ///|
@@ -23,6 +24,7 @@ pub fn TextStyle::new(
   font : String,
   size : Double,
   color : String,
+  language~ : String = "",
 ) -> TextStyle {
   {
     font,
@@ -36,6 +38,7 @@ pub fn TextStyle::new(
     spacing: 0,
     kerning: "all",
     fontLeading: false,
+    language,
   }
 }
 
@@ -394,7 +397,6 @@ pub(all) struct Layout {
   reusedPages : Int32
   comparedBlocks : Int32
   translatedPositions : Int32
-  profile : Map[String, String]
   pages : Array[PageFrame]
   running : Array[PageFrame]
   sectionNumbering : Array[PageNumbering]

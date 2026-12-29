@@ -53,7 +53,6 @@ fn kept_required(
   paragraphs : Array[Paragraph],
   following : Table?,
   page : PageSetup,
-  profile : Map[String, String],
   additive : Bool,
   wrapping : (Pagination, Int32, Double)?,
 ) -> Array[Double] raise @failure.Failure {
@@ -66,7 +65,6 @@ fn kept_required(
       context.0.square_lines(
         probe,
         paragraph,
-        profile,
         0,
         true,
         startPage=context.1,
@@ -76,12 +74,7 @@ fn kept_required(
     let lines = if plan is Some(plan) {
       plan.lines
     } else {
-      cache.lines(
-        probe,
-        paragraph,
-        profile,
-        page.width - page.left - page.right,
-      )
+      cache.lines(probe, paragraph, page.width - page.left - page.right)
     }
     let mut height = 0.0
     let minimum = paragraph.kept_start_count(lines, page)
@@ -126,13 +119,9 @@ fn kept_required(
   }
   let required = heights.copy()
   if following is Some(table) {
-    let table = table.fit_widths(
-      probe,
-      profile,
-      page.width - page.left - page.right,
-    )
+    let table = table.fit_widths(probe, page.width - page.left - page.right)
     let last = paragraphs.length() - 1
-    let table_height = table.start_height(cache, probe, page, profile, additive)
+    let table_height = table.start_height(cache, probe, page, additive)
     let table_top = top + paragraphs[last].after
     let excluded = wrapping
       .map(context => {
@@ -163,7 +152,6 @@ fn Pagination::kept_paragraphs(
   probe : TextProbe,
   paragraphs : Array[Paragraph],
   following : Table?,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
@@ -197,7 +185,6 @@ fn Pagination::kept_paragraphs(
       paragraphs[start:].to_owned(),
       following,
       page,
-      profile,
       additive,
       wrapping,
     )
@@ -256,6 +243,6 @@ fn Pagination::kept_paragraphs(
     } else {
       paragraph
     }
-    self.paragraph(cache, probe, paragraph, profile, images, additive)
+    self.paragraph(cache, probe, paragraph, images, additive)
   }
 }

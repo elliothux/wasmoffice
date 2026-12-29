@@ -41,12 +41,7 @@ let shape_handlers : Map[
 ] = {
   "shapesXlsx": (context, session, input) => {
     let command : @proto.XlsxSheetProfileRequest = @common.request(input)
-    session.shapes(
-      command.revision.value,
-      command.sheet,
-      context.probe,
-      command.profile.value,
-    )
+    session.shapes(command.revision.value, command.sheet, context.probe)
   },
   "insertShapeXlsx": (context, session, input) => {
     let command : @proto.InsertShapeXlsxRequest = @common.request(input)
@@ -58,7 +53,6 @@ let shape_handlers : Map[
       command.height.value,
       command.text,
       context.probe,
-      command.profile.value,
     )
   },
   "setShapeXlsx": (context, session, input) => {
@@ -69,7 +63,6 @@ let shape_handlers : Map[
       command.id,
       shape_settings_value(command.settings),
       context.probe,
-      command.profile.value,
     )
   },
   "deleteShapeXlsx": (context, session, input) => {
@@ -79,7 +72,6 @@ let shape_handlers : Map[
       command.sheet,
       command.id,
       context.probe,
-      command.profile.value,
     )
   },
 }

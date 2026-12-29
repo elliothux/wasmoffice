@@ -99,19 +99,13 @@ pub fn PdfSession::crop_image(
   id : String,
   crop : PdfImageCrop,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   check_image_crop(crop)
   let page = self.page(pageId)
   pdf_bound(self.budget, () => {
     if id.contains("/source/") {
-      let display = self.build_display(
-        page.id,
-        supplied,
-        profile,
-        @layout.Images::new(),
-      )
+      let display = self.build_display(page.id, supplied, @layout.Images::new())
       defer display.probe.close()
       let target = source_checked_target(self, display, id)
       guard target.kind.has_prefix("image") else {

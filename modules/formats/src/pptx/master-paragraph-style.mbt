@@ -138,7 +138,6 @@ fn Session::set_master_paragraph_style(
   format : ParagraphFormat?,
   alignment : String?,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard alignment
     .map(v => ["left", "center", "right", "justify"].contains(v))
@@ -187,6 +186,5 @@ fn Session::set_master_paragraph_style(
     original,
     master_level_change(tree, kind, level, markup),
     probe,
-    profile,
   )
 }

@@ -13,7 +13,6 @@ import {
 /** Clipboard access uses the editor's draft barrier, queue and disposal checks. */
 export function createSpreadsheetClipboard(
   client: XlsxClient,
-  profile: Record<string, string>,
   surface: SpreadsheetCanvas,
   host: SpreadsheetHost & {
     closed(): boolean;
@@ -48,7 +47,6 @@ export function createSpreadsheetClipboard(
         return pasteSpreadsheetCells(
           client,
           current,
-          profile,
           mode,
           transpose,
           host.acceptWarnings(),
@@ -60,14 +58,12 @@ export function createSpreadsheetClipboard(
       return host.read(() => {
         const drawing = host.selectedDrawing();
         return drawing
-          ? copySpreadsheetDrawing(client, host.state(), drawing, profile)
+          ? copySpreadsheetDrawing(client, host.state(), drawing)
           : copyCellData(client, host.state(), false);
       });
     },
     copyDrawing(id: string): Promise<void> {
-      return host.read(() =>
-        copySpreadsheetDrawing(client, host.state(), id, profile),
-      );
+      return host.read(() => copySpreadsheetDrawing(client, host.state(), id));
     },
     cutSelection(): Promise<void> {
       return host.read(() => {
@@ -85,7 +81,6 @@ export function createSpreadsheetClipboard(
         pasteSpreadsheetDrawing(
           client,
           host.state(),
-          profile,
           () => host.closed(),
           async (fragment) => {
             const bytes = await client.execute({

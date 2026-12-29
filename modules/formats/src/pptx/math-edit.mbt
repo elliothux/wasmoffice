@@ -180,7 +180,6 @@ fn Session::insert_math(
   style : @layout.TextStyle,
   box : (Double, Double, Double, Double),
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let formula = math_value(latex, style)
   validate_object_box(box.0, box.1, box.2, box.3, false)
@@ -196,12 +195,7 @@ fn Session::insert_math(
   ])
   let identity = original.tree.part + "#" + id
   let target = candidate.object(identity)
-  let (_, _, diagnostic, _) = fit_text(
-    target,
-    target.geometry.unwrap(),
-    probe,
-    profile,
-  )
+  let (_, _, diagnostic, _) = fit_text(target, target.geometry.unwrap(), probe)
   guard target.diagnostic.is_empty() && diagnostic.is_empty() else {
     @failure.reject("layout-overflow", target.diagnostic + diagnostic)
   }
@@ -217,7 +211,6 @@ fn Session::insert_math(
       focus: 0,
     },
     probe~,
-    profile~,
   )
   self.object_sequence = number(id, 1, 4294967295).to_int64() + 1
   self.query()
@@ -230,7 +223,6 @@ fn Session::append_math(
   style : @layout.TextStyle,
   start : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.objects is [id] else {
     @failure.reject("invalid-operation", "Select one text frame")
@@ -259,20 +251,9 @@ fn Session::append_math(
     length: 0,
     xml: "<a:p>\{equation_markup(formula)}</a:p>",
   }
-  let (candidate, edit) = self.prepare_fitted(
-    original,
-    [change],
-    [id],
-    probe,
-    profile,
-  )
+  let (candidate, edit) = self.prepare_fitted(original, [change], [id], probe)
   let target = candidate.object(id)
-  let (_, _, diagnostic, _) = fit_text(
-    target,
-    target.geometry.unwrap(),
-    probe,
-    profile,
-  )
+  let (_, _, diagnostic, _) = fit_text(target, target.geometry.unwrap(), probe)
   guard target.diagnostic.is_empty() && diagnostic.is_empty() else {
     @failure.reject("layout-overflow", target.diagnostic + diagnostic)
   }
@@ -281,7 +262,6 @@ fn Session::append_math(
     edit,
     { ..self.selection, mode: "object", anchor: 0, focus: 0, },
     probe~,
-    profile~,
   )
   self.query()
 }
@@ -292,7 +272,6 @@ fn Session::change_math(
   target : MathTarget,
   value : (String, @layout.TextStyle)?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(target.revision)
   guard self.selection.objects == [target.object] else {
@@ -352,11 +331,10 @@ fn Session::change_math(
     changes,
     [object.id],
     probe,
-    profile,
   )
   let updated = candidate.object(object.id)
   if updated.table is Some(_) {
-    let (_, _, warnings, _) = updated.paint_table(probe, profile)
+    let (_, _, warnings, _) = updated.paint_table(probe)
     guard warnings.is_empty() else {
       @failure.reject("layout-overflow", warnings.join("; "))
     }
@@ -365,7 +343,6 @@ fn Session::change_math(
       updated,
       updated.geometry.unwrap(),
       probe,
-      profile,
     )
     guard diagnostic.is_empty() else {
       @failure.reject("layout-overflow", diagnostic)
@@ -379,7 +356,6 @@ fn Session::change_math(
     edit,
     { ..self.selection, mode: "object", anchor: 0, focus: 0, },
     probe~,
-    profile~,
   )
   self.query()
 }

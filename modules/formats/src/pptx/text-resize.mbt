@@ -34,7 +34,6 @@ fn frame_extent(
 fn resize_text_frame(
   object : Object,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Geometry raise @failure.Failure {
   guard object.read_only.is_empty() ||
     object.read_only == "Group members are read-only" else {
@@ -77,7 +76,6 @@ fn resize_text_frame(
       },
       frame,
       probe,
-      profile,
       1,
     )
     let width = measured.0.fold(init=1.0 / 12700, (width, line) => {
@@ -101,7 +99,7 @@ fn resize_text_frame(
     let (width, height) = if unwrapped is Some(size) {
       size
     } else {
-      let measured = measure_text({ ..object, body, }, frame, probe, profile, 1)
+      let measured = measure_text({ ..object, body, }, frame, probe, 1)
       (
         frame.width - body.left - body.right,
         measured.1 - body.top - body.bottom,
@@ -146,7 +144,7 @@ fn resize_text_frame(
       let x = original.x + dx * (if rotated { 0.5 } else { horizontal })
       let y = original.y + dy * (if rotated { 0.5 } else { vertical })
       validate_object_box(x, y, next.width, next.height, false)
-      let (_, _, diagnostic, _) = fit_text(object, next, probe, profile)
+      let (_, _, diagnostic, _) = fit_text(object, next, probe)
       guard diagnostic.is_empty() else {
         @failure.reject("layout-overflow", diagnostic)
       }

@@ -14,12 +14,12 @@ fn Session::order_drawing(
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  guard self.font_context is Some((probe, profile)) else {
+  guard self.font_context is Some(probe) else {
     @failure.reject(
       "missing-font", "Measure worksheet picture anchors with an explicit font profile before arranging",
     )
   }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let pictures = self.sheet_objects(current, dimensions)
   let index = for index, picture in pictures {
     if picture.id == id {

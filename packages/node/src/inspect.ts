@@ -78,7 +78,6 @@ export interface NodeInspectOptions extends InspectOptions {
   readonly mode?: InspectMode | undefined;
   readonly password?: string | undefined;
   readonly fonts?: readonly NodeFontSource[] | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly date?: string | undefined;
   readonly rangedThresholdBytes?: number | undefined;
   readonly maxBytes?: number | undefined;
@@ -86,7 +85,6 @@ export interface NodeInspectOptions extends InspectOptions {
 
 export interface NodeSessionInspectOptions extends NodeCallOptions {
   readonly mode?: InspectMode | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly budget?: InspectBudget | undefined;
 }
 
@@ -347,7 +345,6 @@ async function runQuickInspect(
 
 function buildInspectCommand(
   format: OfficeFormat,
-  profile?: Readonly<Record<string, string>>,
   quickOnly?: boolean,
   budget?: InspectBudget,
 ): Record<string, unknown> {
@@ -374,7 +371,6 @@ function buildInspectCommand(
           }
         : {
             operation,
-            ...(format === "docx" && profile !== undefined ? { profile } : {}),
           };
     }
     case "pdf":
@@ -431,7 +427,7 @@ export async function inspectOpenSession(
         maxRangeRequests,
         () =>
           tx.executeRaw<unknown>(
-            buildInspectCommand(handle.format, undefined, true, options.budget),
+            buildInspectCommand(handle.format, true, options.budget),
             callOpts,
           ),
       );
@@ -461,12 +457,11 @@ export async function inspectOpenSession(
     }
     return report;
   }
-  const command = buildInspectCommand(handle.format, options?.profile);
-  const raw = await handle.executeRaw<unknown>(command, {
-    ...(options?.signal !== undefined ? { signal: options.signal } : {}),
-    ensureBundledFonts:
-      handle.format === "docx" && options?.profile !== undefined,
-  });
+  const command = buildInspectCommand(handle.format);
+  const raw = await handle.executeRaw<unknown>(
+    command,
+    options?.signal !== undefined ? { signal: options.signal } : undefined,
+  );
   return mergeFullReport(
     handle.format,
     raw,
@@ -480,7 +475,6 @@ function buildOpenOptions(
   const plugins = options && "plugins" in options ? options.plugins : undefined;
   return {
     ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
-    ...(options?.profile !== undefined ? { profile: options.profile } : {}),
     ...(options?.password !== undefined ? { password: options.password } : {}),
     ...(options?.date !== undefined ? { date: options.date } : {}),
     ...(options?.signal !== undefined ? { signal: options.signal } : {}),
@@ -616,7 +610,6 @@ export async function inspect(
     }
     return await doc.inspect({
       mode: "full",
-      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
       ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     });
   } finally {
@@ -832,7 +825,6 @@ export async function openDocument(
         ? { maxImageBytes: options.maxImageBytes }
         : {}),
       ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
-      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
       ...(options?.signal !== undefined ? { signal: options.signal } : {}),
       ...(options?.plugins !== undefined ? { plugins: options.plugins } : {}),
     };

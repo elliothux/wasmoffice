@@ -149,14 +149,20 @@ pub fn wo_mbt_stage_clear() -> Unit {
 }
 
 ///|
-#export_name("wo_mbt_ctx_call_staged")
-pub fn wo_mbt_ctx_call_staged(id : Int32, req_utf8 : Bytes) -> Bytes {
+fn take_staged_attachments() -> Array[Bytes] {
   let atts : Array[Bytes] = []
   for item in staged_attachments {
     atts.push(item)
   }
   staged_attachments.clear()
   staged_total.val = 0
+  atts
+}
+
+///|
+#export_name("wo_mbt_ctx_call_staged")
+pub fn wo_mbt_ctx_call_staged(id : Int32, req_utf8 : Bytes) -> Bytes {
+  let atts = take_staged_attachments()
   guard contexts.get(id) is Some(handle) else {
     return tag_bytes(TagNotFound, @utf8.encode("Context handle not found"))
   }

@@ -3,11 +3,10 @@ fn Session::check_sheet_pictures(
   self : Session,
   sheet : Sheet,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   charts~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   let pictures = self
-    .sheet_objects(sheet, self.resolved_dimensions(sheet, probe, profile))
+    .sheet_objects(sheet, self.resolved_dimensions(sheet, probe))
     .filter(object => {
       object.media is Some(_) || (charts && object.chart is Some(_))
     })

@@ -62,7 +62,6 @@ fn Session::set_table_style(
   settings : TableStyleSettings,
   preserve_direct_formatting : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.objects.length() == 1 else {
     @failure.reject("invalid-operation", "Select one table to apply a style")
@@ -151,7 +150,6 @@ fn Session::set_table_style(
     changes,
     object.id,
     probe,
-    profile,
     unsupported_code="unsupported-table",
   )
   edits.push((original.tree.part, edit))

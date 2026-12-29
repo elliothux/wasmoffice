@@ -165,7 +165,6 @@ export class DocumentEditor {
   private constructor(
     private readonly root: HTMLElement,
     private readonly client: FoundationClient,
-    private readonly profile: Record<string, string>,
     private readonly surface: PageCanvas,
     private currentLayout: PageLayout,
     private state: EditState,
@@ -173,7 +172,6 @@ export class DocumentEditor {
     this.initialRevision = state.revision;
     this.inputLimits = client.inputLimits();
     client.configurePresentation(() => ({
-      profile: this.profile,
       knownImages: surface.knownImagesForScale(
         this.cssScale * window.devicePixelRatio,
       ),
@@ -216,7 +214,7 @@ export class DocumentEditor {
       clipboard: this.clipboard,
       tables: this.tables,
       search: this.search,
-    } = createDocumentSubsystems(client, profile, host));
+    } = createDocumentSubsystems(client, host));
     const elements = createDocumentElements(
       surface.canvas,
       surface.overlay,
@@ -240,7 +238,7 @@ export class DocumentEditor {
       currentLayout,
       this.selectionDescription,
     );
-    this.proofingCitation = createDocxProofingCitation(client, profile, {
+    this.proofingCitation = createDocxProofingCitation(client, {
       snapshot: () => this.getSnapshot(),
       read: host.read,
       write: host.write,
@@ -330,7 +328,6 @@ export class DocumentEditor {
         assertOpen: () => this.assertOpen(),
         ink: () => ({
           options: this.objects.inkOptions,
-          profile: this.profile,
         }),
         available: () => this.available && !this.inputEvents.active,
         finishComposition: () =>
@@ -369,7 +366,6 @@ export class DocumentEditor {
               operation: "drawingGesture",
               revision: this.state.revision,
               change: change(),
-              profile: this.profile,
             });
             await this.changed(state, true, false);
           }, true);
@@ -402,22 +398,13 @@ export class DocumentEditor {
   static async create(
     root: HTMLElement,
     client: FoundationClient,
-    profile: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<DocumentEditor> {
     const { surface, layout, state } = await openDocumentSurface(
       client,
-      profile,
       signal,
     );
-    const editor = new DocumentEditor(
-      root,
-      client,
-      { ...profile },
-      surface,
-      layout,
-      state,
-    );
+    const editor = new DocumentEditor(root, client, surface, layout, state);
     try {
       if (state.selection) await editor.presentSelection();
       else await editor.paint();
@@ -751,7 +738,6 @@ export class DocumentEditor {
   }
   private async relayoutSelection(next: EditState) {
     const { selectionView, ...layout } = await this.surface.layout(
-      this.profile,
       docxSelectionRequest(next),
       this.page,
     );

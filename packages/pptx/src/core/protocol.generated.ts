@@ -12,9 +12,11 @@ import type {
   ProtocolRevisionRequest,
   ProtocolScopePagination,
   ProtocolScopeReadResult,
+  ProtocolFontResumeResult,
   ProtocolPageGeometryIndex,
   ProtocolStreamBeginResult,
   ProtocolStreamChunkResult,
+  ProtocolFontSnapshotResult,
   ProtocolStartReaderRequest,
   ProtocolSupplyRangeRequest,
   ProtocolTemplateDiagnostic,
@@ -24,11 +26,18 @@ import type {
   ProtocolRecoveryPointResult,
   ProtocolRecoveryStepRequest,
   ProtocolTemplateSchemaField,
+  ProtocolFontOperationRequest,
+  ProtocolSetFontCatalogResult,
+  ProtocolSetFontPolicyRequest,
   ProtocolDocumentOutlineResult,
+  ProtocolSetFontCatalogRequest,
   ProtocolCustomObjectListResult,
   ProtocolCustomObjectDeleteResult,
   ProtocolListCustomObjectsRequest,
+  ProtocolSupplyFontResourceResult,
+  ProtocolCancelFontOperationResult,
   ProtocolDeleteCustomObjectRequest,
+  ProtocolSupplyFontResourceRequest,
   ProtocolUpsertCustomObjectRequest,
   ProtocolCustomObjectMutationResult,
   ProtocolDuplicateCustomObjectRequest,
@@ -38,7 +47,6 @@ import type {
 export interface ProtocolAuditPptxRequest {
   readonly revision: number;
   readonly slide?: string | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly budget?: ProtocolAuditBudget | undefined;
 }
 
@@ -87,7 +95,6 @@ export interface ProtocolCommitPptxDragRequest {
   readonly shift?: boolean | undefined;
   readonly center?: boolean | undefined;
   readonly tolerance?: number | undefined;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolCommitPptxFrameRequest {
@@ -96,7 +103,6 @@ export interface ProtocolCommitPptxFrameRequest {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolComparePptxRequest {
@@ -150,7 +156,6 @@ export interface ProtocolCreatePptxRequest {
 export interface ProtocolDateTimePptxRequest {
   readonly revision: number;
   readonly dateTime: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolDecodePptxImageRequest {
@@ -167,7 +172,6 @@ export interface ProtocolDecodePptxImageResult {
 export interface ProtocolDeletePptxRequest {
   readonly revision: number;
   readonly backward: boolean;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolDragPptxRequest {
@@ -187,21 +191,18 @@ export interface ProtocolDragPptxRequest {
 export interface ProtocolEditPptxObjectsRequest {
   readonly revision: number;
   readonly change: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolEditPptxSlidesRequest {
   readonly revision: number;
   readonly slide: string;
   readonly change: unknown;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolExecuteBatchPptxRequest {
   readonly revision: number;
   readonly label: string;
   readonly commands: readonly (unknown)[];
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly attachments?: Uint8Array | undefined;
   readonly dryRun?: boolean | undefined;
   readonly candidateId?: string | undefined;
@@ -224,7 +225,6 @@ export interface ProtocolExportPptxPdfRequest {
   readonly revision: number;
   readonly all: boolean;
   readonly hidden: boolean;
-  readonly profile: Readonly<Record<string, string>>;
   readonly paper?: ProtocolPptxPrintPaperInput | undefined;
   readonly outputBytes?: number | undefined;
 }
@@ -237,7 +237,6 @@ export interface ProtocolExtractPptxBlocksRequest {
   readonly includeNotes?: boolean | undefined;
   readonly includeMaster?: boolean | undefined;
   readonly measureRange?: ProtocolPptxMeasureTextRange | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolExtractPptxBlocksResult {
@@ -260,7 +259,6 @@ export interface ProtocolFindPptxRequest {
 export interface ProtocolFinishPptxRequest {
   readonly revision: number;
   readonly candidateId: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolGeneratePptxTemplateRequest {
@@ -311,7 +309,6 @@ export interface ProtocolImportPptxSlidesRequest {
   readonly bytes: Uint8Array;
   readonly indices: readonly (number)[];
   readonly after: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolInkShowPptxRequest {
@@ -337,14 +334,12 @@ export interface ProtocolInspectPptxSlidesRequest {
 }
 
 export interface ProtocolLayoutPptxRequest {
-  readonly profile: Readonly<Record<string, string>>;
   readonly encodedImages?: boolean | undefined;
 }
 
 export interface ProtocolLayoutShowPptxRequest {
   readonly revision: number;
   readonly time: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolMediaShowPptxRequest {
@@ -392,7 +387,6 @@ export interface ProtocolOutlinePptxRequest {
 export interface ProtocolPastePptxFragmentRequest {
   readonly revision: number;
   readonly fragment: string;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPptxAnchor {
@@ -817,7 +811,6 @@ export interface ProtocolPptxTableDividerDragRequest {
   readonly candidateId: number;
   readonly dx: number;
   readonly dy: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPptxTransformFrame {
@@ -839,7 +832,6 @@ export interface ProtocolPreviewCropPptxRequest {
   readonly revision: number;
   readonly slide: string;
   readonly crop: readonly (number)[];
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPreviewKeysPptxRequest {
@@ -852,7 +844,6 @@ export interface ProtocolPreviewOpacityPptxRequest {
   readonly slide: string;
   readonly action: string;
   readonly opacity: number;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPreviewPointerPptxRequest {
@@ -866,20 +857,17 @@ export interface ProtocolPreviewPointerPptxRequest {
   readonly shift?: boolean | undefined;
   readonly center?: boolean | undefined;
   readonly tolerance?: number | undefined;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolPreviewPptxRequest {
   readonly revision: number;
   readonly slide: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly currentImages?: boolean | undefined;
 }
 
 export interface ProtocolPreviewShapeAdjustmentPptxRequest {
   readonly revision: number;
   readonly slide: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly name: string;
   readonly value: (number | null);
 }
@@ -888,7 +876,6 @@ export interface ProtocolPrintLayoutPptxRequest {
   readonly revision: number;
   readonly all: boolean;
   readonly hidden: boolean;
-  readonly profile: Readonly<Record<string, string>>;
   readonly paper?: ProtocolPptxPrintPaperInput | undefined;
 }
 
@@ -899,7 +886,6 @@ export interface ProtocolReadPptxScopeRequest {
   readonly objectId?: string | undefined;
   readonly selection?: boolean | undefined;
   readonly includeHidden?: boolean | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly pagination?: ProtocolScopePagination | undefined;
 }
 
@@ -909,7 +895,6 @@ export interface ProtocolRenderPptxTargetRequest {
   readonly allowHidden?: boolean | undefined;
   readonly transparent?: boolean | undefined;
   readonly strictFonts?: boolean | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolRenderPptxTargetResult {
@@ -924,7 +909,6 @@ export interface ProtocolReplaceAllPptxRequest {
   readonly slide?: string | undefined;
   readonly matchCase?: boolean | undefined;
   readonly wholeWord?: boolean | undefined;
-  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolReplaceAllPptxResult {
@@ -939,7 +923,6 @@ export interface ProtocolReplacePptxMatchesRequest {
   readonly options: ProtocolPptxFindOptions;
   readonly replacement: string;
   readonly index?: (number | null) | undefined;
-  readonly profile: Readonly<Record<string, string>>;
 }
 
 export interface ProtocolReplacePptxObjectImageRequest {
@@ -952,7 +935,6 @@ export interface ProtocolReplacePptxObjectImageRequest {
 export interface ProtocolReplacePptxRequest {
   readonly revision: number;
   readonly text: string;
-  readonly profile: Readonly<Record<string, string>>;
   readonly candidateId?: number | undefined;
   readonly inputGroup?: number | undefined;
 }
@@ -1105,17 +1087,23 @@ export const pptxInternalOperations = [
   "imageSpanPptx",
   "recoveryCheck",
   "recoveryPoint",
+  "setFontPolicy",
   "fileBudgetPptx",
   "openPptxReader",
   "pullPptxStream",
+  "setFontCatalog",
   "beginPptxStream",
   "cancelPptxRange",
+  "getFontSnapshot",
   "imageHeaderPptx",
   "recoveryAdvance",
   "startPptxReader",
   "supplyPptxRange",
   "cancelPptxStream",
   "readerMetricsPptx",
+  "supplyFontResource",
+  "cancelFontOperation",
+  "resumeFontOperation",
 ] as const;
 
 export type PptxInternalOperation = (typeof pptxInternalOperations)[number];
@@ -1172,6 +1160,7 @@ export const pptxOperationMeta: Readonly<Record<PptxPublicOperation | PptxIntern
   recoveryCheck: { wire: "recoveryCheck", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RecoveryStepRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   recoveryPoint: { wire: "recoveryPoint", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   selectionPptx: { wire: "selectionPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SelectionPptxRequest", result: "PptxSelectionGeometry", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setFontPolicy: { wire: "setFontPolicy", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SetFontPolicyRequest", result: "FontSnapshotResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   transformPptx: { wire: "transformPptx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "TransformPptxRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   beginGuidePptx: { wire: "beginGuidePptx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "BeginGuidePptxRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   commitPptxDrag: { wire: "commitPptxDrag", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "CommitPptxDragRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1182,11 +1171,13 @@ export const pptxOperationMeta: Readonly<Record<PptxPublicOperation | PptxIntern
   openPptxReader: { wire: "openPptxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   pullPptxStream: { wire: "pullPptxStream", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "StreamChunkResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   replaceAllPptx: { wire: "replaceAllPptx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ReplaceAllPptxRequest", result: "ReplaceAllPptxResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setFontCatalog: { wire: "setFontCatalog", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SetFontCatalogRequest", result: "SetFontCatalogResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   beginPptxStream: { wire: "beginPptxStream", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "StreamBeginResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   cancelPptxRange: { wire: "cancelPptxRange", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   commitPptxFrame: { wire: "commitPptxFrame", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "CommitPptxFrameRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   controlShowPptx: { wire: "controlShowPptx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ControlShowPptxRequest", result: "PptxShowState", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   editPptxObjects: { wire: "editPptxObjects", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "EditPptxObjectsRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "change.bytes", limit: "imageOrMediaBytes" }, { field: "change.poster", limit: "imageBytes" }, { field: "change.header", limit: "mediaHeaderBytes" }], decode: "JsonValue" },
+  getFontSnapshot: { wire: "getFontSnapshot", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "FontSnapshotResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   getPptxDiffPage: { wire: "getPptxDiffPage", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "GetPptxDiffPageRequest", result: "DiffPageResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   imageHeaderPptx: { wire: "imageHeaderPptx", visibility: "InternalTransport", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "PptxResourceKeyRequest", result: "PptxImageHeader", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   inspectPptxFull: { wire: "inspectPptxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "InspectPptxFullRequest", result: "PptxInspectFullResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1212,9 +1203,12 @@ export const pptxOperationMeta: Readonly<Record<PptxPublicOperation | PptxIntern
   previewOpacityPptx: { wire: "previewOpacityPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PreviewOpacityPptxRequest", result: "PptxPrintLayout", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewPointerPptx: { wire: "previewPointerPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PreviewPointerPptxRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   replacePptxMatches: { wire: "replacePptxMatches", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplacePptxMatchesRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  supplyFontResource: { wire: "supplyFontResource", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "SupplyFontResourceRequest", result: "SupplyFontResourceResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "fileBytes" }], decode: "JsonValue" },
+  cancelFontOperation: { wire: "cancelFontOperation", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "FontOperationRequest", result: "CancelFontOperationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   compilePptxTemplate: { wire: "compilePptxTemplate", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "CompilePptxTemplateRequest", result: "CompilePptxTemplateResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   decodePptxImageRgba: { wire: "decodePptxImageRgba", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "DecodePptxImageRequest", result: "DecodePptxImageResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   followPptxHyperlink: { wire: "followPptxHyperlink", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  resumeFontOperation: { wire: "resumeFontOperation", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "FontOperationRequest", result: "FontResumeResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   generatePptxTemplate: { wire: "generatePptxTemplate", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "GeneratePptxTemplateRequest", result: "GeneratePptxTemplateResult", typedRequest: true, typedResult: true, attachments: [{ field: "images", limit: "imageBytes" }], decode: "OutputBytesField(\"bytes\")" },
   previewTransformPptx: { wire: "previewTransformPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "DragPptxRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   searchPptxStructured: { wire: "searchPptxStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchPptxStructuredRequest", result: "SearchPptxStructuredResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1272,6 +1266,7 @@ export interface ProtocolPptxRequestMap {
   readonly recoveryCheck: ProtocolRecoveryStepRequest;
   readonly recoveryPoint: ProtocolEmptyRequest;
   readonly selectionPptx: ProtocolSelectionPptxRequest;
+  readonly setFontPolicy: ProtocolSetFontPolicyRequest;
   readonly transformPptx: ProtocolTransformPptxRequest;
   readonly beginGuidePptx: ProtocolBeginGuidePptxRequest;
   readonly commitPptxDrag: ProtocolCommitPptxDragRequest;
@@ -1282,11 +1277,13 @@ export interface ProtocolPptxRequestMap {
   readonly openPptxReader: ProtocolEmptyRequest;
   readonly pullPptxStream: ProtocolEmptyRequest;
   readonly replaceAllPptx: ProtocolReplaceAllPptxRequest;
+  readonly setFontCatalog: ProtocolSetFontCatalogRequest;
   readonly beginPptxStream: ProtocolRevisionRequest;
   readonly cancelPptxRange: ProtocolEmptyRequest;
   readonly commitPptxFrame: ProtocolCommitPptxFrameRequest;
   readonly controlShowPptx: ProtocolControlShowPptxRequest;
   readonly editPptxObjects: ProtocolEditPptxObjectsRequest;
+  readonly getFontSnapshot: ProtocolEmptyRequest;
   readonly getPptxDiffPage: ProtocolGetPptxDiffPageRequest;
   readonly imageHeaderPptx: ProtocolPptxResourceKeyRequest;
   readonly inspectPptxFull: ProtocolInspectPptxFullRequest;
@@ -1312,9 +1309,12 @@ export interface ProtocolPptxRequestMap {
   readonly previewOpacityPptx: ProtocolPreviewOpacityPptxRequest;
   readonly previewPointerPptx: ProtocolPreviewPointerPptxRequest;
   readonly replacePptxMatches: ProtocolReplacePptxMatchesRequest;
+  readonly supplyFontResource: ProtocolSupplyFontResourceRequest;
+  readonly cancelFontOperation: ProtocolFontOperationRequest;
   readonly compilePptxTemplate: ProtocolCompilePptxTemplateRequest;
   readonly decodePptxImageRgba: ProtocolDecodePptxImageRequest;
   readonly followPptxHyperlink: ProtocolRevisionRequest;
+  readonly resumeFontOperation: ProtocolFontOperationRequest;
   readonly generatePptxTemplate: ProtocolGeneratePptxTemplateRequest;
   readonly previewTransformPptx: ProtocolDragPptxRequest;
   readonly searchPptxStructured: ProtocolSearchPptxStructuredRequest;
@@ -1372,6 +1372,7 @@ export interface ProtocolPptxResultMap {
   readonly recoveryCheck: ProtocolRecoveryPointResult;
   readonly recoveryPoint: ProtocolRecoveryPointResult;
   readonly selectionPptx: ProtocolPptxSelectionGeometry;
+  readonly setFontPolicy: ProtocolFontSnapshotResult;
   readonly transformPptx: ProtocolPptxQuery;
   readonly beginGuidePptx: ProtocolPptxGestureResult;
   readonly commitPptxDrag: ProtocolPptxQuery;
@@ -1382,11 +1383,13 @@ export interface ProtocolPptxResultMap {
   readonly openPptxReader: ProtocolPptxQuery;
   readonly pullPptxStream: ProtocolStreamChunkResult;
   readonly replaceAllPptx: ProtocolReplaceAllPptxResult;
+  readonly setFontCatalog: ProtocolSetFontCatalogResult;
   readonly beginPptxStream: ProtocolStreamBeginResult;
   readonly cancelPptxRange: ProtocolUnitResult;
   readonly commitPptxFrame: ProtocolPptxQuery;
   readonly controlShowPptx: ProtocolPptxShowState;
   readonly editPptxObjects: ProtocolPptxQuery;
+  readonly getFontSnapshot: ProtocolFontSnapshotResult;
   readonly getPptxDiffPage: ProtocolDiffPageResult;
   readonly imageHeaderPptx: ProtocolPptxImageHeader;
   readonly inspectPptxFull: ProtocolPptxInspectFullResult;
@@ -1412,9 +1415,12 @@ export interface ProtocolPptxResultMap {
   readonly previewOpacityPptx: ProtocolPptxPrintLayout;
   readonly previewPointerPptx: ProtocolPptxGestureResult;
   readonly replacePptxMatches: ProtocolPptxQuery;
+  readonly supplyFontResource: ProtocolSupplyFontResourceResult;
+  readonly cancelFontOperation: ProtocolCancelFontOperationResult;
   readonly compilePptxTemplate: ProtocolCompilePptxTemplateResult;
   readonly decodePptxImageRgba: ProtocolDecodePptxImageResult;
   readonly followPptxHyperlink: ProtocolPptxQuery;
+  readonly resumeFontOperation: ProtocolFontResumeResult;
   readonly generatePptxTemplate: ProtocolGeneratePptxTemplateResult;
   readonly previewTransformPptx: ProtocolPptxGestureResult;
   readonly searchPptxStructured: ProtocolSearchPptxStructuredResult;

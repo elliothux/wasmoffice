@@ -98,7 +98,6 @@ fn SheetShape::paint(
   primitives : Array[@layout.PositionedPrimitive],
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   hide_text~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   if rect.width < 0 || rect.height < 0 {
@@ -148,7 +147,6 @@ fn SheetShape::paint(
     let block = probe.text_block(
       self.text,
       @layout.TextStyle::new(self.font_key(), self.size, self.color),
-      profile,
       width,
       self.wrap,
       justify=self.align == "justify",

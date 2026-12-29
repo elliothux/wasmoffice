@@ -20,6 +20,7 @@ let operation_handlers : Map[
 ///|
 struct Context {
   recovery : @common.RecoveryCursor
+  font_pull : @common.FontPullState
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
@@ -40,6 +41,7 @@ struct Context {
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
+    font_pull: @common.FontPullState::new(),
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
     inputs: @common.abi_new_inputs(),
@@ -58,66 +60,172 @@ pub fn new_context() -> Context {
 }
 
 ///|
+fn dispatch_pdf(
+  context : Context,
+  operation : String,
+  request : Json,
+) -> String raise @failure.Failure {
+  if @common.is_recovery_step(operation) {
+    guard context.pdf is Some(host) else {
+      @failure.reject("session-required", "Open a document before recovery")
+    }
+    let point = context.recovery.step(operation, request, host.revision())
+    return point.stringify()
+  }
+  if lifecycle_handlers.get(operation) is Some(handler) {
+    return handler(context, request)
+  }
+  if operation_handlers.get(operation) is Some(handler) {
+    guard context.pdf is Some(host) else {
+      @failure.reject("session-required", "Open a PDF first")
+    }
+    let result = handler(context, host.model(), request) catch {
+      @failure.Failure(code="pdf-work-pending", ..) as error => {
+        if context.ranged is Some(ranges) {
+          ranges.clear()
+        }
+        raise error
+      }
+      @failure.Failure(code="source-range-required", ..) as error => raise error
+      error => {
+        host.clear_extract_progress()
+        raise error
+      }
+    }
+    if context.ranged is Some(ranges) {
+      ranges.require_ranges()
+      ranges.clear()
+    }
+    return result
+  }
+  guard context.pdf is Some(_) else {
+    @failure.reject("session-required", "Open a PDF first")
+  }
+  @failure.reject("invalid-operation", "Unknown PDF operation")
+}
+
+///|
+fn current_revision(context : Context) -> Int32 {
+  match context.pdf {
+    Some(host) => host.revision() catch { _ => -1 }
+    None => -1
+  }
+}
+
+///|
+fn execute_business(
+  context : Context,
+  operation : String,
+  request : Json,
+  inputs : @common.InputBytes,
+) -> (String, Bool, Bool) {
+  let previous = context.inputs
+  context.inputs = inputs
+  defer {
+    context.inputs = previous
+  }
+  let rev_before = current_revision(context)
+  try {
+    let payload = dispatch_pdf(context, operation, request)
+    let rev_after = current_revision(context)
+    (@common.encoded_response(() => payload), rev_after != rev_before, false)
+  } catch {
+    @failure.Failure(code~, ..) as error => {
+      let rev_after = current_revision(context)
+      let committed = rev_after != rev_before
+      if !committed {
+        context.output.clear()
+      }
+      (response(() => raise error), committed, code == "missing-font")
+    }
+  }
+}
+
+///|
 pub fn call(
   context : Context,
   input : String,
   inputs~ : @common.InputBytes? = None,
 ) -> String {
   let previous = context.inputs
-  if inputs is Some(inputs) {
-    context.inputs = inputs
+  let active_inputs = match inputs {
+    Some(value) => {
+      context.inputs = value
+      value
+    }
+    None => previous
   }
   defer {
     context.inputs = previous
   }
-  context.output.clear()
-  @common.encoded_response(() => {
-    errdefer context.output.clear()
-    guard !context.closed else {
-      @failure.reject("closed-session", "Session is closed")
-    }
-    let request = parse_request(input)
-    let command : @common.OperationRequest = @common.request(request)
-    let operation = command.operation
-    if @common.is_recovery_step(operation) {
-      guard context.pdf is Some(host) else {
-        @failure.reject("session-required", "Open a document before recovery")
-      }
-      let point = context.recovery.step(operation, request, host.revision())
-      return point.stringify()
-    }
-    if lifecycle_handlers.get(operation) is Some(handler) {
-      return handler(context, request)
-    }
-    if operation_handlers.get(operation) is Some(handler) {
-      guard context.pdf is Some(host) else {
-        @failure.reject("session-required", "Open a PDF first")
-      }
-      let result = handler(context, host.model(), request) catch {
-        @failure.Failure(code="pdf-work-pending", ..) as error => {
-          if context.ranged is Some(ranges) {
-            ranges.clear()
+  if context.closed {
+    return response(() => @failure.reject("closed-session", "Session is closed"))
+  }
+  let request = parse_request(input) catch {
+    @failure.Failure(..) as error => return response(() => raise error)
+  }
+  let command : @common.OperationRequest = @common.request(request) catch {
+    @failure.Failure(..) as error => return response(() => raise error)
+  }
+  let operation = command.operation
+  if @common.preserves_output_on_font_control(operation) {
+    return response(() => {
+      context.font_pull.handle_control(
+        context.probe,
+        active_inputs,
+        operation,
+        request,
+        () => {
+          if context.pdf is Some(host) {
+            host.model().invalidate() catch {
+              _ => ()
+            }
           }
-          raise error
+        },
+      )
+    })
+  }
+  if operation == "resumeFontOperation" {
+    return context.font_pull.resume_op(
+      context.probe,
+      request,
+      () => context.output.clear(),
+      (req, saved_inputs) => {
+        let cmd : @common.OperationRequest = @common.request(req) catch {
+          @failure.Failure(..) as error =>
+            return (response(() => raise error), false, false)
         }
-        @failure.Failure(code="source-range-required", ..) as error =>
-          raise error
-        error => {
-          host.clear_extract_progress()
-          raise error
-        }
-      }
-      if context.ranged is Some(ranges) {
-        ranges.require_ranges()
-        ranges.clear()
-      }
-      return result
-    }
-    guard context.pdf is Some(_) else {
-      @failure.reject("session-required", "Open a PDF first")
-    }
-    @failure.reject("invalid-operation", "Unknown PDF operation")
-  })
+        execute_business(context, cmd.operation, req, saved_inputs)
+      },
+      () => {
+        let (wire, _, missing_font) = execute_business(
+          context,
+          "queryPdf",
+          { "operation": "queryPdf" },
+          @common.abi_new_inputs(),
+        )
+        (wire, missing_font)
+      },
+    )
+  }
+  context.output.clear()
+  context.probe.clear_pending_requests()
+  let (wire, committed, missing_font) = execute_business(
+    context, operation, request, active_inputs,
+  )
+  if !context.probe.pending_requests.is_empty() &&
+    !@common.is_retryable_host_suspension(wire) {
+    let saved = if committed && !missing_font { Some(wire) } else { None }
+    return context.font_pull.capture_pending(
+      context.probe,
+      request,
+      active_inputs,
+      committed~,
+      saved,
+      () => context.output.clear(),
+    )
+  }
+  wire
 }
 
 ///|
@@ -152,6 +260,7 @@ pub fn close(context : Context) -> Unit {
   context.domains.clear()
   context.candidates.clear()
   context.templates.clear()
+  context.font_pull.close(context.probe)
   context.probe.close()
   if context.pdf is Some(host) {
     host.close()

@@ -21,13 +21,11 @@ export async function propertyDraft(
   value: string,
   state: PdfQuery,
   client: PdfClient,
-  profile: Record<string, string>,
   paint: (page: string) => Promise<void>,
 ): Promise<PdfDraftState | undefined> {
   if (value.startsWith("object:")) {
     const objects = await client.execute({
       operation: "pdfObjects",
-      profile,
       revision: state.revision,
       page: state.page,
     });

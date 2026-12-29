@@ -4,7 +4,6 @@ import type { PdfCommand, PdfLayout } from "./pdf-types.js";
 
 export interface PdfViewRequest {
   page?: string;
-  profile: Record<string, string>;
   readingPages?: string[];
   imageScale?: number;
 }
@@ -26,7 +25,6 @@ export type PdfThumbnailRequest = {
   operation: "previewPdfBackground";
   revision: number;
   page: string;
-  profile: Record<string, string>;
 };
 
 export interface PdfSurfaceBitmap extends SurfaceBitmap {

@@ -12,7 +12,6 @@ fn Table::measure_vertical_cell(
   cache : ParagraphCache,
   probe : TextProbe,
   page : PageSetup,
-  profile : Map[String, String],
   row : Int32,
   column : Int32,
   additive : Bool,
@@ -45,7 +44,7 @@ fn Table::measure_vertical_cell(
   let lines : Array[(Line, Double, Line)] = []
   for paragraph in self.rows[row][column] {
     let source = { ..paragraph, lineGrid: None, }
-    let measured = cache.lines(probe, source, profile, length, inTable=true)
+    let measured = cache.lines(probe, source, length, inTable=true)
     block += gap +
       (if additive {
         after + paragraph.before

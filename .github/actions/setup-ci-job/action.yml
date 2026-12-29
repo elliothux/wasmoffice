@@ -1,0 +1,174 @@
+name: "Setup CI job"
+description: "Fetch Infisical OIDC token, check out private internal repo at exact gitlink SHA, download requested artifacts, and optionally set up Bun and install dependencies."
+
+inputs:
+  infisical_domain:
+    description: "Infisical domain URL"
+    required: false
+    default: "https://app.infisical.com"
+  infisical_project_slug:
+    description: "Infisical CI project slug"
+    required: true
+  infisical_identity_id:
+    description: "Infisical CI OIDC identity ID"
+    required: true
+  internal_sha:
+    description: "Exact 40-hex commit SHA for elliothux/wasmoffice-internal"
+    required: true
+  fetch_internal:
+    description: "Fetch Infisical secrets and check out internal/"
+    required: false
+    default: "true"
+  internal_fetch_depth:
+    description: "Fetch depth for internal/ checkout"
+    required: false
+    default: "1"
+  download_plan:
+    description: "Download ci-plan into .temp/plan"
+    required: false
+    default: "true"
+  download_sdk:
+    description: "Download sdk-dist, sdk-tarballs, test-lab-prep, and sdk-artifacts-manifest"
+    required: false
+    default: "false"
+  download_sdk_dist_only:
+    description: "Download only sdk-dist into ."
+    required: false
+    default: "false"
+  download_website:
+    description: "Download website-dist bundle"
+    required: false
+    default: "false"
+  download_l2:
+    description: "Download p38-baseline and l2-baseline-artifacts-manifest"
+    required: false
+    default: "false"
+  download_native_linux_x64:
+    description: "Download native-linux-x64-bin and native-linux-x64-artifacts-manifest"
+    required: false
+    default: "false"
+  setup_bun:
+    description: "Install pinned Bun 1.5.0 via oven-sh/setup-bun@v2"
+    required: false
+    default: "false"
+  install_deps:
+    description: "Run frozen bun install in repo root and internal/test-lab"
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Fetch CI secrets from Infisical (OIDC)
+      if: inputs.fetch_internal == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      with:
+        method: "oidc"
+        domain: ${{ inputs.infisical_domain }}
+        project-slug: ${{ inputs.infisical_project_slug }}
+        env-slug: "prod"
+        identity-id: ${{ inputs.infisical_identity_id }}
+
+    - name: Guard private internal checkout credentials
+      if: inputs.fetch_internal == 'true'
+      shell: bash
+      run: |
+        if [[ -z "${WASMOFFICE_GITHUB_TEST_REPO_READ_PAT:-}" ]]; then
+          echo "ERROR: WASMOFFICE_GITHUB_TEST_REPO_READ_PAT unavailable (fork PRs cannot read private internal repo)." >&2
+          exit 1
+        fi
+
+    - name: Checkout private internal at exact gitlink SHA
+      if: inputs.fetch_internal == 'true'
+      uses: actions/checkout@v4
+      with:
+        repository: elliothux/wasmoffice-internal
+        ref: ${{ inputs.internal_sha }}
+        path: internal
+        fetch-depth: ${{ inputs.internal_fetch_depth }}
+        persist-credentials: false
+        token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
+
+    - name: Download ci-plan
+      if: inputs.download_plan == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: ci-plan
+        path: .temp/plan
+
+    - name: Download sdk-dist
+      if: inputs.download_sdk == 'true' || inputs.download_sdk_dist_only == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: sdk-dist
+        path: .
+
+    - name: Download sdk-tarballs
+      if: inputs.download_sdk == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: sdk-tarballs
+        path: .temp/p24
+
+    - name: Download test-lab-prep
+      if: inputs.download_sdk == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: test-lab-prep
+        path: internal/test-lab/.temp/ci-prep
+
+    - name: Download website-dist
+      if: inputs.download_website == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: website-dist
+        path: apps/website/.cloudflare/output/v1/workers/default/bundle
+
+    - name: Download sdk-artifacts-manifest
+      if: inputs.download_sdk == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: sdk-artifacts-manifest
+        path: .temp/manifests
+
+    - name: Download p38-baseline
+      if: inputs.download_l2 == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: p38-baseline
+        path: .temp/p38/parity
+
+    - name: Download l2-baseline-artifacts-manifest
+      if: inputs.download_l2 == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: l2-baseline-artifacts-manifest
+        path: .temp/manifests
+
+    - name: Download native-linux-x64-bin
+      if: inputs.download_native_linux_x64 == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: native-linux-x64-bin
+        path: .
+
+    - name: Download native-linux-x64-artifacts-manifest
+      if: inputs.download_native_linux_x64 == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: native-linux-x64-artifacts-manifest
+        path: .temp/manifests
+
+    - name: Setup pinned Bun
+      if: inputs.setup_bun == 'true'
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: "1.5.0"
+
+    - name: Install Bun dependencies
+      if: inputs.install_deps == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        bun install --frozen-lockfile --ignore-scripts
+        (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)

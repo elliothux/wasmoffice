@@ -77,7 +77,6 @@ fn Session::insert_diagram(
   self : Session,
   settings : DiagramSettings,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let boxes = diagram_boxes(settings)
   let slide = self.current()
@@ -195,7 +194,6 @@ fn Session::insert_diagram(
         object,
         object.geometry.unwrap(),
         probe,
-        profile,
       )
       guard diagnostic.is_empty() else {
         @failure.reject("layout-overflow", diagnostic)
@@ -215,7 +213,6 @@ fn Session::insert_diagram(
       focus: 0,
     },
     probe~,
-    profile~,
   )
   self.object_sequence = next
   self.query()

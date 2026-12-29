@@ -4,9 +4,8 @@ fn measure_math_root(
   base : MathBox,
   style : TextStyle,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> MathBox raise @failure.Failure {
-  let index = probe.math_font_index(style, profile)
+  let index = probe.math_font_index(style)
   let digit = probe.math_glyph_height(index, 0x35, style.size)
   let descent = probe.math_glyph_metrics(index, 0x67, style.size).1
   let argument_gap = digit * 0.015

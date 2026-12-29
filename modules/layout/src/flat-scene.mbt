@@ -346,6 +346,21 @@ fn SceneWriter::command_span(
           self.rect(visible)
         }
       }
+      BitmapGlyph(image, ppem_x~, ppem_y~, opacity~) => {
+        self.int(26)
+        self.numbers([image.x, image.y, image.width, image.height])
+        self.string(image.key)
+        self.int(
+          match image.interpolate {
+            None => -1
+            Some(false) => 0
+            Some(true) => 1
+          },
+        )
+        self.int(ppem_x)
+        self.int(ppem_y)
+        self.number(opacity)
+      }
       Path(path, fill, stroke, width) =>
         self.paint_path(path, fill, stroke, width, 7)
       OutlinedPath(path, fill, stroke, width, outline) => {
@@ -556,6 +571,7 @@ fn min_commands_bytes(
         2L * num_bytes +
         glyphs.length().to_int64() * (4L + 2L * num_bytes)
       Image(_, ..) => 4L
+      BitmapGlyph(_, ..) => 20L + 5L * num_bytes
       Path(path, _, _, _) | TextRule(path, _, _) =>
         20L + num_bytes + min_path_bytes(path, num_bytes)
       OutlinedPath(path, _, _, _, outline) =>

@@ -4,7 +4,7 @@ fn p19_test_edit(
   probe : @layout.TextProbe,
   edit : ObjectEdit,
 ) -> Unit raise @failure.Failure {
-  ignore(session.edit_objects(session.revision, edit, probe, Map([])))
+  ignore(session.edit_objects(session.revision, edit, probe))
 }
 
 ///|
@@ -111,7 +111,7 @@ fn p19_test_connector() -> Unit raise {
     ignore(session.select(session.revision, slide, obstacle, "object", 0, 0))
     let gesture = session.begin_gesture(session.revision, "transform")
     ignore(session.transform(session.revision, gesture, 170, 100, 100, 80))
-    ignore(session.finish(session.revision, gesture, probe, Map([])))
+    ignore(session.finish(session.revision, gesture, probe))
     let next = session.current().object(connector)
     let g = next.geometry.unwrap()
     assert_true(next.adjustments != previous)
@@ -184,7 +184,7 @@ test "PPTX managed preset handle commits into self-closing native preset markup"
   ignore(
     session.drag(session.revision, gesture, 24, -18, 1, candidate_only=true),
   )
-  ignore(session.finish(session.revision, gesture, probe, Map([])))
+  ignore(session.finish(session.revision, gesture, probe))
   let next = session.current().object(id).managed_adjustment_handles()[0]
   assert_true((next.x - initial.x - 24).abs() < 0.01)
   assert_true((next.y - initial.y + 18).abs() < 0.01)
@@ -217,13 +217,7 @@ test "PPTX glow, inner shadow, soft edge, reflection, and 3D share print geometr
   assert_true(effects.masks().all(effect => effect.image is Some(_)))
   let projection = object.projection.unwrap()
   assert_true(projection.matrix(object.geometry.unwrap()).c.abs() > 0.1)
-  let printed = session.print_layout(
-    session.revision,
-    true,
-    false,
-    probe,
-    Map([]),
-  )
+  let printed = session.print_layout(session.revision, true, false, probe)
   let primitives = printed.pages[0].primitives
   assert_eq(primitives.filter(item => item is @layout.Image(_, _)).length(), 3)
   assert_true(

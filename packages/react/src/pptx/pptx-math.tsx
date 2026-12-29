@@ -1,4 +1,4 @@
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { pptxReason } from "@wasmoffice/pptx/web";
 import type { PresentationEditor } from "@wasmoffice/pptx/web";
@@ -40,12 +40,7 @@ export function PptxMath({
         },
   );
   const families = [
-    ...new Set([
-      draft.format.family,
-      ...Object.keys(editorFontProfile(controller)).filter(
-        (key) => !key.includes("|"),
-      ),
-    ]),
+    ...new Set([draft.format.family, ...editorFontFamilies(controller)]),
   ];
   const invalid =
     !draft.latex.trim() ||

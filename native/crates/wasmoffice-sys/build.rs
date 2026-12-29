@@ -222,7 +222,31 @@ fn main() {
         panic!("Missing native static archive at {}", archive.display());
     }
     println!("cargo:rerun-if-changed={}", archive.display());
-    println!("cargo:rustc-link-search=native={}", lib_dir.display());
+    // Isolate the static archive when a sibling shared library exists so ld64/ld
+    // honors static linking instead of shadowing with @rpath/libwasmoffice_native.dylib.
+    let sibling_shared = match target_os.as_str() {
+        "macos" => Some(lib_dir.join("libwasmoffice_native.dylib")),
+        "linux" => Some(lib_dir.join("libwasmoffice_native.so")),
+        _ => None,
+    };
+    let link_dir = if sibling_shared.as_ref().is_some_and(|p| p.exists()) {
+        let isolated = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("static-link");
+        fs::create_dir_all(&isolated).expect("failed to create static link dir");
+        let dst = isolated.join(static_name);
+        if dst.exists() || dst.symlink_metadata().is_ok() {
+            let _ = fs::remove_file(&dst);
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&archive, &dst).unwrap_or_else(|_| {
+            fs::copy(&archive, &dst).expect("failed to copy native static archive");
+        });
+        #[cfg(not(unix))]
+        fs::copy(&archive, &dst).expect("failed to copy native static archive");
+        isolated
+    } else {
+        lib_dir.clone()
+    };
+    println!("cargo:rustc-link-search=native={}", link_dir.display());
     println!("cargo:rustc-link-lib=static=wasmoffice_native");
     emit_os_link_libs();
 }

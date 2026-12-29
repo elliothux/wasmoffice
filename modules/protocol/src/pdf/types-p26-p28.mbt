@@ -19,7 +19,6 @@ pub(all) struct RenderPdfTargetRequest {
   rect : PdfRenderRect?
   transparent : Bool?
   strictFonts : Bool?
-  profile : @common.RequestProfile?
   maxImageBytes : @common.RequestInt?
   maxSceneBytes : @common.RequestInt?
   deferFlateDecode : Bool?

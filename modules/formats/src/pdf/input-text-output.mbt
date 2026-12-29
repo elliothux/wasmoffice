@@ -20,7 +20,6 @@ pub fn PdfSession::export_text(
   ids : Array[String],
   format : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded? : @layout.Images,
 ) -> (Bytes, Array[String]) raise @failure.Failure {
   self.check(revision)
@@ -50,7 +49,7 @@ pub fn PdfSession::export_text(
         @failure.reject("invalid-page", "Duplicate PDF output page")
       }
       seen[id] = true
-      let display = self.extract_page(revision, id, supplied, profile, decoded?)
+      let display = self.extract_page(revision, id, supplied, decoded?)
       defer display.close()
       guard display.textComplete else {
         @failure.reject(

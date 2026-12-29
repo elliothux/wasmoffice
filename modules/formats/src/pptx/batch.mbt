@@ -320,7 +320,6 @@ pub fn Session::execute_batch(
   label : String,
   commands : Array[Json],
   probe~ : @layout.TextProbe? = None,
-  profile~ : Map[String, String] = Map([]),
   attachments~ : Array[Bytes] = [],
   dry_run~ : Bool = false,
 ) -> PptxBatchResult raise @failure.Failure {
@@ -400,7 +399,7 @@ pub fn Session::execute_batch(
     }
     ops.push(op)
     let prev_history = cloned.history.length()
-    batch_apply_step(cloned, op, fields, eff_probe, profile, attachments) catch {
+    batch_apply_step(cloned, op, fields, eff_probe, attachments) catch {
       @failure.Failure(code~, message~, part~, offset~) =>
         return fail_result(i, op, code, message, part, offset)
     }

@@ -3,10 +3,10 @@ let p26_p28_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
-  "inspectDocxFull": (_context, session, input) => {
+  "inspectDocxFull": (context, session, input) => {
     let command : @proto.InspectDocxFullRequest = @common.request(input)
     session.inspect_full(
-      profile?=command.profile.map(p => p.value),
+      probe=context.probe,
       quick_only=command.quickOnly.unwrap_or(false),
       max_metadata_inflate_bytes?=command.maxMetadataInflateBytes.map(v => {
         v.value
@@ -18,7 +18,6 @@ let p26_p28_handlers : Map[
     let command : @proto.RenderDocxTargetRequest = @common.request(input)
     let (meta, scene_bytes) = session.render_target(
       command.page.value,
-      profile?=command.profile.map(p => p.value),
       rect?=command.rect.map(r => {
         (r.x.value, r.y.value, r.width.value, r.height.value)
       }),
@@ -35,6 +34,18 @@ let p26_p28_handlers : Map[
     let max_bytes = command.maxBytes.map(v => v.value)
     if max_bytes is Some(limit) && limit < 0 {
       @failure.reject("invalid-operation", "maxBytes must be non-negative")
+    }
+    if command.key.has_prefix("bmp:") {
+      let (width, height, rgba) = @model.decode_bitmap_glyph_rgba(
+        context.probe,
+        command.key,
+        max_bytes?,
+      )
+      return {
+        "width": width,
+        "height": height,
+        "bytes": context.output.add(rgba),
+      }
     }
     if context.images.has_pixels(command.key) {
       let image = context.images.get(command.key)

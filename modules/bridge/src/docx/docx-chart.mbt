@@ -3,7 +3,6 @@
 priv struct ChartEditRequest {
   revision : @common.RequestInt
   chart : Json?
-  profile : Json?
 }
 
 ///|
@@ -69,7 +68,7 @@ fn Context::edit_chart_command(
     @failure.reject("invalid-operation", "Unknown chart settings")
   }
   let result = if action == "position" {
-    self.position_drawing(session, revision, chart, input.profile)
+    self.position_drawing(session, revision, chart)
   } else {
     let id = if action == "insert" {
       -1
@@ -100,7 +99,6 @@ fn Context::edit_chart_command(
       hole_size=data.holeSize.map(size => size.value),
       legend=data.legend,
       probe=self.probe,
-      profile=drawing_profile(input.profile),
       images=self.images,
     )
   }

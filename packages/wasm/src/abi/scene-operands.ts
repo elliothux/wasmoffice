@@ -65,6 +65,13 @@ export class SceneOperands<Body> {
     op: "image",
     image: { ...rect(), key: "", interpolate: null },
   };
+  private readonly bitmapGlyph: Command<"bitmapGlyph"> = {
+    op: "bitmapGlyph",
+    image: { ...rect(), key: "", interpolate: null },
+    ppemX: 0,
+    ppemY: 0,
+    opacity: 1,
+  };
   private readonly imageCrop = { clip: rect(), visible: rect() };
   private readonly path: Command<"path"> = {
     op: "path",
@@ -260,6 +267,25 @@ export class SceneOperands<Body> {
         if (cursor.bool()) command.replay = true;
         else delete command.replay;
         command.commands = nested(cursor.nested());
+        return command;
+      }
+      case 26: {
+        const command = this.bitmapGlyph;
+        cursor.rect(command.image);
+        command.image.key = cursor.string();
+        const sampling = cursor.int();
+        command.image.interpolate = sampling < 0 ? null : sampling === 1;
+        command.ppemX = cursor.int();
+        command.ppemY = cursor.int();
+        command.opacity = cursor.number();
+        if (
+          command.ppemX < 0 ||
+          command.ppemY < 0 ||
+          !Number.isFinite(command.opacity) ||
+          command.opacity < 0 ||
+          command.opacity > 1
+        )
+          throw new Error("Invalid scene bitmap glyph");
         return command;
       }
       default:

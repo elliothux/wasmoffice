@@ -33,14 +33,13 @@ pub fn Session::charts(
   revision : Int32,
   sheet : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let mut reason = self.dimension_reason(current)
   let objects = self.sheet_objects(
     current,
-    self.resolved_dimensions(current, probe, profile),
+    self.resolved_dimensions(current, probe),
   ) catch {
     @failure.Failure(code="limit-exceeded", ..) as error => raise error
     @failure.Failure(message~, ..) => {
@@ -109,14 +108,13 @@ pub fn Session::delete_chart(
   sheet : String,
   id : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let object = self
-    .sheet_objects(current, self.resolved_dimensions(current, probe, profile))
+    .sheet_objects(current, self.resolved_dimensions(current, probe))
     .iter()
     .find_first(object => object.id == id && object.chart is Some(_))
     .unwrap_or_else(() => {

@@ -188,10 +188,8 @@ let p31_p35_handlers : Map[
         )
       None => []
     }
-    let profile = command.profile.map(p => p.value).unwrap_or(Map([]))
     let options : Json = {
       "label": Json(command.label),
-      "profile": @common.profile_to_json(profile),
       "trackingAuthor": command.trackingAuthor
       .map(Json::string)
       .unwrap_or(Json::null()),
@@ -211,7 +209,6 @@ let p31_p35_handlers : Map[
         command.label,
         command.commands,
         context.probe,
-        profile,
         images=Some(context.images),
         attachments~,
         dry_run=true,
@@ -236,7 +233,6 @@ let p31_p35_handlers : Map[
       command.label,
       command.commands,
       context.probe,
-      profile,
       images=Some(context.images),
       attachments~,
       dry_run~,
@@ -378,13 +374,7 @@ let p31_p35_handlers : Map[
         "stale-diff", "Document changed since diff was created; compare again",
       )
     }
-    diff.diff_geometry(
-      command.itemId,
-      session,
-      layout,
-      context.probe,
-      layout.profile,
-    )
+    diff.diff_geometry(command.itemId, session, layout, context.probe)
   },
   "closeDocxDiff": (context, _session, input) => {
     let command : @proto.CloseDocxDiffRequest = @common.request(input)

@@ -206,15 +206,7 @@ test "R9 P1 #5 frozen row heights cache survives phase-2 retries" {
   for _ in 0..<256 {
     try {
       ignore(
-        s.viewport(
-          "xl/worksheets/sheet1.xml",
-          0.0,
-          1200.0,
-          400.0,
-          160.0,
-          probe,
-          Map([("Calibri", "latin")]),
-        ),
+        s.viewport("xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 160.0, probe),
       )
       completed = true
       break
@@ -299,29 +291,11 @@ test "R9 P2 #7 scrolling to new sparse window invalidates cached grid dimensions
   }
   ignore(probe.add_font(font_bytes, "latin"))
   wb_p25_pump_to(s, 1)
-  ignore(
-    s.viewport(
-      "xl/worksheets/sheet1.xml",
-      0.0,
-      0.0,
-      400.0,
-      160.0,
-      probe,
-      Map([("Calibri", "latin")]),
-    ),
-  )
+  ignore(s.viewport("xl/worksheets/sheet1.xml", 0.0, 0.0, 400.0, 160.0, probe))
   assert_eq(s.grid.unwrap().dimensions.rows.size(61), 14.25)
   wb_p25_pump_to(s, 62)
   ignore(
-    s.viewport(
-      "xl/worksheets/sheet1.xml",
-      0.0,
-      1200.0,
-      400.0,
-      160.0,
-      probe,
-      Map([("Calibri", "latin")]),
-    ),
+    s.viewport("xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 160.0, probe),
   )
   let dims2 = s.grid.unwrap().dimensions
   assert_eq(dims2.rows.size(61), 45.0)

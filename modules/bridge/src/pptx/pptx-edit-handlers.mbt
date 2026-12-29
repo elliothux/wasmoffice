@@ -10,7 +10,6 @@ let edit_handlers : Map[
       command.slide,
       pptx_slide_edit(context.inputs, command.change),
       probe=context.probe,
-      profile=command.profile.value,
     )
   },
   "editPptxObjects": (context, session, input) => {
@@ -19,7 +18,6 @@ let edit_handlers : Map[
       command.revision.value,
       pptx_object_edit(context.inputs, command.change),
       context.probe,
-      command.profile.value,
     )
   },
   "replacePptxObjectImage": (context, _session, input) => {
@@ -58,19 +56,13 @@ let edit_handlers : Map[
       command.revision.value,
       command.text,
       context.probe,
-      command.profile.value,
       candidate_id=command.candidateId.map(value => value.value),
       input_group=command.inputGroup.map(value => value.value),
     )
   },
   "deletePptx": (context, session, input) => {
     let command : @proto.DeletePptxRequest = @common.request(input)
-    session.delete(
-      command.revision.value,
-      command.backward,
-      context.probe,
-      command.profile.value,
-    )
+    session.delete(command.revision.value, command.backward, context.probe)
   },
   "undoPptx": (context, _session, input) => {
     let revision = @common.request_revision(input)
@@ -92,7 +84,6 @@ let edit_handlers : Map[
       command.revision.value,
       command.dateTime,
       context.probe,
-      command.profile.value,
     )
   },
   "followPptxHyperlink": (_context, session, input) => {
@@ -109,7 +100,6 @@ let edit_handlers : Map[
       command.revision.value,
       command.fragment,
       context.probe,
-      command.profile.value,
     )
   },
   "pastePptxObjects": (context, session, input) => {
@@ -118,7 +108,6 @@ let edit_handlers : Map[
       command.revision.value,
       command.fragment,
       context.probe,
-      command.profile.value,
     )
   },
   "objectFragmentImagesPptx": (context, session, input) => {

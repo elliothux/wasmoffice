@@ -3,7 +3,6 @@
 priv struct ShapeCommandRequest {
   revision : @common.RequestInt
   shape : Json
-  profile : Json?
 }
 
 ///|
@@ -66,7 +65,6 @@ fn Context::edit_shape_command(
         word_art.preset,
         word_art.text,
         probe=self.probe,
-        profile=drawing_profile(command.profile),
         images=self.images,
       )
     }
@@ -86,7 +84,6 @@ fn Context::edit_shape_command(
         appearance.lineWidth.value,
         text?=insert.text,
         probe=self.probe,
-        profile=drawing_profile(command.profile),
         images=self.images,
       )
     }
@@ -112,12 +109,10 @@ fn Context::edit_shape_command(
           direction: text_box.direction,
         },
         probe=self.probe,
-        profile=drawing_profile(command.profile),
         images=self.images,
       )
     }
-    "position" =>
-      self.position_drawing(session, revision, shape, command.profile)
+    "position" => self.position_drawing(session, revision, shape)
     "properties" => {
       let drawing : DrawingIdRequest = @common.request(shape)
       let appearance : ShapeAppearanceRequest = @common.request(shape)
@@ -130,7 +125,6 @@ fn Context::edit_shape_command(
         appearance.stroke,
         appearance.lineWidth.value,
         probe=self.probe,
-        profile=drawing_profile(command.profile),
         images=self.images,
       )
     }

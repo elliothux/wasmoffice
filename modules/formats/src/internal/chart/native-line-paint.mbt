@@ -213,14 +213,13 @@ fn line_label(
   text : String,
   style : @layout.TextStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> @layout.TextBlock raise @failure.Failure {
-  let block = probe.text_block(text, style, profile, 14400, false)
+  let block = probe.text_block(text, style, 14400, false)
   let width = probe.shape(
       text,
       style.size,
       "und",
-      primary=line_font(style, probe, profile),
+      primary=line_font(style, probe),
       kerning=style.kerning,
     ).width
   { ..block, widths: [width], }
@@ -230,15 +229,15 @@ fn line_label(
 fn line_font(
   style : @layout.TextStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Int32 raise @failure.Failure {
-  let identity = @layout.font_profile_identity(profile, style.font).unwrap_or_else(() => {
+  let identity = probe
+    .resolve_font_identity(style.font)
+    .unwrap_or_else(() => {
       @failure.reject(
         "missing-font",
         "Missing native chart font: " + style.font,
       )
-    },
-  )
+    })
   probe.font_index(identity)
 }
 
@@ -246,13 +245,12 @@ fn line_font(
 fn line_offset(
   style : @layout.TextStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Double raise @failure.Failure {
   let glyphs = probe.shape(
       "A",
       style.size,
       "und",
-      primary=line_font(style, probe, profile),
+      primary=line_font(style, probe),
     ).glyphs
   guard glyphs is [glyph] else {
     @failure.reject(
@@ -449,15 +447,14 @@ pub fn WorksheetChart::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible~ : @layout.ChartVisibility? = None,
   after_bar3d~ : Bool = false,
   print~ : Bool = false,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   if self.native_surface is Some(surface) {
-    surface.paint(self.data, width, height, probe, profile, visible)
+    surface.paint(self.data, width, height, probe, visible)
   } else if self.native_bar is Some(bar) {
-    bar.paint(self.data, width, height, probe, profile, visible)
+    bar.paint(self.data, width, height, probe, visible)
   } else if self.native_line is Some(line) {
     line.paint(
       if visible is None {
@@ -468,7 +465,6 @@ pub fn WorksheetChart::paint(
       width,
       height,
       probe,
-      profile,
       visible,
       after_bar3d,
       print,
@@ -494,7 +490,6 @@ pub fn WorksheetChart::paint(
       width,
       height,
       probe,
-      profile,
       visible,
       after_bar3d,
     )
@@ -508,7 +503,6 @@ pub fn WorksheetChart::paint(
       width,
       height,
       probe,
-      profile,
       visible,
       after_bar3d,
       print,
@@ -519,7 +513,6 @@ pub fn WorksheetChart::paint(
       width,
       height,
       probe,
-      profile,
       visible,
       after_bar3d,
       print,
@@ -530,7 +523,6 @@ pub fn WorksheetChart::paint(
       width,
       height,
       probe,
-      profile,
       visible~,
       point_colors=Some(self.point_colors),
     )

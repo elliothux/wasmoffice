@@ -1,6 +1,6 @@
 ///|
 /// Public ABI version shared by Wasm and native FFI hosts.
-pub const AbiVersion : Int32 = 19
+pub const AbiVersion : Int32 = 20
 
 ///|
 pub fn abi_version() -> Int32 {
@@ -240,51 +240,6 @@ pub(all) struct SceneSlot {
 ///|
 pub impl ToJson for SceneSlot with fn to_json(self) {
   Json(self.slot.to_double())
-}
-
-///|
-pub fn font_profile(input : Json) -> Map[String, String] raise @failure.Failure {
-  guard input is Object(fields) && fields.length() <= 256 else {
-    @failure.reject(
-      "invalid-operation", "Explicit bounded font profile is required",
-    )
-  }
-  let profile : Map[String, String] = Map([])
-  for key, value in fields {
-    guard value is String(identity) &&
-      key.length() <= 256 &&
-      identity.length() <= 256 else {
-      @failure.reject("invalid-operation", "Invalid font profile")
-    }
-    profile[key] = identity
-  }
-  profile
-}
-
-///|
-pub(all) struct RequestProfile {
-  value : Map[String, String]
-}
-
-///|
-pub extend RequestProfile with @json.FromJson::{from_json}
-
-///|
-pub impl @json.FromJson for RequestProfile with fn from_json(input, path) {
-  let value = font_profile(input) catch {
-    @failure.Failure(message~, ..) =>
-      raise @json.JsonDecodeError((path, message))
-  }
-  { value, }
-}
-
-///|
-pub impl ToJson for RequestProfile with fn to_json(self) {
-  let out : Map[String, Json] = Map([])
-  for k, v in self.value {
-    out[k] = Json(v)
-  }
-  Json(out)
 }
 
 ///|

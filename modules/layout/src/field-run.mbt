@@ -20,7 +20,7 @@ fn LineGroup::measure_field(
   let batch = probe.shape_paragraph(
     value,
     self.style.render_size(),
-    "und",
+    shape_run_language(self.style.language),
     self.font,
     @bidi.process(value),
     geometry~,

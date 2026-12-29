@@ -153,7 +153,6 @@ pub fn Session::insert_ink(
   page : Int32,
   stroke : InkStroke,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   let frame = self.ink_page(revision, layout, page)
@@ -235,7 +234,6 @@ pub fn Session::insert_ink(
   let candidate = @layout.paginate(
     probe,
     self.flow_from(prepared.document),
-    profile,
     images,
   )
   guard candidate.diagnostics.is_empty() else {

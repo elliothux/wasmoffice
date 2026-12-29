@@ -404,6 +404,7 @@ fn Session::apply_numbering(
           spacing: character.spacing,
           kerning: character.kerning_mode(),
           fontLeading: true,
+          language: character.language,
         },
       }),
     }

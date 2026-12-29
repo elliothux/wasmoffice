@@ -4,7 +4,6 @@ fn paint_slide(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   tile_sizes : Map[String, (Int32, Int32)],
   parts~ : Array[(String, Array[@layout.PositionedPrimitive])]? = None,
   cache~ : PaintReuse? = None,
@@ -31,7 +30,7 @@ fn paint_slide(
   if cache is Some(cache) {
     cache.next = Array::make(visible.length(), None)
   }
-  for index, object in fit_diagram_text(visible, probe, profile) {
+  for index, object in fit_diagram_text(visible, probe) {
     if object.kind == "group" {
       continue
     }
@@ -72,12 +71,7 @@ fn paint_slide(
       cache.reused += 1
       continue
     }
-    let table_preview = object.table_preview(
-      geometry,
-      probe,
-      profile,
-      missing_glyphs~,
-    )
+    let table_preview = object.table_preview(geometry, probe, missing_glyphs~)
     let (object, geometry) = if table_preview is Some((table, bounds)) {
       ({ ..object, table: Some(table), geometry: Some(bounds), }, bounds)
     } else {
@@ -120,12 +114,7 @@ fn paint_slide(
         ),
       )
     } else if object.chart is Some(chart) {
-      let commands = chart.paint(
-        geometry.width,
-        geometry.height,
-        probe,
-        profile,
-      )
+      let commands = chart.paint(geometry.width, geometry.height, probe)
       for command in commands {
         if command is @layout.Text(text) {
           units += text.runs.fold(init=0, (sum, run) => {
@@ -141,7 +130,6 @@ fn paint_slide(
       let transforms = Map([])
       let (commands, lines, warnings, glyphs) = object.paint_table(
         probe,
-        profile,
         transforms~,
         missing_glyphs~,
         render_approximations?,
@@ -190,7 +178,7 @@ fn paint_slide(
           )
         }
         primitives.append(
-          positioned_picture_metafile(file, object, geometry, probe, profile),
+          positioned_picture_metafile(file, object, geometry, probe),
         )
       } else if ["image", "ole"].contains(object.kind) &&
         object.image is Some(_) {
@@ -345,7 +333,6 @@ fn paint_slide(
         object,
         geometry,
         probe,
-        profile,
         missing_glyphs~,
       ) catch {
         @failure.Failure(code="layout-overflow", message~, ..) =>

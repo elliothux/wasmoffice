@@ -20,7 +20,7 @@ All four formats encode `FlatSceneBuffer` directly in MoonBit (semantic node IDs
 
 ## Multi-Language & Ecosystem Roadmap
 
-- **Completed core & ecosystem baseline (`0.0.5`)**: P0–P54 have delivered their declared scopes (17 npm packages, ABI `19`).
+- **Completed core & ecosystem baseline (`0.0.6`)**: P0–P55 and R4 have delivered their declared scopes (21 npm packages, 9 public MoonBit modules, ABI `20`).
 - P25–P31 cover large sheets, unified APIs, headless rendering, extraction, runtime embedding, npm distribution, and viewport interaction.
 - P32–P39 cover markup import, templates, atomic edits and plugins, diff, AI review, native C ABI/CLI (P37), Rust `tiny-skia` rasterizer (P38), and Agent tools/MCP/Copilot (P39).
 - P40–P45 cover host OCR/proofing/citation providers, PDF signatures, 5 on-demand external importers (23 formats), custom functions & objects, multi-language C ABI bindings, and `<wasmoffice-editor>` client adapter research (GPUI/Flutter deferred).

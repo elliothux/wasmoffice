@@ -44,14 +44,13 @@ fn Session::insert_word_art(
   preset : String,
   text : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let slide = self.current()
   let id = self.next_object_identity()
   let identity = slide.tree.part + "#" + id
   let initial = word_art_markup(id, preset, text, 0, 0, 354.6, 72.7)
   let (trial, _) = self.prepare(slide, [object_insertion(slide.tree, initial)])
-  let geometry = resize_text_frame(trial.object(identity), probe, profile)
+  let geometry = resize_text_frame(trial.object(identity), probe)
   let markup = word_art_markup(
     id,
     preset,
@@ -76,7 +75,6 @@ fn Session::insert_word_art(
       focus: text.length(),
     },
     probe~,
-    profile~,
   )
   self.object_sequence = number(id, 1, 4294967295).to_int64() + 1
   self.query()

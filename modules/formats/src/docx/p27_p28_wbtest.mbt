@@ -131,9 +131,7 @@ test "inspect_full reports measured counts, real metadata, uncomputed pages, pro
   let rev_before = session.revision
   let history_before = session.history.length()
   let selection_before = session.selection
-  let report = session.inspect_full(
-    profile=Map::from_array([("Liberation Sans", "preview-sans")]),
-  )
+  let report = session.inspect_full()
   assert_eq(session.revision, rev_before)
   assert_eq(session.history.length(), history_before)
   assert_true(session.selection == selection_before)
@@ -184,9 +182,7 @@ test "inspect_full reports measured counts, real metadata, uncomputed pages, pro
   assert_eq(caps.length(), 6)
   // Protect document and verify inspect_full reflects denied edit capability without mutating on inspect.
   ignore(session.set_document_protection(session.revision, true, "", b""))
-  let protected_report = session.inspect_full(
-    profile=Map::from_array([("Liberation Sans", "preview-sans")]),
-  )
+  let protected_report = session.inspect_full()
   guard protected_report
     is {
       "protection": { "readOnly": true, "documentProtection": true, .. },
@@ -210,8 +206,6 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   defer session.close()
   let probe = p27_load_probe()
   defer probe.close()
-  let exact_profile = Map::from_array([("Liberation Sans", "preview-sans")])
-  let fallback_profile = Map::from_array([("*", "preview-sans")])
   let rev_before = session.revision
   let hist_before = session.history.length()
   let sel_before = session.selection
@@ -219,7 +213,6 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   // Render page 2 only.
   let (meta, scene) = session.render_target(
     2,
-    profile=exact_profile,
     transparent=true,
     strict_fonts=true,
     probe~,
@@ -251,7 +244,6 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   // Rect clip and translation.
   let (rect_meta, rect_scene) = session.render_target(
     1,
-    profile=exact_profile,
     rect=(10.0, 20.0, 120.0, 80.0),
     probe~,
   )
@@ -272,7 +264,6 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   // Empty intersection handles cleanly.
   let (empty_meta, empty_scene) = session.render_target(
     1,
-    profile=exact_profile,
     rect=(5000.0, 5000.0, 50.0, 50.0),
     probe~,
   )
@@ -284,7 +275,7 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   assert_eq(eh, 0.0)
   // Invalid page rejects.
   let mut bad_page = false
-  ignore(session.render_target(3, profile=exact_profile, probe~)) catch {
+  ignore(session.render_target(3, probe~)) catch {
     @failure.Failure(code~, ..) => {
       assert_eq(code, "invalid-operation")
       bad_page = true
@@ -293,30 +284,54 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   assert_true(bad_page)
   // Invalid rect rejects.
   let mut bad_rect = false
-  ignore(
-    session.render_target(
-      1,
-      profile=exact_profile,
-      rect=(0.0, 0.0, -5.0, 10.0),
-      probe~,
-    ),
-  ) catch {
+  ignore(session.render_target(1, rect=(0.0, 0.0, -5.0, 10.0), probe~)) catch {
     @failure.Failure(code~, ..) => {
       assert_eq(code, "invalid-operation")
       bad_rect = true
     }
   }
   assert_true(bad_rect)
-  // strict_fonts rejects wildcard substitution.
+  // strict_fonts rejects fallback substitution when only a non-matching font family is loaded.
+  let sub_session = p27_build_package(
+    Map::from_array([
+      (
+        "[Content_Types].xml",
+        @utf8.encode(
+          "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+          "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+          "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+          "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
+          "</Types>",
+        ),
+      ),
+      (
+        "_rels/.rels",
+        @utf8.encode(
+          "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+          "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
+          "</Relationships>",
+        ),
+      ),
+      (
+        "word/document.xml",
+        @utf8.encode(
+          "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" +
+          "<w:p><w:r><w:rPr><w:rFonts w:ascii=\"MissingFamily\" w:hAnsi=\"MissingFamily\"/></w:rPr><w:t>Fallback check</w:t></w:r></w:p>" +
+          "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr>" +
+          "</w:body></w:document>",
+        ),
+      ),
+    ]),
+  )
+  defer sub_session.close()
+  let sub_probe = @layout.TextProbe::new()
+  defer sub_probe.close()
+  let fallback_bytes = @fs.read_file_to_bytes(
+    "../../examples/web-sdk/fonts/LiberationSans-Regular.ttf",
+  )
+  ignore(sub_probe.add_font(fallback_bytes, "preview-fallback"))
   let mut strict_rejected = false
-  ignore(
-    session.render_target(
-      1,
-      profile=fallback_profile,
-      strict_fonts=true,
-      probe~,
-    ),
-  ) catch {
+  ignore(sub_session.render_target(1, strict_fonts=true, probe=sub_probe)) catch {
     @failure.Failure(code~, ..) => {
       assert_eq(code, "missing-font")
       strict_rejected = true
@@ -324,11 +339,10 @@ test "render_target renders single page FlatSceneBuffer, clips rect, enforces st
   }
   assert_true(strict_rejected)
   // Non-strict records fontSubstitutions.
-  let (sub_meta, _) = session.render_target(
+  let (sub_meta, _) = sub_session.render_target(
     1,
-    profile=fallback_profile,
     strict_fonts=false,
-    probe~,
+    probe=sub_probe,
   )
   guard sub_meta is { "fontSubstitutions": Array(sub_list), .. } else {
     fail("Expected fontSubstitutions")
@@ -643,8 +657,7 @@ test "Wave 1 A-02 cold-start image mapping, A-08 cached cursor, A-09 committed d
   let probe = p27_load_probe()
   defer probe.close()
   let images = @layout.Images::new()
-  let profile = Map([("*", "preview-sans")])
-  let (meta, scene) = session.render_target(1, profile~, probe~, images~)
+  let (meta, scene) = session.render_target(1, probe~, images~)
   assert_true(!scene.is_empty())
   guard meta is { "images": Array(rendered_imgs), .. } &&
     rendered_imgs is [String(identity), ..] else {
@@ -683,9 +696,9 @@ test "Wave 1 A-02 cold-start image mapping, A-08 cached cursor, A-09 committed d
   assert_true(session.display_document().source().contains("UNCOMMITTED_IME"))
   let blocks_during_ime = session.extract_blocks(start_index=0, limit=20)
   assert_false(blocks_during_ime.stringify().contains("UNCOMMITTED_IME"))
-  let inspect_during_ime = session.inspect_full(profile~)
+  let inspect_during_ime = session.inspect_full()
   assert_false(inspect_during_ime.stringify().contains("UNCOMMITTED_IME"))
-  let (meta_ime, _) = session.render_target(1, profile~, probe~, images~)
+  let (meta_ime, _) = session.render_target(1, probe~, images~)
   assert_eq(meta_ime, meta)
   ignore(session.cancel_composition(rev, comp_id))
 

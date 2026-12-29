@@ -33,6 +33,47 @@ function buildMaskedClientFrame(
   return out;
 }
 
+function createCloseCodeWaiter() {
+  const closeCodes: number[] = [];
+  const waiters = new Map<number, Array<() => void>>();
+  return {
+    closeCodes,
+    record(code: number): void {
+      closeCodes.push(code);
+      const pending = waiters.get(code);
+      if (pending) {
+        waiters.delete(code);
+        for (const resolve of pending) resolve();
+      }
+    },
+    waitFor(code: number, timeoutMs = 5_000): Promise<void> {
+      if (closeCodes.includes(code)) return Promise.resolve();
+      return new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const list = waiters.get(code);
+          if (list) {
+            const idx = list.indexOf(onMatch);
+            if (idx >= 0) list.splice(idx, 1);
+            if (list.length === 0) waiters.delete(code);
+          }
+          reject(
+            new Error(
+              `Timed out waiting for WS close code ${code}; received [${closeCodes.join(", ")}]`,
+            ),
+          );
+        }, timeoutMs);
+        const onMatch = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const existing = waiters.get(code);
+        if (existing) existing.push(onMatch);
+        else waiters.set(code, [onMatch]);
+      });
+    },
+  };
+}
+
 describe("RFC 6455 WebSocket server", () => {
   test("rejects duplicate attach on the same path", async () => {
     const httpServer = createServer();
@@ -74,7 +115,7 @@ describe("RFC 6455 WebSocket server", () => {
 
   test("handles fragmented binary frames, ping/pong, and rejects unmasked client frames", async () => {
     const received: Uint8Array[] = [];
-    const closeCodes: number[] = [];
+    const closeWaiter = createCloseCodeWaiter();
     const ws = createWebSocketServer({
       maxFrameBytes: 1024,
       onConnection: (conn) => {
@@ -85,7 +126,7 @@ describe("RFC 6455 WebSocket server", () => {
           }
         });
         conn.onClose((code) => {
-          closeCodes.push(code);
+          closeWaiter.record(code);
         });
       },
     });
@@ -194,8 +235,8 @@ describe("RFC 6455 WebSocket server", () => {
           `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
         );
       });
-      await new Promise((r) => setTimeout(r, 30));
-      expect(closeCodes.includes(1002)).toBe(true);
+      await closeWaiter.waitFor(1002);
+      expect(closeWaiter.closeCodes.includes(1002)).toBe(true);
     } finally {
       await ws.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
@@ -203,12 +244,12 @@ describe("RFC 6455 WebSocket server", () => {
   });
 
   test("disconnects slow consumers cleanly when send queue exceeds limit", async () => {
-    const closeCodes: number[] = [];
+    const closeWaiter = createCloseCodeWaiter();
     const ws = createWebSocketServer({
       maxFrameBytes: 4096,
       maxSendQueueBytes: 512,
       onConnection: (conn) => {
-        conn.onClose((code) => closeCodes.push(code));
+        conn.onClose((code) => closeWaiter.record(code));
         // Push more than maxSendQueueBytes synchronously in one tick.
         const chunk = new Uint8Array(400);
         conn.sendBinary(chunk);
@@ -221,8 +262,8 @@ describe("RFC 6455 WebSocket server", () => {
       await new Promise<void>((resolve) => {
         client.addEventListener("close", () => resolve());
       });
-      await new Promise((r) => setTimeout(r, 20));
-      expect(closeCodes.includes(1008)).toBe(true);
+      await closeWaiter.waitFor(1008);
+      expect(closeWaiter.closeCodes.includes(1008)).toBe(true);
     } finally {
       await ws.close();
     }

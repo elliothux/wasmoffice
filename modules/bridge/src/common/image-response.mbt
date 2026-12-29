@@ -153,3 +153,25 @@ pub fn image_header_window(
     verified=verify.map(check => check(source)).unwrap_or(false),
   )
 }
+
+///|
+/// Return an encoded PNG `image_response` for a cached `bmp:` glyph key after
+/// re-validating `FontBudget` and PNG `IHDR` bounds.
+pub fn bitmap_glyph_response(
+  output : OutputBytes,
+  probe : @layout.TextProbe,
+  key : String,
+) -> Json raise @failure.Failure {
+  match probe.validated_bitmap_glyph(key) {
+    Ok(Some((_, _, png_bytes))) =>
+      image_response(output, png_bytes, None, identity=key)
+    Ok(None) =>
+      @failure.reject("missing-image", "Unknown bitmap glyph key", part=key)
+    Err(code) =>
+      @failure.reject(
+        code,
+        "Bitmap glyph failed budget or PNG validation",
+        part=key,
+      )
+  }
+}

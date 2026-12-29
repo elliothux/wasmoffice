@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from wasmoffice import (
     DocumentSession,
     EXPECTED_ABI_VERSION,
     EXPECTED_SDK_VERSION,
+    FileRangeReader,
     InputError,
     InvalidArgumentError,
     LibraryError,
@@ -36,15 +38,53 @@ from wasmoffice import (
 from wasmoffice._native import FormatCode, load_native_library, reset_library_cache
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_LIB = REPO_ROOT / "modules" / "ffi-native" / "_build" / "native" / "release" / "libwasmoffice_native.so"
+
+
+def _shared_lib_spec() -> tuple[str, str]:
+    if sys.platform == "darwin":
+        return "libwasmoffice_native.dylib", ".dylib"
+    if sys.platform.startswith("win"):
+        return "wasmoffice_native.dll", ".dll"
+    return "libwasmoffice_native.so", ".so"
+
+
+DEFAULT_LIB_NAME, SHARED_LIB_SUFFIX = _shared_lib_spec()
+DEFAULT_LIB = REPO_ROOT / "modules" / "ffi-native" / "_build" / "native" / "release" / DEFAULT_LIB_NAME
 
 
 def _native_lib() -> Path:
     env = os.environ.get("WASMOFFICE_NATIVE_LIB")
     candidate = Path(env) if env else DEFAULT_LIB
     if not candidate.is_file():
-        pytest.skip(f"Native library not yet built: {candidate}")
+        pytest.fail(f"Native library not built: {candidate}")
     return candidate
+
+
+def _compile_stub_shared_lib(stub_c: Path, stub_lib: Path) -> None:
+    if sys.platform.startswith("win"):
+        for compiler in ("cl", "gcc", "clang"):
+            resolved = shutil.which(compiler)
+            if resolved is None:
+                continue
+            if compiler == "cl":
+                cmd = [resolved, "/nologo", "/LD", f"/Fe:{stub_lib}", str(stub_c)]
+            else:
+                cmd = [resolved, "-shared", "-o", str(stub_lib), str(stub_c)]
+            subprocess.run(cmd, check=True)
+            return
+        pytest.fail("No C compiler found on PATH (expected cl, gcc, or clang) to compile bad-ABI stub")
+
+    for compiler in ("cc", "clang", "gcc"):
+        resolved = shutil.which(compiler)
+        if resolved is None:
+            continue
+        if sys.platform == "darwin":
+            cmd = [resolved, "-dynamiclib", "-o", str(stub_lib), str(stub_c)]
+        else:
+            cmd = [resolved, "-shared", "-fPIC", "-o", str(stub_lib), str(stub_c)]
+        subprocess.run(cmd, check=True)
+        return
+    pytest.fail("No C compiler found on PATH (expected cc, clang, or gcc) to compile bad-ABI stub")
 
 
 def test_parse_range_required_64bit_and_bounds() -> None:
@@ -64,7 +104,7 @@ def test_parse_range_required_64bit_and_bounds() -> None:
 
 def test_missing_library_and_abi_mismatch_fail_immediately(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     reset_library_cache()
-    missing = tmp_path / "does-not-exist.so"
+    missing = tmp_path / f"does-not-exist{SHARED_LIB_SUFFIX}"
     with pytest.raises(LibraryError):
         open_document(b"fake", format="docx", library_path=missing)
 
@@ -75,28 +115,33 @@ def test_missing_library_and_abi_mismatch_fail_immediately(tmp_path: Path, monke
 
     # Compile a tiny stub shared library returning wrong ABI version (99).
     stub_c = tmp_path / "bad_abi.c"
-    stub_so = tmp_path / "libbad_abi.so"
+    stub_lib = tmp_path / f"libbad_abi{SHARED_LIB_SUFFIX}"
     stub_c.write_text(
-        """
+        f"""
 #include <stddef.h>
 #include <stdint.h>
-int32_t wasmoffice_abi_version(void) { return 99; }
-const char *wasmoffice_sdk_version(void) { return "0.0.5"; }
-int32_t wasmoffice_init(void) { return 0; }
-int32_t wasmoffice_context_new(int32_t f, void **o) { *o = NULL; return 1; }
-int32_t wasmoffice_context_close(void *c) { return 0; }
-void wasmoffice_context_free(void *c) {}
-int32_t wasmoffice_context_is_closed(const void *c) { return 1; }
-int32_t wasmoffice_add_font(void *c, const uint8_t *fp, size_t fl, const uint8_t *ip, size_t il, void *out) { return 1; }
-int32_t wasmoffice_call(void *c, const uint8_t *rp, size_t rl, const void *att, size_t ac, void *out) { return 1; }
-int32_t wasmoffice_take_output(void *c, int32_t slot, void *out, int32_t *found) { return 1; }
-int32_t wasmoffice_last_error(const void *c, const uint8_t **ptr, size_t *len) { return 1; }
-void wasmoffice_bytes_free(void *b) {}
+#ifdef _WIN32
+#define WO_EXPORT __declspec(dllexport)
+#else
+#define WO_EXPORT __attribute__((visibility("default")))
+#endif
+WO_EXPORT int32_t wasmoffice_abi_version(void) {{ return 99; }}
+WO_EXPORT const char *wasmoffice_sdk_version(void) {{ return "{EXPECTED_SDK_VERSION}"; }}
+WO_EXPORT int32_t wasmoffice_init(void) {{ return 0; }}
+WO_EXPORT int32_t wasmoffice_context_new(int32_t f, void **o) {{ *o = NULL; return 1; }}
+WO_EXPORT int32_t wasmoffice_context_close(void *c) {{ return 0; }}
+WO_EXPORT void wasmoffice_context_free(void *c) {{}}
+WO_EXPORT int32_t wasmoffice_context_is_closed(const void *c) {{ return 1; }}
+WO_EXPORT int32_t wasmoffice_add_font(void *c, const uint8_t *fp, size_t fl, const uint8_t *ip, size_t il, void *out) {{ return 1; }}
+WO_EXPORT int32_t wasmoffice_call(void *c, const uint8_t *rp, size_t rl, const void *att, size_t ac, void *out) {{ return 1; }}
+WO_EXPORT int32_t wasmoffice_take_output(void *c, int32_t slot, void *out, int32_t *found) {{ return 1; }}
+WO_EXPORT int32_t wasmoffice_last_error(const void *c, const uint8_t **ptr, size_t *len) {{ return 1; }}
+WO_EXPORT void wasmoffice_bytes_free(void *b) {{}}
 """.lstrip()
     )
-    subprocess.run(["gcc", "-shared", "-fPIC", "-o", str(stub_so), str(stub_c)], check=True)
+    _compile_stub_shared_lib(stub_c, stub_lib)
     with pytest.raises(LibraryError, match="ABI mismatch"):
-        create_document("docx", library_path=stub_so)
+        create_document("docx", library_path=stub_lib)
 
 
 def test_atomic_save_preserves_original_on_failure(tmp_path: Path) -> None:
@@ -269,10 +314,118 @@ class _OversizedReader:
         raise AssertionError("Should reject oversized reader before reading")
 
 
+class _TrackingSparseReader:
+    def __init__(self, size: int, *, cancel_on_read: CancelToken | None = None, short_read: bool = False) -> None:
+        self._size = size
+        self._cancel_on_read = cancel_on_read
+        self._short_read = short_read
+        self.requests: list[tuple[int, int]] = []
+
+    def __len__(self) -> int:
+        return self._size
+
+    def read_at(self, offset: int, length: int) -> bytes:
+        self.requests.append((offset, length))
+        if self._cancel_on_read is not None:
+            self._cancel_on_read.cancel()
+            return b"\x00" * min(length, 16)
+        if self._short_read:
+            return b""
+        if offset < 0 or offset > self._size or length > self._size - offset:
+            raise InputError("Out of bounds range read", code="truncated-source")
+        data = bytearray(length)
+        if offset == 0 and length >= 4:
+            data[0:4] = b"PK\x03\x04"
+        # Return valid EOCD signature when tail is queried near the >4 GiB boundary.
+        if offset + length >= self._size and length >= 22:
+            data[-22:-18] = b"PK\x05\x06"
+        return bytes(data)
+
+
+def test_range_reader_64bit_sparse_short_oob_cancel_and_preservation(tmp_path: Path) -> None:
+    lib = _native_lib()
+
+    # 1. Real >4 GiB sparse file via truncate (zero allocated bulk blocks).
+    sparse_size = 5_000_000_000
+    sparse_path = tmp_path / "sparse-5gib.bin"
+    marker = b"HI_OFFSET_64BIT!"
+    marker_off = sparse_size - len(marker)
+    with sparse_path.open("wb+") as fh:
+        fh.truncate(sparse_size)
+        fh.seek(marker_off)
+        fh.write(marker)
+    try:
+        with FileRangeReader(sparse_path) as reader:
+            assert len(reader) == sparse_size
+            assert reader.read_at(marker_off, len(marker)) == marker
+            # Out-of-bounds and negative range checks
+            with pytest.raises(InputError):
+                reader.read_at(sparse_size, 1)
+            with pytest.raises(InputError):
+                reader.read_at(sparse_size - 4, 8)
+            with pytest.raises(InvalidArgumentError):
+                reader.read_at(-1, 4)
+            with pytest.raises(InvalidArgumentError):
+                reader.read_at(0, -1)
+            with pytest.raises(BudgetExceededError):
+                reader.read_at(0, 64 * 1024 * 1024 + 1)
+    finally:
+        sparse_path.unlink(missing_ok=True)
+
+    # BytesRangeReader OOB checks
+    mem_reader = BytesRangeReader(b"0123456789")
+    with pytest.raises(InputError):
+        mem_reader.read_at(10, 1)
+    with pytest.raises(InputError):
+        mem_reader.read_at(8, 4)
+    with pytest.raises(InvalidArgumentError):
+        mem_reader.read_at(-1, 1)
+    # BytesRangeReader checks bounds before the 64 MiB cap (FileRangeReader above covers >64 MiB in-bounds).
+    with pytest.raises(InputError):
+        mem_reader.read_at(0, 64 * 1024 * 1024 + 1)
+
+    # 2. >4 GiB logical offset passed end-to-end through inspect()
+    huge_reader = _TrackingSparseReader(sparse_size)
+    report = inspect(huge_reader, mode="quick", filename="huge.docx", library_path=lib)
+    assert isinstance(report, dict)
+    assert any(off >= (1 << 32) for off, _ in huge_reader.requests), (
+        f"Expected at least one >4 GiB logical offset request, got: {huge_reader.requests}"
+    )
+
+    # 3. Short read / unexpected EOF fails cleanly with InputError
+    short_reader = _TrackingSparseReader(1024, short_read=True)
+    with pytest.raises(InputError, match="Unexpected EOF"):
+        open_document(short_reader, format="pdf", library_path=lib)
+
+    # 4. Mid-transfer cancel during inspect stops cleanly with CancelledError
+    mid_cancel = CancelToken()
+    cancelling_reader = _TrackingSparseReader(sparse_size, cancel_on_read=mid_cancel)
+    with pytest.raises(CancelledError):
+        inspect(cancelling_reader, mode="quick", filename="huge.docx", cancel=mid_cancel, library_path=lib)
+    assert len(cancelling_reader.requests) >= 1
+
+    # 5. Original file bytes preserved on read-only inspect, failed overwrite, and stale revision save
+    orig_pdf = tmp_path / "original.pdf"
+    with create_document("pdf", library_path=lib) as s:
+        pdf_bytes = s.save_bytes(0)
+    orig_pdf.write_bytes(pdf_bytes)
+    _ = inspect(orig_pdf, mode="quick", library_path=lib)
+    assert orig_pdf.read_bytes() == pdf_bytes
+    with open_document(orig_pdf, library_path=lib) as s:
+        with pytest.raises(InvalidArgumentError):
+            s.save_to(orig_pdf, revision=0, force=True)
+    assert orig_pdf.read_bytes() == pdf_bytes
+    with pytest.raises(InvalidArgumentError):
+        with create_document("pdf", library_path=lib) as s:
+            s.save_to(orig_pdf, revision=0, force=False)
+    assert orig_pdf.read_bytes() == pdf_bytes
+    assert [p for p in tmp_path.iterdir() if ".tmp" in p.name] == []
+
+
 def test_negative_mypy_rejects_mismatched_command_result() -> None:
-    mypy_bin = Path("/opt/pipx/bin/mypy")
-    if not mypy_bin.is_file():
-        pytest.skip("mypy not installed")
+    mypy_path = shutil.which("mypy")
+    if mypy_path is None:
+        pytest.fail("mypy not found on PATH")
     with tempfile.TemporaryDirectory(prefix="wasmoffice-mypy-neg-") as tmp:
         bad = Path(tmp) / "bad_usage.py"
         bad.write_text(
@@ -285,7 +438,7 @@ def test_negative_mypy_rejects_mismatched_command_result() -> None:
         env = dict(os.environ)
         env["MYPYPATH"] = str(REPO_ROOT / "bindings" / "python" / "src")
         proc = subprocess.run(
-            [str(mypy_bin), "--strict", str(bad)],
+            [mypy_path, "--strict", str(bad)],
             env=env,
             capture_output=True,
             text=True,

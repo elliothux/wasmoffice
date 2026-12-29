@@ -1,4 +1,8 @@
-import type { Canvas2D } from "./canvas-context.js";
+import {
+  canvasUnavailableError,
+  type Canvas2D,
+  type CanvasBacking,
+} from "./canvas-context.js";
 import type {
   DrawingBatch,
   DrawingRegion,
@@ -10,6 +14,7 @@ import type {
   PdfGlyphCommand,
 } from "@wasmoffice/wasm/abi/drawing";
 import type { ShapeBatch } from "@wasmoffice/wasm/abi/shape";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import { drawingLayerCount } from "@wasmoffice/wasm/engine-source";
 import {
   replayDrawing,
@@ -50,6 +55,7 @@ import {
   strokeRectangle,
 } from "./drawing-path.js";
 export type CanvasRasterMode = "integer" | "fractional" | "pdf";
+const MAX_STATE_STACK_DEPTH = 128;
 
 /** One renderer per core session. Platform resources never cross sessions. */
 export class CanvasRenderer {
@@ -153,7 +159,7 @@ export class CanvasRenderer {
       }
     }
   }
-  private readonly layers: OffscreenCanvas[] = [];
+  private readonly layers: CanvasBacking[] = [];
   private usedLayers = 0;
   private drawCommands(
     context: Canvas2D,
@@ -204,6 +210,14 @@ export class CanvasRenderer {
       chartClip: DrawRect | "transform" | undefined;
     }[] = [];
     const saveScope = (chartClip?: DrawRect | "transform") => {
+      if (clips >= MAX_STATE_STACK_DEPTH)
+        throw new DocumentError(
+          "limit-exceeded",
+          `Raster state stack depth exceeds ${MAX_STATE_STACK_DEPTH}`,
+          "",
+          -1,
+          "draw",
+        );
       context.save();
       clips++;
       styles.push({
@@ -511,6 +525,24 @@ export class CanvasRenderer {
             index += consumed;
             break;
           }
+          case "bitmapGlyph": {
+            if (command.opacity <= 0) break;
+            const img = images.get(command.image.key);
+            if (!img) break;
+            context.save();
+            context.globalAlpha =
+              context.globalAlpha * style.fillAlpha * command.opacity;
+            context.imageSmoothingEnabled = command.image.interpolate !== false;
+            context.drawImage(
+              img,
+              command.image.x,
+              command.image.y,
+              command.image.width,
+              command.image.height,
+            );
+            context.restore();
+            break;
+          }
           case "style":
             style = command.style;
             applyDrawingStyle(context, style);
@@ -695,14 +727,25 @@ export class CanvasRenderer {
       this.layers[i]!.width = 0;
       this.layers[i]!.height = 0;
     }
-    const canvas = canvasForLayer(this.layers[depth], readPixels);
-    this.layers[depth] = canvas;
-    this.usedLayers = Math.max(this.usedLayers, depth + 1);
+    const doc =
+      "ownerDocument" in context.canvas
+        ? context.canvas.ownerDocument
+        : undefined;
+    let canvas = canvasForLayer(this.layers[depth], readPixels, doc);
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
+    let target = canvas.getContext("2d");
+    if (!target) {
+      canvas.width = canvas.height = 0;
+      canvas = canvasForLayer(undefined, readPixels, doc);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      target = canvas.getContext("2d");
+    }
+    if (!target) throw canvasUnavailableError("Layer canvas is unavailable");
+    this.layers[depth] = canvas;
+    this.usedLayers = Math.max(this.usedLayers, depth + 1);
     this.layerPixels = pixels - this.basePixels;
-    const target = canvas.getContext("2d");
-    if (!target) throw new Error("Layer canvas is unavailable");
     target.resetTransform();
     target.clearRect(0, 0, width, height);
     target.setTransform(matrix);

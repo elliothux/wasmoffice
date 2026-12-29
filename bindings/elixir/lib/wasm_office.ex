@@ -1,9 +1,9 @@
 defmodule WasmOffice do
-  @moduledoc "Elixir dirty-CPU NIF SDK for the WasmOffice native C ABI (ABI 19)."
+  @moduledoc "Elixir dirty-CPU NIF SDK for the WasmOffice native C ABI (ABI 20)."
   alias WasmOffice.{Error, Native, Session}
 
-  @expected_sdk_version "0.0.5"
-  @expected_abi_version 19
+  @expected_sdk_version "0.0.6"
+  @expected_abi_version 20
 
   @formats %{
     inspect: 0,

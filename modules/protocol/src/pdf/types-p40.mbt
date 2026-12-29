@@ -23,7 +23,6 @@ pub(all) struct ApplyPdfOcrLayerRequest {
   revision : @common.RequestInt
   pageId : String
   items : Array[PdfOcrItemInput]
-  profile : @common.RequestProfile
   language : String?
 }
 

@@ -101,13 +101,12 @@ export class SpreadsheetCanvas extends CanvasSurface {
     fromRevision: number,
     toRevision: number,
     sheets: string[],
-    profile: Record<string, string>,
   ): void {
-    const fromKey = JSON.stringify([fromRevision, sheets, profile]);
+    const fromKey = JSON.stringify([fromRevision, sheets]);
     if (this.prepared?.client === client && this.prepared.key === fromKey) {
       this.prepared = {
         client,
-        key: JSON.stringify([toRevision, sheets, profile]),
+        key: JSON.stringify([toRevision, sheets]),
       };
     }
   }
@@ -116,13 +115,12 @@ export class SpreadsheetCanvas extends CanvasSurface {
     client: XlsxClient,
     revision: number,
     sheets: string[],
-    profile: Record<string, string>,
     signal?: AbortSignal,
     zoom = 1,
   ): Promise<void> {
     signal?.throwIfAborted();
     const imageScale = (zoom * 96 * window.devicePixelRatio) / 72;
-    const key = JSON.stringify([revision, sheets, profile]);
+    const key = JSON.stringify([revision, sheets]);
     if (
       this.prepared?.client === client &&
       this.prepared.key === key &&
@@ -136,7 +134,6 @@ export class SpreadsheetCanvas extends CanvasSurface {
             operation: "prepareXlsxPictures",
             revision,
             sheets,
-            profile,
             known: this.knownPictures(imageScale),
             print: this.mode === "print",
             imageScale,

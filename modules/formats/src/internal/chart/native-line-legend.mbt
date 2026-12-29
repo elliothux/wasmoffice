@@ -18,7 +18,6 @@ fn NativeLine::layout_legend(
   frame : (Double, Double),
   plot_height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> NativeLineLegendLayout raise @failure.Failure {
   let text = if self.point_legend {
     { ..self.legend_text, size: (self.legend_text.size * 2).round() / 2, }
@@ -27,9 +26,9 @@ fn NativeLine::layout_legend(
   }
   fn label(value : String) -> @layout.TextBlock raise @failure.Failure {
     if self.legend_bottom {
-      line_value_label(value, text, probe, profile)
+      line_value_label(value, text, probe)
     } else {
-      line_label(value, text, probe, profile)
+      line_label(value, text, probe)
     }
   }
   let (labels, styles) = if data.legend == "none" {
@@ -95,7 +94,7 @@ fn NativeLine::layout_legend(
       (if self.legend_bottom { 1.0 } else { labels.length().to_double() }),
     }
   }
-  let font = probe.font_info()[line_font(text, probe, profile)]
+  let font = probe.font_info()[line_font(text, probe)]
   // Native capacity excludes descent, but rows retain their full line height.
   let row_capacity = (row_height -
   font.descent.to_double().abs() * text.size / font.upem.to_double()).max(1)
@@ -109,9 +108,7 @@ fn NativeLine::layout_legend(
   } else {
     let columns = (frame.0 * 0.9 / entry_width).floor().to_int().max(1)
     let title_height = self.title
-      .map(title => {
-        line_value_label(title.text, title.style, probe, profile).height
-      })
+      .map(title => line_value_label(title.text, title.style, probe).height)
       .unwrap_or(0)
     (columns, (frame.1 - title_height) * 0.6, columns.to_double() * entry_width)
   }

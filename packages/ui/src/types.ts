@@ -1,6 +1,10 @@
 import type { ReactNode, Ref } from "react";
 import type { EngineHandle } from "@wasmoffice/wasm";
-import type { EditorResourceInput } from "@wasmoffice/wasm/assets";
+import type {
+  BrowserEditorResources,
+  EditorResourceInput,
+  FontPolicyControlRequest,
+} from "@wasmoffice/wasm/assets";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type {
   EditorOutput,
@@ -11,6 +15,8 @@ import type { EditorController, UiSnapshot } from "./controller.js";
 import type { MessageKey } from "./messages.js";
 import type { RibbonAction } from "./ribbon.js";
 import type { CommandDefinition, EditorCommandApi } from "./commands.js";
+import type { CreateEditableCopyHandler } from "./import-notice.js";
+import type { ExternalImportNotice } from "./import-notice-model.js";
 import type {
   RecoveryScope,
   RecoveryStatus,
@@ -236,11 +242,14 @@ export type OfficeDocument =
 export interface EditorResources {
   readonly engine: EngineHandle;
   readonly workerUrl: URL;
-  readonly fonts: readonly {
+  readonly fontsManifestUrl?: URL | undefined;
+  readonly bundledFontsManifestSha256?: string | undefined;
+  readonly fontSources?: BrowserEditorResources["fontSources"];
+  readonly fontPolicy?: FontPolicyControlRequest | undefined;
+  readonly fonts?: readonly {
     readonly identity: string;
     readonly bytes: Uint8Array;
   }[];
-  readonly profile: Readonly<Record<string, string>>;
 }
 export interface SavedDocument extends EditorOutput {
   readonly name: string;
@@ -266,6 +275,9 @@ export interface CommonOptions<
   readonly signal?: AbortSignal;
   readonly styleNonce?: string;
   readonly commentAuthor?: { name: string; initials: string };
+  readonly importNotice?: ExternalImportNotice | undefined;
+  readonly onCreateEditableCopy?: CreateEditableCopyHandler | undefined;
+  readonly showImportNotice?: boolean | undefined;
 }
 
 export interface EditorEvents<Instance> {
@@ -405,7 +417,7 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   readonly delimitedInputLimit?: number;
   readonly originalName: string;
   readonly originalBytes?: Uint8Array;
-  readonly profile?: Readonly<Record<string, string>>;
+  readonly fontFamilies?: readonly string[];
   readonly imported: boolean;
   readonly draftCanSave: boolean;
   cancelDraft?(): void;
@@ -563,17 +575,42 @@ export const mime: Record<EditorOutput["format"], string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   pdf: "application/pdf",
 };
-const emptyFontProfile: Readonly<Record<string, string>> = Object.freeze({});
-export function editorFontProfile(controller: {
+export const DEFAULT_OFFICE_FONT_FAMILIES: readonly string[] = Object.freeze([
+  "Arial",
+  "Calibri",
+  "Cambria",
+  "Cambria Math",
+  "Courier New",
+  "Georgia",
+  "Liberation Sans",
+  "Noto Sans",
+  "Tahoma",
+  "Times New Roman",
+  "Trebuchet MS",
+  "Verdana",
+  "宋体",
+  "黑体",
+  "微软雅黑",
+]);
+export function collectEditorFontFamilies(options?: {
+  readonly catalogFamilies?: readonly string[] | undefined;
+  readonly policyAliases?:
+    Readonly<Record<string, readonly string[]>> | undefined;
+}): readonly string[] {
+  const seen = new Set<string>(DEFAULT_OFFICE_FONT_FAMILIES);
+  for (const name of options?.catalogFamilies ?? []) {
+    if (name && name !== "*" && !name.includes("|")) seen.add(name);
+  }
+  for (const name of Object.keys(options?.policyAliases ?? {})) {
+    if (name && name !== "*" && !name.includes("|")) seen.add(name);
+  }
+  return Object.freeze([...seen]);
+}
+const emptyFontFamilies: readonly string[] = Object.freeze([]);
+export function editorFontFamilies(controller: {
   readonly getUiSnapshot: () => {
-    readonly file?:
-      { readonly profile?: Readonly<Record<string, string>> } | undefined;
+    readonly file?: { readonly fontFamilies?: readonly string[] } | undefined;
   };
-  readonly options: { readonly resources?: EditorResourceInput | undefined };
-}): Readonly<Record<string, string>> {
-  const loaded = controller.getUiSnapshot().file?.profile;
-  if (loaded) return loaded;
-  const resources = controller.options.resources;
-  if (resources && "profile" in resources) return resources.profile;
-  return emptyFontProfile;
+}): readonly string[] {
+  return controller.getUiSnapshot().file?.fontFamilies ?? emptyFontFamilies;
 }

@@ -137,15 +137,6 @@ pub fn candidate_fingerprint(
 }
 
 ///|
-pub fn profile_to_json(profile : Map[String, String]) -> Json {
-  let out : Map[String, Json] = Map([])
-  for k, v in profile {
-    out[k] = Json(v)
-  }
-  Json::object(out)
-}
-
-///|
 pub fn CandidateCache::new(max_entries~ : Int32 = 2) -> CandidateCache {
   { max_entries: max_entries.max(1).min(4), next_id: 1, entries: [], }
 }

@@ -10,7 +10,6 @@ fn Session::print_chart_sheet(
   index : Int32,
   range : String?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   page : @layout.PageSetup?,
   work : PrintWork,
 ) -> PrintedSheet raise @failure.Failure {
@@ -41,7 +40,7 @@ fn Session::print_chart_sheet(
   let settings = { ..read_print_setup(sheet), fitWidth: 1, fitHeight: 1, }
   let setup = page.unwrap_or(settings.page())
   validate_print_page(setup)
-  let dimensions = self.resolved_dimensions(sheet, probe, profile)
+  let dimensions = self.resolved_dimensions(sheet, probe)
   let objects = self
     .sheet_objects(sheet, dimensions)
     .filter(item => item.visible && item.printable)
@@ -81,7 +80,7 @@ fn Session::print_chart_sheet(
     columns,
     [],
     [],
-    self.print_headers(sheet, used.bottom, probe, profile),
+    self.print_headers(sheet, used.bottom, probe),
   )
   let clip : @layout.Border = {
     x: setup.left / scale,
@@ -109,7 +108,6 @@ fn Session::print_chart_sheet(
         y: chart_sheet_print_coordinate(object.rect.y + inset + clip.y, scale),
       },
       probe,
-      profile,
     )
     work.add_graphics(primitives, first)
     for i in first..<primitives.length() {

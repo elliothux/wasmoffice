@@ -201,7 +201,6 @@ fn grid_header(
   text : String,
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   font : String,
 ) -> Unit raise @failure.Failure {
   page.fills.push({
@@ -218,7 +217,6 @@ fn grid_header(
       probe.text_block(
         text,
         @layout.TextStyle::new(font, 9, "333333"),
-        profile,
         (rect.width - 4.5).max(1).min(14400),
         false,
       ),
@@ -255,7 +253,6 @@ fn Session::paint_grid(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   notes : Map[String, CellNote],
   objects : Array[SheetObject],
   slicer_hover : (String, Int32)?,
@@ -293,15 +290,7 @@ fn Session::paint_grid(
   let work : FormulaWork = self.formula_work()
   let conditional = self.read_conditional_rules(index, work)
   let chart_tiles = if objects.any(object => object.chart is Some(_)) {
-    Some(
-      self.chart_tiles(
-        self.sheets[index].id,
-        probe,
-        profile,
-        screen_scale,
-        objects,
-      ),
-    )
+    Some(self.chart_tiles(self.sheets[index].id, probe, screen_scale, objects))
   } else {
     None
   }
@@ -343,7 +332,6 @@ fn Session::paint_grid(
             header_width - column.scroll,
             header_height - row.scroll,
             probe,
-            profile,
             false,
             width,
             conditional,
@@ -405,7 +393,6 @@ fn Session::paint_grid(
             primitives,
             rect,
             probe,
-            profile,
             view=true,
             hide_shape_text=editing_shape_text == Some(picture.id),
             screen_scale~,
@@ -454,7 +441,7 @@ fn Session::paint_grid(
           width,
           rtl,
         )
-        grid_header(page, label, rect, probe, profile, self.styles[0].font)
+        grid_header(page, label, rect, probe, self.styles[0].font)
         row_headers.push({
           "index": index,
           "position": position,
@@ -502,7 +489,7 @@ fn Session::paint_grid(
           width: size,
           height: header_height,
         }
-        grid_header(page, label, rect, probe, profile, self.styles[0].font)
+        grid_header(page, label, rect, probe, self.styles[0].font)
         column_headers.push({
           "index": index,
           "position": position,
@@ -533,7 +520,6 @@ fn Session::paint_grid(
         rtl,
       ),
       probe,
-      profile,
       self.styles[0].font,
     )
     primitives.push(SceneBoundary("corner"))

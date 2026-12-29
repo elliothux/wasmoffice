@@ -6,7 +6,6 @@ pub fn Session::insert_word_art(
   preset : String,
   text : String,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -128,7 +127,7 @@ pub fn Session::insert_word_art(
       }),
     )
     .unwrap()
-  self.check_picture_layout(positioned.document, probe, profile, images)
+  self.check_picture_layout(positioned.document, probe, images)
   let steps = [..prepared.edit.xml, xml, ..positioned.edit.xml]
   let mut bytes = 0
   for step in steps {

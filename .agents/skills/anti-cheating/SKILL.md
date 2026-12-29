@@ -9,9 +9,9 @@ Use the root [AGENTS.md](../../../AGENTS.md) for execution policy. Report findin
 
 ## Review scope
 
-Honor the requested file, diff, or commit range. With no range specified, inspect staged, unstaged, and untracked changes in the parent repository and available private `test-lab/` checkout. Include unpushed commits relative to each repository's configured upstream merge base. State the bases used; if one is unavailable, review the available scope and report the history limitation. Read related callers only as needed to resolve a candidate.
+Honor the requested file, diff, or commit range. With no range specified, inspect staged, unstaged, and untracked changes in the parent repository and available private `internal/` checkout. Include unpushed commits relative to each repository's configured upstream merge base. State the bases used; if one is unavailable, review the available scope and report the history limitation. Read related callers only as needed to resolve a candidate.
 
-Private tests and fixtures live in `test-lab/`. Inspect its own Git diff as well as the parent's gitlink. If the private checkout is unavailable, identify the missing test evidence and continue the production review.
+Private tests and fixtures live in `internal/test-lab/`. Inspect `internal/`'s own Git diff as well as the parent's gitlink. If the private checkout is unavailable, identify the missing test evidence and continue the production review.
 
 ## Find and evaluate candidates
 

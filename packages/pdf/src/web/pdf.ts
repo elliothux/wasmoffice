@@ -1,4 +1,5 @@
 import type { EngineHandle } from "@wasmoffice/wasm";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { PdfCommand } from "../core/pdf.js";
 import type { PdfRasterEdit } from "../core/pdf-media.js";
 export type { PdfInputLimits } from "../core/pdf.js";
@@ -54,6 +55,7 @@ export class PdfClient extends PdfWorkerSession {
     name: string,
     hostCallback: boolean,
   ): Promise<FileSystemFileHandle> | undefined {
+    this.saveHandle = undefined;
     if (!this.rangeBacked || hostCallback) return undefined;
     const choose = (
       globalThis as typeof globalThis & {
@@ -66,11 +68,19 @@ export class PdfClient extends PdfWorkerSession {
         }) => Promise<FileSystemFileHandle>;
       }
     ).showSaveFilePicker;
-    if (!choose) throw new Error("This browser cannot save to a chosen file");
+    if (!choose)
+      throw new DocumentError(
+        "save-destination-unavailable",
+        "This browser cannot save to a chosen file",
+        "",
+        -1,
+        "save",
+      );
     const handle = choose({
       suggestedName: name,
       types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }],
     });
+    handle.catch(() => undefined);
     this.saveHandle = handle;
     return handle;
   }

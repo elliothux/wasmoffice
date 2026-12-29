@@ -119,7 +119,6 @@ fn paginate_sections(
   probe : TextProbe,
   flow : Flow,
   cache : ParagraphCache,
-  profile : Map[String, String],
   images : Images,
 ) -> (
   Array[PageFrame],
@@ -217,21 +216,12 @@ fn paginate_sections(
       } else {
         part.notes.filter(n => n.kind == "endnote")
       }
-      pending = reflow_notes(
-        probe,
-        flow,
-        pending,
-        part.page,
-        cache,
-        profile,
-        images,
-      )
+      pending = reflow_notes(probe, flow, pending, part.page, cache, images)
       let previous = probe.section_pagination.get(index)
       let (first, first_stories, _, first_reused, first_cache, first_problems) = paginate_running(
         probe,
         part,
         cache,
-        profile,
         images,
         previous=if shared is None { previous } else { None },
         documentTotal=Some(total),
@@ -266,7 +256,6 @@ fn paginate_sections(
           probe,
           part,
           cache,
-          profile,
           images,
           previous~,
           documentTotal=Some(total),

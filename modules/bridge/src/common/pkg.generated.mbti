@@ -1,10 +1,11 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/bridge/common"
 
 import {
   "moonbitlang/core/json",
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
+  "wasmoffice/fonts",
   "wasmoffice/layout",
 }
 
@@ -15,7 +16,7 @@ pub const MaxPackedAttachments : Int32 = 256
 
 pub const MaxPackedTotalBytes : Int32 = 67108864
 
-pub const SdkVersion : String = "0.0.5"
+pub const SdkVersion : String = "0.0.6"
 
 pub fn abi_byte_length(Bytes) -> Int32
 
@@ -31,6 +32,8 @@ pub fn archive_budget(budget? : @archive.Budget) -> @json.Json
 
 pub fn archive_budget_value(@wasmoffice/protocol/common.ArchiveBudget) -> @archive.Budget
 
+pub fn bitmap_glyph_response(OutputBytes, @layout.TextProbe, String) -> @json.Json raise @failure.Failure
+
 pub fn bytes_digest(Bytes) -> String
 
 pub fn candidate_fingerprint(Array[@json.Json], Array[Bytes], @json.Json) -> String
@@ -41,21 +44,25 @@ pub fn field_int(@json.Json, String) -> Int32 raise @failure.Failure
 
 pub fn field_string(@json.Json, String) -> String raise @failure.Failure
 
-pub fn font_profile(@json.Json) -> Map[String, String] raise @failure.Failure
-
 pub fn image_header(Bytes) -> ImageHeader
 
 pub fn image_header_window(Bytes, Int64, Int64, office? : Bool, verify? : (Bytes) -> Bool) -> ImageHeader
 
 pub fn image_response(OutputBytes, Bytes, @layout.ImageResource?, verify? : (Bytes) -> Bool, identity? : String) -> @json.Json
 
+pub fn is_font_control_op(String) -> Bool
+
 pub fn is_recovery_step(String) -> Bool
+
+pub fn is_retryable_host_suspension(String) -> Bool
 
 pub fn office_upload_header(InputBytes, @json.Json, Int32, (Bytes) -> Bool) -> @json.Json raise @failure.Failure
 
 pub fn parse_request(String) -> @json.Json raise @failure.Failure
 
-pub fn profile_to_json(Map[String, String]) -> @json.Json
+pub fn pending_response(Int32, @fonts.CommitPhase, Int32, Array[@fonts.FontResourceRequest]) -> String
+
+pub fn preserves_output_on_font_control(String) -> Bool
 
 pub fn pull_stream_chunk(OutputBytes, @archive.StreamWriter) -> StreamChunk raise @failure.Failure
 
@@ -108,6 +115,14 @@ pub fn DomainDelta::new() -> Self
 pub fn DomainDelta::pdf(Self, @json.Json) -> @json.Json
 pub fn DomainDelta::presentation(Self, @json.Json) -> @json.Json
 pub fn DomainDelta::workbook(Self, @json.Json) -> @json.Json
+
+type FontPullState
+pub fn FontPullState::capture_pending(Self, @layout.TextProbe, @json.Json, InputBytes, committed~ : Bool, String?, () -> Unit) -> String
+pub fn FontPullState::clear_pending(Self, @layout.TextProbe) -> Unit
+pub fn FontPullState::close(Self, @layout.TextProbe) -> Unit
+pub fn FontPullState::handle_control(Self, @layout.TextProbe, InputBytes, String, @json.Json, () -> Unit) -> @json.Json raise @failure.Failure
+pub fn FontPullState::new() -> Self
+pub fn FontPullState::resume_op(Self, @layout.TextProbe, @json.Json, () -> Unit, (@json.Json, InputBytes) -> (String, Bool, Bool), () -> (String, Bool)) -> String
 
 pub(all) enum ImageHeader {
   ImageDimensions(Int32, Int32, transpose~ : Bool, verified~ : Bool)
@@ -181,6 +196,8 @@ pub using @wasmoffice/protocol/common {type BytesRequest}
 
 pub using @wasmoffice/protocol/common {type EmptyRequest}
 
+pub using @wasmoffice/protocol/common {type FontOperationRequest}
+
 pub using @wasmoffice/protocol/common {type LayoutIdRequest}
 
 pub using @wasmoffice/protocol/common {type OperationRequest}
@@ -195,13 +212,17 @@ pub using @wasmoffice/protocol/common {type RequestInt64}
 
 pub using @wasmoffice/protocol/common {type RequestNumber}
 
-pub using @wasmoffice/protocol/common {type RequestProfile}
-
 pub using @wasmoffice/protocol/common {type RequiredNullable}
 
 pub using @wasmoffice/protocol/common {type RevisionRequest}
 
+pub using @wasmoffice/protocol/common {type SetFontCatalogRequest}
+
+pub using @wasmoffice/protocol/common {type SetFontPolicyRequest}
+
 pub using @wasmoffice/protocol/common {type StartReaderRequest}
+
+pub using @wasmoffice/protocol/common {type SupplyFontResourceRequest}
 
 pub using @wasmoffice/protocol/common {type SupplyRangeRequest}
 

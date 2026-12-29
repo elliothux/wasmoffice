@@ -24,7 +24,7 @@ fn Session::commit(
   external_history_bytes~ : Int64 = 0L,
   chart_inputs_changed~ : Bool = true,
   cell_changes~ : Array[(Int32, Range)]? = None,
-  font_context~ : (@layout.TextProbe, Map[String, String])? = self.font_context,
+  font_context~ : @layout.TextProbe? = self.font_context,
   fit_default_columns~ : (Int32, Array[String])? = None,
   fit_work~ : FitWork = {
     axes: 0,

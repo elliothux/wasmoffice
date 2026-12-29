@@ -30,7 +30,6 @@ export interface PresentationRevealHost {
   revealPolicy(): RevealHostPolicy;
   dirty(): boolean;
   scale(): number;
-  profile(): Record<string, string>;
   viewport: HTMLElement;
   canvas: HTMLCanvasElement;
   overlay(): RevealOverlay;
@@ -447,7 +446,6 @@ export class PresentationRevealController {
         includeNotes: effective.includeNotes,
         includeMaster: effective.includeMaster,
         measureRange: { slideIndex, objectPath, startUtf16, endUtf16 },
-        profile: this.host.profile(),
       });
       return measured.measuredRects ?? [];
     } catch (error) {

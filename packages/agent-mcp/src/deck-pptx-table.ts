@@ -11,7 +11,6 @@ export async function populateNativeTableCells(
   slideId: string,
   tableId: string,
   tableData: ResolvedTableElement,
-  profile: Record<string, string>,
   warnings: string[],
   signal?: AbortSignal,
 ): Promise<number> {
@@ -46,7 +45,6 @@ export async function populateNativeTableCells(
               operation: "replacePptx",
               revision: pptx.revision,
               text: cellText,
-              profile,
             } as PptxCommand,
             callOpts,
           );
@@ -72,7 +70,6 @@ export async function populateNativeTableCells(
               operation: "editPptxObjects",
               revision: pptx.revision,
               change: { action: "fill", color: cell.fill.hex6 },
-              profile,
             } as PptxCommand,
             callOpts,
           );
@@ -90,7 +87,6 @@ export async function populateNativeTableCells(
                 color: cell.color.hex6,
               },
             },
-            profile,
           } as PptxCommand,
           callOpts,
         );
@@ -99,7 +95,6 @@ export async function populateNativeTableCells(
             operation: "editPptxObjects",
             revision: pptx.revision,
             change: { action: "textAlign", alignment: cell.align },
-            profile,
           } as PptxCommand,
           callOpts,
         );

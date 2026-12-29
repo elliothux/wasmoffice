@@ -70,11 +70,9 @@ export class SpreadsheetShapeTextSession {
   constructor(
     holder: HTMLElement,
     private readonly client: XlsxClient,
-    private readonly profile: Record<string, string>,
     private readonly host: Host,
   ) {
     this.overlay = new SpreadsheetShapeText(holder, {
-      profile,
       changed: () => {
         if (this.overlay.active) {
           const id = this.target?.id;
@@ -192,7 +190,6 @@ export class SpreadsheetShapeTextSession {
           operation: "shapesXlsx",
           revision: current.revision,
           sheet: target.sheet,
-          profile: this.profile,
         });
         if (this.target !== target) return;
         const shape = shapes.items.find((item) => item.id === id);
@@ -239,7 +236,6 @@ export class SpreadsheetShapeTextSession {
         sheet: target.sheet,
         id: target.id,
         settings: { ...target.shape, text: draft.text },
-        profile: this.profile,
       });
       if (this.target === target) this.overlay.cancel(returnFocus);
       return updated;

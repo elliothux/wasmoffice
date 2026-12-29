@@ -327,13 +327,7 @@ test "R8 P2 #8 evicted frozen rows retain hidden state and custom height" {
   }
   ignore(probe.add_font(font_bytes, "latin"))
   let vp = s.viewport(
-    "xl/worksheets/sheet1.xml",
-    0.0,
-    1200.0,
-    400.0,
-    160.0,
-    probe,
-    Map([("Calibri", "latin")]),
+    "xl/worksheets/sheet1.xml", 0.0, 1200.0, 400.0, 160.0, probe,
   )
   let dims = s.grid.unwrap().dimensions
   assert_eq(dims.rows.size(1), 0.0)

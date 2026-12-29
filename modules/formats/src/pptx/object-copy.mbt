@@ -198,7 +198,6 @@ fn Session::duplicate_objects(
   dx : Double,
   dy : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard [dx, dy].all(v => !v.is_nan() && !v.is_inf() && v.abs() <= 14400) else {
     @failure.reject("invalid-transform", "Invalid duplication offset")
@@ -247,11 +246,11 @@ fn Session::duplicate_objects(
     let object = candidate.object(id)
     if object.chart is Some(chart) {
       let geometry = object.geometry.unwrap()
-      ignore(chart.paint(geometry.width, geometry.height, probe, profile))
+      ignore(chart.paint(geometry.width, geometry.height, probe))
     } else if object.table is Some(_) {
-      ignore(object.paint_table(probe, profile))
+      ignore(object.paint_table(probe))
     } else {
-      ignore(fit_text(object, object.geometry.unwrap(), probe, profile))
+      ignore(fit_text(object, object.geometry.unwrap(), probe))
     }
   }
   self.commit_page(
@@ -263,7 +262,6 @@ fn Session::duplicate_objects(
     created_parts=created,
     created_media=copied.workbooks,
     probe~,
-    profile~,
   )
   self.object_sequence = copied.next
   self.query()

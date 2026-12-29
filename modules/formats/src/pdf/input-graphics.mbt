@@ -44,7 +44,7 @@ priv struct ContentContext {
   page : SourcePage
   probe : @layout.TextProbe
   supplied : @layout.TextProbe
-  profile : Map[String, String]
+  font_epoch : Int32
   images : @layout.Images
   commands : Array[@layout.DrawCommand]
   diagnostics : Array[String]

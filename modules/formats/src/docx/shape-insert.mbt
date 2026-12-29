@@ -11,7 +11,6 @@ pub fn Session::insert_shape(
   line_width : Double,
   text? : String,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -24,7 +23,7 @@ pub fn Session::insert_shape(
     line_width,
     text?,
   )
-  self.check_picture_layout(prepared.document, probe, profile, images)
+  self.check_picture_layout(prepared.document, probe, images)
   self.commit_edit(prepared.edit, prepared.document)
   self.edit_result(prepared.edit.paragraphs)
 }

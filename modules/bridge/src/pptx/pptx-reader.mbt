@@ -117,7 +117,6 @@ fn Context::export_pptx_pdf(
             command.all,
             command.hidden,
             self.probe,
-            command.profile.value,
             paper?,
           )
           let state : PdfExportState = {
@@ -163,7 +162,6 @@ fn Context::export_pptx_pdf(
           host.export_pdf(
             all=command.all,
             hidden=command.hidden,
-            profile=command.profile.value,
             output_bytes=output_limit,
             revision~,
             paper?,

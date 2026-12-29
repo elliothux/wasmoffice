@@ -3,7 +3,9 @@
 priv struct FontBindings {
   slots : Map[String, (String, Bool)]
   hint : String
+  val_language : String
   language : String
+  bidi_language : String
   breakLanguage : String
   complex : Bool
   rtl : Bool
@@ -47,17 +49,17 @@ fn font_bindings(
     }
   }
   let language = tree.child(parent, "lang").map(id => tree.nodes[id])
+  let val_lang = language.bind(node => node.attribute("val", uri=word_uri))
   let east_asia = language.bind(node => node.attribute("eastAsia", uri=word_uri))
+  let bidi_lang = language.bind(node => node.attribute("bidi", uri=word_uri))
   {
     slots,
     hint,
+    val_language: val_lang.unwrap_or(base.val_language),
     language: east_asia.unwrap_or(base.language),
+    bidi_language: bidi_lang.unwrap_or(base.bidi_language),
     breakLanguage: east_asia
-    .unwrap_or_else(() => {
-      language
-      .bind(node => node.attribute("val", uri=word_uri))
-      .unwrap_or(base.breakLanguage)
-    })
+    .unwrap_or_else(() => val_lang.unwrap_or(base.breakLanguage))
     .to_lower(),
     complex: tree
     .value(parent, "cs")
@@ -187,6 +189,25 @@ fn FontBindings::slot(self : FontBindings, text : String) -> String {
 }
 
 ///|
+fn FontBindings::slot_language(self : FontBindings, slot : String) -> String {
+  match slot {
+    "eastAsia" =>
+      if !self.language.is_empty() {
+        self.language
+      } else {
+        self.val_language
+      }
+    "cs" =>
+      if !self.bidi_language.is_empty() {
+        self.bidi_language
+      } else {
+        self.val_language
+      }
+    _ => self.val_language
+  }
+}
+
+///|
 fn RunStyle::for_font_slot(
   self : RunStyle,
   slot : String,
@@ -195,6 +216,7 @@ fn RunStyle::for_font_slot(
   {
     ..self,
     family: font_family(self.fonts.slots, slot, self.family, themes),
+    language: self.fonts.slot_language(slot),
     bold: if slot == "cs" {
       self.fonts.bold
     } else {

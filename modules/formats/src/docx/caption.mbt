@@ -87,7 +87,6 @@ pub fn Session::insert_caption(
   before : Bool,
   format : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   chapterLevel~ : Int32 = 0,
   separator~ : String = "-",
@@ -213,7 +212,6 @@ pub fn Session::insert_caption(
   let layout = @layout.paginate(
     probe,
     { ..self, document: Some(candidate), parts, }.flow(),
-    profile,
     images,
   )
   guard layout.diagnostics.is_empty() else {

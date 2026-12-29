@@ -9,7 +9,6 @@ priv struct DrawingGesture {
   placement : (@layout.PageSetup, @layout.Layout)?
   prepared : PreparedEdit?
   probe : @layout.TextProbe?
-  profile : Map[String, String]
   images : @layout.Images?
 }
 
@@ -34,7 +33,6 @@ pub fn Session::begin_drawing_gesture(
   drawing : Int32,
   handle : Int32,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -73,7 +71,6 @@ pub fn Session::begin_drawing_gesture(
     let layout = @layout.paginate(
       probe,
       flow,
-      profile,
       images.unwrap_or(@layout.Images::new()),
     )
     guard layout.diagnostics.is_empty() else {
@@ -127,7 +124,6 @@ pub fn Session::begin_drawing_gesture(
     placement,
     prepared: None,
     probe,
-    profile: profile.copy(),
     images,
   })
   self.input_group = None
@@ -184,7 +180,6 @@ fn Session::prepare_drawing_gesture(
       Some(anchor),
       target?,
       probe?,
-      profile=gesture.profile,
       images?,
     )
   }
@@ -218,7 +213,6 @@ fn Session::prepare_drawing_gesture(
         vertical: shift(origin.vertical, anchor.vertical, dy),
       }),
       probe?,
-      profile=gesture.profile,
       images?,
     )
   }
@@ -295,7 +289,6 @@ fn Session::prepare_drawing_gesture(
       self.check_picture_layout(
         prepared.document,
         gesture.probe,
-        gesture.profile,
         gesture.images,
       )
     }
@@ -324,12 +317,7 @@ fn Session::prepare_drawing_gesture(
     crop,
   )
   if prepared is Some(prepared) {
-    self.check_picture_layout(
-      prepared.document,
-      gesture.probe,
-      gesture.profile,
-      gesture.images,
-    )
+    self.check_picture_layout(prepared.document, gesture.probe, gesture.images)
   }
   prepared
 }

@@ -57,7 +57,6 @@ export class PresentationShow {
   private laserPoint: ShowPoint | undefined;
   constructor(
     private readonly client: PptxClient,
-    private readonly profile: Record<string, string>,
     private readonly run: (operation: () => Promise<void>) => Promise<void>,
     private readonly query: () => PptxQuery,
     private readonly restore: () => Promise<void>,
@@ -194,13 +193,17 @@ export class PresentationShow {
     return this.run(async () => {
       if (!this.current?.active)
         throw new Error("Slideshow ended before media input");
-      this.current = await this.client.execute({
+      const next = await this.client.execute({
         operation: "mediaShowPptx",
         revision: this.revision,
         time: this.time(),
         change,
         ...(!feedback ? { layoutId: layoutId! } : {}),
       });
+      if (!this.closed && this.current?.active) {
+        await this.mediaInput?.update(next);
+      }
+      this.current = next;
       await this.paintFrame();
       this.scheduleFrame();
     });
@@ -496,7 +499,6 @@ export class PresentationShow {
   private async paintFrame(): Promise<void> {
     const previous = this.current;
     const state = await this.tick();
-    this.current = state;
     this.inkInput?.update(state);
     if (!state.active) {
       await this.release();
@@ -515,7 +517,6 @@ export class PresentationShow {
       operation: "layoutShowPptx",
       time: this.time(),
       revision: this.revision,
-      profile: this.profile,
     });
     if (
       this.closed ||
@@ -523,7 +524,8 @@ export class PresentationShow {
       this.drawing.revision !== this.revision
     )
       throw new Error("Slideshow changed before drawing");
-    await this.mediaInput?.update(this.current);
+    await this.mediaInput?.update(state);
+    this.current = state;
     this.view?.update(this.current, this.query(), this.locale);
     this.view?.updateLinks(this.drawing.links, this.locale);
     this.updateClock();

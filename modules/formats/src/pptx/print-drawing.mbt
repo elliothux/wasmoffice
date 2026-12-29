@@ -6,19 +6,11 @@ pub fn Session::print_drawing(
   all : Bool,
   hidden : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   paper? : PrintPaper,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
-  let document = self.print_layout(
-    revision,
-    all,
-    hidden,
-    probe,
-    profile,
-    paper?,
-  )
+  let document = self.print_layout(revision, all, hidden, probe, paper?)
   drawing_batch(
     document,
     self.revision,
@@ -47,20 +39,12 @@ pub fn Session::preview_drawing(
   revision : Int32,
   part : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let slide = self.source_slide(part)
-  self.preview_slide_drawing(
-    slide,
-    revision,
-    probe,
-    profile,
-    images,
-    save_scene?,
-  )
+  self.preview_slide_drawing(slide, revision, probe, images, save_scene?)
 }
 
 ///|
@@ -72,7 +56,6 @@ pub fn Session::preview_opacity(
   action : String,
   opacity : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
@@ -134,7 +117,6 @@ pub fn Session::preview_opacity(
     { ..slide, objects, },
     revision,
     probe,
-    profile,
     images,
     save_scene?,
   )
@@ -149,7 +131,6 @@ pub fn Session::preview_shape_adjustment(
   name : String,
   value : Double?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
@@ -173,7 +154,6 @@ pub fn Session::preview_shape_adjustment(
       changes,
       self.selection.objects,
       probe,
-      profile,
     )
     let index = self.source_index(part)
     let (bounded, _) = self.normalize_groups(
@@ -190,14 +170,7 @@ pub fn Session::preview_shape_adjustment(
     )
     connected
   }
-  self.preview_slide_drawing(
-    slide,
-    revision,
-    probe,
-    profile,
-    images,
-    save_scene?,
-  )
+  self.preview_slide_drawing(slide, revision, probe, images, save_scene?)
 }
 
 ///|
@@ -208,7 +181,6 @@ pub fn Session::preview_crop(
   part : String,
   crop : Array[Double],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   resize_frame~ : Bool = false,
   save_scene? : (Bytes) -> Int32,
@@ -237,7 +209,6 @@ pub fn Session::preview_crop(
     },
     revision,
     probe,
-    profile,
     images,
     save_scene?,
   )
@@ -249,7 +220,6 @@ fn Session::preview_slide_drawing(
   slide : Slide,
   revision : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   keys? : Array[String],
   save_scene? : (Bytes) -> Int32,
@@ -259,7 +229,6 @@ fn Session::preview_slide_drawing(
     self.width,
     self.height,
     probe,
-    profile,
     self.tile_sizes(slide),
     missing_glyphs=true,
   )
@@ -299,7 +268,8 @@ fn drawing_batch(
       resources.push(identity)
     }
   }
-  let regions = document.drawing(images, glyph_raster=FractionalGlyphs)
+  let regions = document.drawing(images, glyph_raster=FractionalGlyphs, probe~)
+  @layout.append_bitmap_glyph_images(resources, regions)
   let result : Map[String, Json] = {
     "revision": revision,
     "outlines": probe.drawing_outlines(regions),

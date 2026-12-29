@@ -4,7 +4,7 @@ priv struct MeasuredRows {
   calculation : Calculation
   probe : @layout.TextProbe
   fonts : Int32
-  profile : Map[String, String]
+  font_epoch : Int32
   heights : Map[Int32, Double]
   dimensions : Dimensions
   cells : Int32
@@ -17,7 +17,6 @@ fn Session::measured_row_entry(
   self : Session,
   sheet : Sheet,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> MeasuredRows? {
   guard self.measured_rows.get(sheet.id) is Some(entry) &&
     self.calculation is Some(calculation) &&
@@ -25,7 +24,7 @@ fn Session::measured_row_entry(
     physical_equal(entry.calculation, calculation) &&
     physical_equal(entry.probe, probe) &&
     entry.fonts == (probe.font_info().length() catch { _ => -1 }) &&
-    entry.profile == profile else {
+    entry.font_epoch == probe.font_epoch() else {
     return None
   }
   Some(entry)
@@ -37,13 +36,12 @@ fn Session::initial_row_dimensions(
   sheet : Sheet,
   dimensions : Dimensions,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Dimensions raise @failure.Failure {
   let dimensions = {
     ..dimensions,
     rows: {
       ..dimensions.rows,
-      default_size: self.default_row_height(sheet, probe, profile),
+      default_size: self.default_row_height(sheet, probe),
     },
   }
   let rows : Array[Int32] = []
@@ -72,7 +70,6 @@ fn Session::initial_row_dimensions(
     self.styles,
     rows,
     probe,
-    profile,
     work,
     rows=true,
     reading=true,
@@ -87,7 +84,7 @@ fn Session::initial_row_dimensions(
     calculation,
     probe,
     fonts: probe.font_info().length(),
-    profile,
+    font_epoch: probe.font_epoch(),
     heights: sizes,
     dimensions: fitted,
     cells: work.cells,
@@ -136,13 +133,13 @@ fn Session::carry_measured_rows(
   before : Sheet,
   after : Sheet,
   calculation : Calculation,
-  context : (@layout.TextProbe, Map[String, String])?,
+  context : @layout.TextProbe?,
   sizes : Map[Int32, Double],
   work : FitWork,
   retained : Map[String, MeasuredRows],
 ) -> Unit {
-  guard context is Some((probe, profile)) &&
-    self.measured_row_entry(before, probe, profile) is Some(entry) &&
+  guard context is Some(probe) &&
+    self.measured_row_entry(before, probe) is Some(entry) &&
     before.dimensions.columns == after.dimensions.columns &&
     before.dimensions.base_column_width == after.dimensions.base_column_width &&
     before.view.formulas == after.view.formulas &&

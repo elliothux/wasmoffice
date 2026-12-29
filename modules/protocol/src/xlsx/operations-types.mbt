@@ -130,7 +130,6 @@ pub extend SetXlsxFormulaRequest with @json.FromJson::{from_json}
 pub(all) struct ExportXlsxDocumentPdfRequest {
   revision : @common.RequestInt?
   sheet : String?
-  profile : @common.RequestProfile?
   outputBytes : @common.RequestInt?
 }
 

@@ -30,7 +30,6 @@ fn CellStyle::section_measure(
   self : CellStyle,
   section : NumberSection,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   original : Array[@layout.Span]?,
   width : Double,
   repeat_fill : Bool,
@@ -48,7 +47,7 @@ fn CellStyle::section_measure(
         blocks.push(
           (
             Visible(""),
-            probe.span_block(spans, self.size, profile, width, false, cell=true),
+            probe.span_block(spans, self.size, width, false, cell=true),
           ),
         )
       }
@@ -60,10 +59,7 @@ fn CellStyle::section_measure(
       Skip(text) | Repeat(text) => {
         flush()
         blocks.push(
-          (
-            part,
-            probe.text_block(text, style, profile, width, false, cell=true),
-          ),
+          (part, probe.text_block(text, style, width, false, cell=true)),
         )
       }
       _ => visible.push(part)
@@ -95,7 +91,6 @@ fn CellStyle::section_measure(
         probe,
         [{ node: 0, text, style, drawing: None, field: "", }],
         self.size,
-        profile,
         (width - natural).max(0.75),
         measured,
       )
@@ -120,7 +115,6 @@ fn CellStyle::section_block(
   self : CellStyle,
   section : NumberSection,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   original : Array[@layout.Span]?,
   width : Double,
   shrink : Bool,
@@ -138,7 +132,7 @@ fn CellStyle::section_block(
       })
     })
     let block = { ..self, size, }.section_measure(
-      section, probe, profile, spans, width, repeat_fill,
+      section, probe, spans, width, repeat_fill,
     )
     if !shrink || block.widths[0] <= width || size <= 2.5 {
       return block

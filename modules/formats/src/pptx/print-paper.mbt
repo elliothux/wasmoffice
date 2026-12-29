@@ -114,7 +114,6 @@ fn print_notes_lines(
   text : String,
   width : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@layout.Line] raise @failure.Failure {
   let lines : Array[@layout.Line] = []
   if text.is_empty() {
@@ -157,7 +156,7 @@ fn print_notes_lines(
       suppressLineNumbers: false,
       readOnlyReason: "",
     }
-    lines.append(probe.paragraph_lines(paragraph, profile, width, true))
+    lines.append(probe.paragraph_lines(paragraph, width, true))
   }
   lines
 }

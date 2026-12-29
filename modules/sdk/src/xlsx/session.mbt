@@ -105,12 +105,11 @@ pub fn XlsxSession::recalculate(
 pub fn XlsxSession::export_pdf(
   self : XlsxSession,
   sheet? : String,
-  profile~ : Map[String, String] = Map([]),
   output_bytes? : Int32,
 ) -> Bytes raise @failure.Failure {
   match output_bytes {
-    Some(limit) => self.inner.export_pdf(sheet?, profile~, output_bytes=limit)
-    None => self.inner.export_pdf(sheet?, profile~)
+    Some(limit) => self.inner.export_pdf(sheet?, output_bytes=limit)
+    None => self.inner.export_pdf(sheet?)
   }
 }
 

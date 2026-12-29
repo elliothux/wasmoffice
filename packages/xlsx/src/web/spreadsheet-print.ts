@@ -20,7 +20,6 @@ export class SpreadsheetPrint {
 
   constructor(
     private readonly client: XlsxClient,
-    private readonly profile: Record<string, string>,
     private readonly changed: () => void,
   ) {
     this.element.hidden = true;
@@ -48,9 +47,9 @@ export class SpreadsheetPrint {
     state: XlsxQuery,
     options: PrintOptions | null,
   ): Promise<XlsxPrintLayout> {
-    const { client, profile } = this;
+    const { client } = this;
     const { revision, sheet } = state;
-    const key = JSON.stringify([revision, sheet, options, profile]);
+    const key = JSON.stringify([revision, sheet, options]);
     if (this.prepared && this.key === key) return this.prepared;
     const query = await client.execute({ operation: "queryXlsx" });
     const sheets =
@@ -61,19 +60,12 @@ export class SpreadsheetPrint {
         : Array.isArray(options?.sheets)
           ? options.sheets
           : [sheet];
-    await this.surface.prepare(
-      client,
-      revision,
-      sheets,
-      profile,
-      this.listeners.signal,
-    );
+    await this.surface.prepare(client, revision, sheets, this.listeners.signal);
     const layout = await client.execute({
       operation: "printXlsx",
       revision: revision,
       sheet: sheet,
       options: options,
-      profile: profile,
     });
     this.listeners.signal.throwIfAborted();
     this.prepared = layout;

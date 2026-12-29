@@ -4,7 +4,6 @@ fn SheetObject::paint(
   primitives : Array[@layout.PositionedPrimitive],
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   slicer_hover~ : Int32? = None,
   view~ : Bool = false,
   hide_shape_text~ : Bool = false,
@@ -14,13 +13,13 @@ fn SheetObject::paint(
 ) -> Unit raise @failure.Failure {
   if self.timeline is Some(timeline) {
     if self.visible && rect.width > 0 && rect.height > 0 {
-      timeline.paint(primitives, rect, probe, profile)
+      timeline.paint(primitives, rect, probe)
     }
     return
   }
   if self.slicer is Some(slicer) {
     if self.visible && rect.width > 0 && rect.height > 0 {
-      slicer.paint(primitives, rect, probe, profile, hover=slicer_hover)
+      slicer.paint(primitives, rect, probe, hover=slicer_hover)
     }
     return
   }
@@ -38,7 +37,6 @@ fn SheetObject::paint(
           rect.width,
           rect.height,
           probe,
-          profile,
           visible=self.chart_visibility,
           after_bar3d~,
           print=!view,
@@ -69,7 +67,7 @@ fn SheetObject::paint(
     primitives.push(Transform(matrix))
   }
   if self.shape is Some(shape) {
-    shape.paint(primitives, rect, probe, profile, hide_text=hide_shape_text)
+    shape.paint(primitives, rect, probe, hide_text=hide_shape_text)
   } else {
     let width = rect.width / (1 - self.crop[0] - self.crop[2])
     let height = rect.height / (1 - self.crop[1] - self.crop[3])

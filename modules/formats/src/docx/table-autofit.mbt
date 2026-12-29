@@ -120,7 +120,6 @@ fn Session::fit_table(
   selection : Selection,
   mode : String,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -137,14 +136,8 @@ fn Session::fit_table(
     @failure.reject("protected-content", "Table fitting requires a body table")
   }
   let flow = self.flow()
-  let available = table_column_width(
-    flow,
-    grid.model,
-    Some(probe),
-    profile,
-    images,
-  )
-  let current = grid.model.fit_widths(probe, profile, available)
+  let available = table_column_width(flow, grid.model, Some(probe), images)
+  let current = grid.model.fit_widths(probe, available)
   let changes : TableChanges = {
     items: [],
     bytes: 0,
@@ -232,7 +225,7 @@ fn Session::fit_table(
     .iter()
     .find_first(t => t.id == grid.table)
     .unwrap()
-    .fit_widths(probe, profile, available)
+    .fit_widths(probe, available)
   guard next.rows.flatten().flatten().all(p => p.readOnlyReason.is_empty()) else {
     @failure.reject(
       "protected-content", "Table fitting requires supported layout",
@@ -274,7 +267,6 @@ fn Session::fit_table(
     @layout.paginate(
       probe,
       target_flow,
-      profile,
       images.unwrap_or_else(() => @layout.Images::new()),
     ),
   )

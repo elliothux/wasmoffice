@@ -45,7 +45,6 @@ pub fn Session::paste_drawing(
   sheet : String,
   fragment : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -55,7 +54,7 @@ pub fn Session::paste_drawing(
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let decoded = read_drawing_fragment(fragment, self.budget)
   let object = self.drawing_fragment_shape(decoded.object)
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let objects = self.sheet_objects(current, dimensions)
   guard objects.length() < 256 else {
     @failure.reject("limit-exceeded", "Worksheet drawings exceed 256 entries")
@@ -85,7 +84,7 @@ pub fn Session::paste_drawing(
   }
   if object.shape is Some(shape) {
     let preview : Array[@layout.PositionedPrimitive] = []
-    shape.paint(preview, rect, probe, profile)
+    shape.paint(preview, rect, probe)
   }
   if object.chart is Some((_, chart)) {
     ignore(
@@ -93,7 +92,6 @@ pub fn Session::paste_drawing(
         rect.width,
         rect.height,
         probe,
-        profile,
         visible=object.chart_visibility,
       ),
     )
@@ -284,7 +282,7 @@ pub fn Session::paste_drawing(
     media~,
     added_media~,
     drawing_selection=Some((sheet, id)),
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.next_sheet = next_sheet
   self.query()

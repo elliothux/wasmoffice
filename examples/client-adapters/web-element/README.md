@@ -50,4 +50,4 @@ bun x tsc --project examples/client-adapters/web-element/tsconfig.json --noEmit
 bun run examples/client-adapters/web-element/build.ts
 ```
 
-Note: Building runtime bundles (`dist/`) and resolving `@wasmoffice/wasm/engine-source`, `@wasmoffice/wasm/asset-manifest`, and `packages/ui/dist/styles.js` requires built workspace artifacts from `moon run tools/build-packages.mbtx` (run after WasmGC engines are built in Wave 3.5).
+Note: Building runtime bundles (`dist/`) and resolving `@wasmoffice/wasm/engine-source`, `@wasmoffice/wasm/assets.manifest`, and `packages/ui/dist/styles.js` requires built workspace artifacts from `moon run tools/build-packages.mbtx` (run after WasmGC engines are built in Wave 3.5).

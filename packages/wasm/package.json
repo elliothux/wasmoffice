@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/wasm",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Per-format WasmGC engines, ABI manifest, loader, bundled fonts, and static asset CLI for wasmoffice.",
   "keywords": [
     "wasmoffice",
@@ -25,6 +25,7 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "bin": {
     "wasmoffice-assets": "./dist/copy-assets.js"
   },
@@ -43,11 +44,12 @@
       "types": "./dist/types/assets.d.ts",
       "default": "./dist/assets.js"
     },
-    "./asset-manifest": {
-      "types": "./dist/asset-manifest.d.ts",
-      "default": "./dist/asset-manifest.js"
+    "./assets.manifest": {
+      "types": "./dist/assets.manifest.d.ts",
+      "default": "./dist/assets.manifest.js"
     },
-    "./asset-manifest.json": "./dist/asset-manifest.json",
+    "./assets.manifest.json": "./dist/assets.manifest.json",
+    "./worker-packages.generated.json": "./dist/worker-packages.generated.json",
     "./copy-assets": {
       "types": "./dist/types/copy-assets.d.ts",
       "default": "./dist/copy-assets.js"
@@ -67,6 +69,10 @@
     "./loader": {
       "types": "./dist/types/loader.d.ts",
       "default": "./dist/loader.js"
+    },
+    "./parse-assets-manifest": {
+      "types": "./dist/types/parse-assets-manifest.d.ts",
+      "default": "./dist/parse-assets-manifest.js"
     },
     "./plugins": {
       "types": "./dist/types/plugins.d.ts",
@@ -155,12 +161,10 @@
     "./publication-import.wasm": "./dist/publication-import.wasm",
     "./legacy-import.wasm": "./dist/legacy-import.wasm",
     "./iwork-import.wasm": "./dist/iwork-import.wasm",
+    "./fonts/fonts.manifest.json": "./dist/fonts/fonts.manifest.json",
+    "./fonts/NOTICE": "./dist/fonts/NOTICE",
+    "./fonts/LICENSE-OFL.txt": "./dist/fonts/LICENSE-OFL.txt",
     "./fonts/LiberationSans-Regular.ttf": "./dist/fonts/LiberationSans-Regular.ttf",
-    "./fonts/LiberationSans-Bold.ttf": "./dist/fonts/LiberationSans-Bold.ttf",
-    "./fonts/LiberationSans-Italic.ttf": "./dist/fonts/LiberationSans-Italic.ttf",
-    "./fonts/LiberationSans-BoldItalic.ttf": "./dist/fonts/LiberationSans-BoldItalic.ttf",
-    "./fonts/NotoSansSC-Regular.ttf": "./dist/fonts/NotoSansSC-Regular.ttf",
-    "./fonts/DejaVuMathTeXGyre.ttf": "./dist/fonts/DejaVuMathTeXGyre.ttf",
     "./engine-source": {
       "types": "./dist/engine-source.d.ts",
       "default": "./dist/engine-source.js"

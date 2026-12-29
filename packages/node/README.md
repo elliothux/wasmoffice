@@ -52,6 +52,44 @@ try {
 
 Every session also exposes typed `execute(command)` calls sharing the same protocol used in browsers. See the [Node.js SDK docs](https://wasmoffice.dev/en/docs/sdks/node/) for details.
 
+## Bounded PDF OCR Rendering
+
+`applyPdfOcrWithProvider` passes page geometry and `remainingPixels` to `imageProvider` before each page is rasterized so callers can enforce the pixel budget before allocating a bitmap:
+
+```ts
+import {
+  applyPdfOcrWithProvider,
+  createBoundedPdfOcrImageProvider,
+  Pdf,
+} from "@wasmoffice/node";
+
+const pdf = await Pdf.open("./scan.pdf");
+try {
+  const [page] = await pdf.pages();
+  await applyPdfOcrWithProvider(pdf, ocrProvider, {
+    pageIds: [page!.id],
+    budgets: { maxPixels: 2_000_000 },
+    // Or pass createBoundedPdfOcrImageProvider(pdf, { scale: 2 }) to auto-downscale.
+    async imageProvider(_pageId, signal, context) {
+      const rendered = await pdf.render({
+        target: { kind: "page", page: context.pageNumber },
+        limits: { maxPixels: context.remainingPixels },
+        signal,
+      });
+      return {
+        imageWidth: rendered.width,
+        imageHeight: rendered.height,
+        imageBytes: rendered.bytes,
+      };
+    },
+  });
+} finally {
+  await pdf.close();
+}
+```
+
+Use `createBoundedPdfOcrImageProvider(pdf, options)` when you want built-in `"downscale"` (default) or `"reject"` handling for `context.remainingPixels`.
+
 ## License
 
 [Apache-2.0](https://github.com/elliothux/wasmoffice/blob/main/LICENSE)

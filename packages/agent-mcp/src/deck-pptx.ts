@@ -35,7 +35,7 @@ export interface RenderDeckOptions {
   readonly elementId?: string | undefined;
   readonly outDir?: string | undefined;
   readonly nativeCliPath?: string | undefined;
-  readonly fontDir?: string | undefined;
+  readonly fontPack?: string | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -91,7 +91,6 @@ async function execDescriptor(
   pptx: Pptx,
   desc: PptxCommandDescriptor,
   slideId: string,
-  profile: Record<string, string>,
   warnings: string[],
   signal?: AbortSignal,
 ): Promise<number> {
@@ -102,7 +101,6 @@ async function execDescriptor(
       revision: pptx.revision,
       slide: slideId,
       change: desc.params.change,
-      profile,
     } as PptxCommand;
     await pptx.execute(cmd, callOpts);
     return 1;
@@ -113,7 +111,6 @@ async function execDescriptor(
       operation: "replacePptx",
       revision: pptx.revision,
       text: desc.params.text,
-      profile,
     } as PptxCommand;
     await pptx.execute(cmd, callOpts);
     return 1;
@@ -129,7 +126,6 @@ async function execDescriptor(
       operation: "editPptxObjects",
       revision: pptx.revision,
       change: normalized,
-      profile,
     } as PptxCommand;
     await pptx.execute(cmd, callOpts);
     return 1;
@@ -162,14 +158,7 @@ async function execDescriptor(
         ) {
           continue;
         }
-        count += await execDescriptor(
-          pptx,
-          fb,
-          slideId,
-          profile,
-          warnings,
-          signal,
-        );
+        count += await execDescriptor(pptx, fb, slideId, warnings, signal);
       }
       return count;
     }
@@ -187,7 +176,6 @@ async function renderPageToSlide(
   pptx: Pptx,
   page: ResolvedDeckPage,
   slideId: string,
-  profile: Record<string, string>,
   warnings: string[],
   signal?: AbortSignal,
 ): Promise<number> {
@@ -229,7 +217,6 @@ async function renderPageToSlide(
           operation: "replacePptx",
           revision: pptx.revision,
           text: pendingText,
-          profile,
         } as PptxCommand,
         callOpts,
       );
@@ -253,7 +240,6 @@ async function renderPageToSlide(
           pptx,
           styleCmd,
           slideId,
-          profile,
           warnings,
           signal,
         );
@@ -264,7 +250,6 @@ async function renderPageToSlide(
         pptx,
         pendingLayer,
         slideId,
-        profile,
         warnings,
         signal,
       );
@@ -278,14 +263,7 @@ async function renderPageToSlide(
   for (const desc of compiled.commands) {
     if (desc.op === "editPptxSlides") {
       await flushPendingText();
-      applied += await execDescriptor(
-        pptx,
-        desc,
-        slideId,
-        profile,
-        warnings,
-        signal,
-      );
+      applied += await execDescriptor(pptx, desc, slideId, warnings, signal);
       continue;
     }
 
@@ -303,7 +281,6 @@ async function renderPageToSlide(
               operation: "editPptxObjects",
               revision: pptx.revision,
               change: { ...desc.params.change, text: "" },
-              profile,
             } as PptxCommand,
             callOpts,
           )) as PptxQuery;
@@ -319,7 +296,6 @@ async function renderPageToSlide(
             operation: "editPptxObjects",
             revision: pptx.revision,
             change: normalizeObjectChange(desc.params.change),
-            profile,
           } as PptxCommand,
           callOpts,
         )) as PptxQuery;
@@ -331,7 +307,6 @@ async function renderPageToSlide(
             slideId,
             tableId,
             desc.tableData,
-            profile,
             warnings,
             signal,
           );
@@ -356,14 +331,7 @@ async function renderPageToSlide(
       }
     }
 
-    applied += await execDescriptor(
-      pptx,
-      desc,
-      slideId,
-      profile,
-      warnings,
-      signal,
-    );
+    applied += await execDescriptor(pptx, desc, slideId, warnings, signal);
   }
   await flushPendingText();
   return applied;
@@ -386,7 +354,6 @@ export async function buildDeckPptx(
   pages: readonly ResolvedDeckPage[],
   options?: {
     readonly signal?: AbortSignal | undefined;
-    readonly profile?: Readonly<Record<string, string>> | undefined;
   },
 ): Promise<DeckBuildArtifact> {
   if (pages.length === 0) {
@@ -395,9 +362,6 @@ export async function buildDeckPptx(
       "Cannot build a deck with zero pages",
     );
   }
-  const profile: Record<string, string> = options?.profile
-    ? { ...options.profile }
-    : {};
   const warnings: string[] = [];
   const slideIds: string[] = [];
   let appliedCommands = 0;
@@ -428,7 +392,6 @@ export async function buildDeckPptx(
         revision: pptx.revision,
         slide: firstSlide.id,
         change: { action: "size", width: widthPt, height: heightPt },
-        profile,
       } as PptxCommand,
       options?.signal !== undefined ? { signal: options.signal } : undefined,
     );
@@ -462,7 +425,6 @@ export async function buildDeckPptx(
             revision: pptx.revision,
             slide: prevId,
             change: { action: "add" },
-            profile,
           },
           options?.signal !== undefined
             ? { signal: options.signal }
@@ -486,7 +448,6 @@ export async function buildDeckPptx(
         pptx,
         page,
         slideId,
-        profile,
         warnings,
         options?.signal,
       );
@@ -518,12 +479,8 @@ export async function replaceDeckSlideInPptx(
   replacementPage: ResolvedDeckPage,
   options?: {
     readonly signal?: AbortSignal | undefined;
-    readonly profile?: Readonly<Record<string, string>> | undefined;
   },
 ): Promise<DeckBuildArtifact> {
-  const profile: Record<string, string> = options?.profile
-    ? { ...options.profile }
-    : {};
   const warnings: string[] = [];
   let appliedCommands = 0;
   const callOpts =
@@ -578,7 +535,6 @@ export async function replaceDeckSlideInPptx(
           operation: "editPptxObjects",
           revision: pptx.revision,
           change: { action: "delete" },
-          profile,
         } as PptxCommand,
         callOpts,
       );
@@ -589,7 +545,6 @@ export async function replaceDeckSlideInPptx(
       pptx,
       replacementPage,
       targetSlide.id,
-      profile,
       warnings,
       options?.signal,
     );
@@ -634,7 +589,7 @@ async function renderWithNativeCli(
   options: {
     readonly scale?: number | undefined;
     readonly maxEdge?: number | undefined;
-    readonly fontDir?: string | undefined;
+    readonly fontPack?: string | undefined;
   },
 ): Promise<{
   readonly bytes: Uint8Array;
@@ -657,8 +612,8 @@ async function renderWithNativeCli(
   } else if (options.scale !== undefined) {
     args.push("--scale", String(options.scale));
   }
-  if (options.fontDir !== undefined) {
-    args.push("--font-dir", options.fontDir);
+  if (options.fontPack !== undefined) {
+    args.push("--font-pack", options.fontPack);
   }
   const { stdout } = await execFileAsync(cliPath, args, {
     maxBuffer: 8 * 1024 * 1024,
@@ -736,7 +691,7 @@ export async function renderDeckSlides(
           {
             scale,
             maxEdge,
-            fontDir: options.fontDir,
+            fontPack: options.fontPack,
           },
         );
         let cropInfo: RenderedDeckSlide["crop"];
@@ -867,7 +822,7 @@ export async function renderPptxFileThumbnails(
     readonly scale?: number | undefined;
     readonly maxEdge?: number | undefined;
     readonly nativeCliPath?: string | undefined;
-    readonly fontDir?: string | undefined;
+    readonly fontPack?: string | undefined;
     readonly signal?: AbortSignal | undefined;
   },
 ): Promise<
@@ -904,7 +859,7 @@ export async function renderPptxFileThumbnails(
           {
             scale: options.scale,
             maxEdge: options.maxEdge,
-            fontDir: options.fontDir,
+            fontPack: options.fontPack,
           },
         );
         out.push({

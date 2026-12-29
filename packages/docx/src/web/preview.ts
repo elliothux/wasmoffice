@@ -76,12 +76,11 @@ export class DocumentPreview {
   static async create(
     root: HTMLElement,
     client: FoundationClient,
-    profile: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<DocumentPreview> {
     const surface = await PageCanvas.create(client, signal);
     try {
-      const layout = await surface.layout(profile);
+      const layout = await surface.layout();
       signal?.throwIfAborted();
       return new DocumentPreview(root, client, layout, surface);
     } catch (error) {

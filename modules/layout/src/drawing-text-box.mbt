@@ -186,21 +186,20 @@ fn DrawingTextBox::validate(
 fn DrawingFrame::prepare_text(
   self : DrawingFrame,
   probe : TextProbe,
-  profile : Map[String, String],
   linked_limit~ : Double? = None,
 ) -> DrawingFrame raise @failure.Failure {
   if self.content is Math(formula) {
-    return formula.prepare(probe, profile)
+    return formula.prepare(probe)
   }
   if self.content is Chart(chart) {
-    return chart.prepare(self, probe, profile)
+    return chart.prepare(self, probe)
   }
   if self.content is Metafile(file) {
-    return file.prepare_preview(self, probe, profile)
+    return file.prepare_preview(self, probe)
   }
   guard self.content is TextBox(shape, text) else { return self }
   if !text.flowFrames.is_empty() {
-    return self.prepare_linked_text(probe, profile)
+    return self.prepare_linked_text(probe)
   }
   let physical = self.text_box_rect(shape, text)
   let vertical = text.direction.map(_ => {
@@ -216,7 +215,7 @@ fn DrawingFrame::prepare_text(
   let width = area.width
   let lines : Array[Line] = []
   let borders : Array[TableStroke] = []
-  let cache = ParagraphCache::new(probe, profile)
+  let cache = ParagraphCache::new(probe)
   let mut y = top
   let mut after = 0.0
   let mut gap = 0.0
@@ -224,7 +223,7 @@ fn DrawingFrame::prepare_text(
   let mut full = false
   for paragraph in text.paragraphs {
     paragraph.validate_spacing(14400)
-    let measured = cache.lines(probe, paragraph, profile, width, wrap=text.wrap)
+    let measured = cache.lines(probe, paragraph, width, wrap=text.wrap)
     y += after.max(paragraph.before) + gap
     for index, item in measured {
       let line = item.spaced(paragraph.line, index == 0)

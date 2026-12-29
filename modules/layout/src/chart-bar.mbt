@@ -110,7 +110,6 @@ pub fn ChartData::bar_series_at(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
   x : Double,
   y : Double,
   visible~ : ChartVisibility? = None,
@@ -125,7 +124,7 @@ pub fn ChartData::bar_series_at(
     return None
   }
   data.validate()
-  let plot = data.legend_layout(width, height, probe, profile).plot
+  let plot = data.legend_layout(width, height, probe).plot
   guard chart_point_in(plot, x, y) else { return None }
   let x = x - plot.x
   let y = y - plot.y

@@ -1,0 +1,951 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbitlang/x@0.5.5/crypto",
+}
+----
+
+///|
+struct TableEntry {
+  offset : Int32
+  length : Int32
+}
+
+///|
+struct AxisInfo {
+  tag : String
+  min : Double
+  default_value : Double
+  max : Double
+}
+
+///|
+struct UnicodeBlock {
+  start : Int32
+  end : Int32
+}
+
+///|
+struct FaceMeta {
+  face_index : Int32
+  families : Array[String]
+  localized_families : Map[String, String]
+  weight : Int32
+  stretch : Double
+  italic : Bool
+  axes : Array[AxisInfo]
+  generic : String
+  color_kind : String
+  os2_version : Int32?
+  fs_type_raw : Int32?
+  scripts : Array[String]
+  coverage_b64 : String?
+  coverage_bytes : Int32?
+}
+
+///|
+fn sha256_hex(bytes : Bytes) -> String {
+  let out = StringBuilder(capacity=64)
+  for byte in @crypto.sha256(bytes) {
+    out.write_string(byte.to_int().to_string(radix=16).pad_start(2, '0'))
+  }
+  out.to_string()
+}
+
+///|
+fn read_u16_be(bytes : Bytes, offset : Int32) -> Int32? {
+  if offset < 0 || offset.to_int64() + 2L > bytes.length().to_int64() {
+    None
+  } else {
+    Some((bytes[offset].to_int() << 8) | bytes[offset + 1].to_int())
+  }
+}
+
+///|
+fn read_u32_be(bytes : Bytes, offset : Int32) -> UInt32? {
+  if offset < 0 || offset.to_int64() + 4L > bytes.length().to_int64() {
+    None
+  } else {
+    Some(
+      (bytes[offset].to_uint() << 24) |
+      (bytes[offset + 1].to_uint() << 16) |
+      (bytes[offset + 2].to_uint() << 8) |
+      bytes[offset + 3].to_uint(),
+    )
+  }
+}
+
+///|
+fn read_u32_checked(bytes : Bytes, offset : Int32) -> Int32? {
+  match read_u32_be(bytes, offset) {
+    Some(u) if u <= 0x7FFF_FFFFU => Some(u.reinterpret_as_int())
+    _ => None
+  }
+}
+
+///|
+fn read_i32_be(bytes : Bytes, offset : Int32) -> Int32? {
+  match read_u32_be(bytes, offset) {
+    Some(u) => Some(u.reinterpret_as_int())
+    None => None
+  }
+}
+
+///|
+fn read_tag(bytes : Bytes, offset : Int32) -> String? {
+  if offset < 0 || offset.to_int64() + 4L > bytes.length().to_int64() {
+    None
+  } else {
+    let sb = StringBuilder(capacity=4)
+    for i in 0..<4 {
+      sb.write_char(bytes[offset + i].to_int().unsafe_to_char())
+    }
+    Some(sb.to_string())
+  }
+}
+
+///|
+fn ascii_lower(s : String) -> String {
+  let sb = StringBuilder(capacity=s.length())
+  for i in 0..<s.length() {
+    let cu = s.code_unit_at(i).to_int()
+    if cu >= 0x41 && cu <= 0x5A {
+      sb.write_char((cu + 32).unsafe_to_char())
+    } else {
+      sb.write_char(cu.unsafe_to_char())
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn decode_utf16_be(bytes : Bytes, start : Int32, length : Int32) -> String {
+  let sb = StringBuilder(capacity=length / 2)
+  let end = start + length
+  let mut i = start
+  while i + 1 < end {
+    let u = (bytes[i].to_int() << 8) | bytes[i + 1].to_int()
+    i += 2
+    if u >= 0xD800 && u <= 0xDBFF && i + 1 < end {
+      let low = (bytes[i].to_int() << 8) | bytes[i + 1].to_int()
+      if low >= 0xDC00 && low <= 0xDFFF {
+        i += 2
+        let cp = 0x10000 + ((u - 0xD800) << 10) + (low - 0xDC00)
+        sb.write_char(cp.unsafe_to_char())
+        continue
+      }
+    }
+    if u >= 0xD800 && u <= 0xDFFF {
+      sb.write_char('\u{FFFD}')
+    } else {
+      sb.write_char(u.unsafe_to_char())
+    }
+  }
+  sb.to_string().trim().to_owned()
+}
+
+///|
+fn decode_mac_roman(bytes : Bytes, start : Int32, length : Int32) -> String {
+  let sb = StringBuilder(capacity=length)
+  for i in 0..<length {
+    sb.write_char(bytes[start + i].to_int().unsafe_to_char())
+  }
+  sb.to_string().trim().to_owned()
+}
+
+///|
+fn push_unique(arr : Array[String], value : String) -> Unit {
+  if !value.is_empty() && !arr.contains(value) {
+    arr.push(value)
+  }
+}
+
+///|
+fn lcid_to_bcp47(lcid : Int32) -> String? {
+  match lcid {
+    0x0404 => Some("zh-TW")
+    0x0407 => Some("de-DE")
+    0x0409 => Some("en-US")
+    0x040C => Some("fr-FR")
+    0x0410 => Some("it-IT")
+    0x0411 => Some("ja-JP")
+    0x0412 => Some("ko-KR")
+    0x0416 => Some("pt-BR")
+    0x0419 => Some("ru-RU")
+    0x0804 => Some("zh-CN")
+    0x0809 => Some("en-GB")
+    0x0C04 => Some("zh-HK")
+    0x0C0A => Some("es-ES")
+    _ => None
+  }
+}
+
+///|
+fn width_class_to_stretch(width : Int32) -> Double {
+  match width {
+    1 => 50.0
+    2 => 62.5
+    3 => 75.0
+    4 => 87.5
+    5 => 100.0
+    6 => 112.5
+    7 => 125.0
+    8 => 150.0
+    9 => 200.0
+    _ => 100.0
+  }
+}
+
+///|
+fn infer_generic(
+  families : Array[String],
+  color_kind : String,
+  has_math : Bool,
+  is_fixed_pitch : Bool,
+) -> String {
+  if color_kind != "none" {
+    return "emoji"
+  }
+  if has_math {
+    return "math"
+  }
+  let joined = ascii_lower(families.join(" "))
+  if joined.contains("emoji") {
+    "emoji"
+  } else if joined.contains("math") {
+    "math"
+  } else if is_fixed_pitch ||
+    joined.contains("mono") ||
+    joined.contains("courier") ||
+    joined.contains("consolas") ||
+    joined.contains("menlo") {
+    "monospace"
+  } else if joined.contains("cjk") ||
+    joined.contains("noto sans sc") ||
+    joined.contains("pingfang") ||
+    joined.contains("songti") ||
+    joined.contains("heiti") ||
+    joined.contains("hiragino") {
+    "cjk"
+  } else if joined.contains("sans") ||
+    joined.contains("helvetica") ||
+    joined.contains("arial") ||
+    joined.contains("inter") {
+    "sans-serif"
+  } else if joined.contains("serif") ||
+    joined.contains("times") ||
+    joined.contains("georgia") {
+    "serif"
+  } else {
+    "unknown"
+  }
+}
+
+///|
+fn parse_unicode_blocks_file(text : String) -> (String?, Array[UnicodeBlock]) {
+  let blocks : Array[UnicodeBlock] = []
+  let mut unicode_version : String? = None
+  for raw_line in text.split("\n") {
+    let line = raw_line.trim().to_owned()
+    if line.is_empty() {
+      continue
+    }
+    if line.has_prefix("#") {
+      if unicode_version is None &&
+        line.find("Blocks-") is Some(idx) &&
+        line[idx + 7:].find(".txt") is Some(rel_end) {
+        unicode_version = Some(line[idx + 7:idx + 7 + rel_end].to_owned())
+      }
+      continue
+    }
+    guard line.find("..") is Some(dot_idx) &&
+      line[dot_idx + 2:].find(";") is Some(semi_rel) else {
+      continue
+    }
+    let start_hex = line[:dot_idx].trim().to_owned()
+    let end_hex = line[dot_idx + 2:dot_idx + 2 + semi_rel].trim().to_owned()
+    let start = @string.parse_int(start_hex, radix=16) catch { _ => continue }
+    let end = @string.parse_int(end_hex, radix=16) catch { _ => continue }
+    if start >= 0 && end >= start {
+      blocks.push({ start, end, })
+    }
+  }
+  (unicode_version, blocks)
+}
+
+///|
+fn mark_range_blocks(
+  bitset : Array[Byte],
+  blocks : Array[UnicodeBlock],
+  cp_start : Int32,
+  cp_end : Int32,
+) -> Unit {
+  if cp_end < cp_start || blocks.is_empty() {
+    return
+  }
+  for idx, block in blocks {
+    if block.end < cp_start {
+      continue
+    }
+    if block.start > cp_end {
+      break
+    }
+    let byte_idx = idx / 8
+    let bit_idx = idx % 8
+    bitset[byte_idx] = (bitset[byte_idx].to_int() | (1 << bit_idx)).to_byte()
+  }
+}
+
+///|
+fn compute_coverage_from_cmap(
+  bytes : Bytes,
+  table : TableEntry,
+  blocks : Array[UnicodeBlock],
+) -> (Int32, String)? {
+  if blocks.is_empty() || table.length < 4 {
+    return None
+  }
+  let base = table.offset
+  let table_end = base.to_int64() + table.length.to_int64()
+  guard read_u16_be(bytes, base + 2) is Some(num_tables) else { return None }
+  let byte_len = (blocks.length() + 7) / 8
+  let bitset : Array[Byte] = Array::make(byte_len, b'\x00')
+  let mut parsed_any = false
+  for i in 0..<num_tables {
+    let rec = base + 4 + i * 8
+    if rec.to_int64() + 8L > table_end {
+      break
+    }
+    guard read_u16_be(bytes, rec) is Some(platform_id) &&
+      read_u16_be(bytes, rec + 2) is Some(encoding_id) &&
+      read_u32_checked(bytes, rec + 4) is Some(sub_off) else {
+      continue
+    }
+    let is_unicode = platform_id == 0 ||
+      (platform_id == 3 && (encoding_id == 1 || encoding_id == 10))
+    if !is_unicode {
+      continue
+    }
+    let sub = base + sub_off
+    if sub < base || sub.to_int64() + 4L > table_end {
+      continue
+    }
+    guard read_u16_be(bytes, sub) is Some(format) else { continue }
+    if format == 4 {
+      guard read_u16_be(bytes, sub + 2) is Some(sub_len) &&
+        read_u16_be(bytes, sub + 6) is Some(seg_count_x2) else {
+        continue
+      }
+      let seg_count = seg_count_x2 / 2
+      if sub_len < 16 || sub.to_int64() + sub_len.to_int64() > table_end {
+        continue
+      }
+      let end_codes_off = sub + 14
+      let start_codes_off = end_codes_off + seg_count * 2 + 2
+      if start_codes_off.to_int64() + (seg_count * 2).to_int64() >
+        sub.to_int64() + sub_len.to_int64() {
+        continue
+      }
+      for s in 0..<seg_count {
+        guard read_u16_be(bytes, start_codes_off + s * 2) is Some(start_cp) &&
+          read_u16_be(bytes, end_codes_off + s * 2) is Some(end_cp) else {
+          break
+        }
+        if start_cp == 0xFFFF && end_cp == 0xFFFF {
+          break
+        }
+        mark_range_blocks(bitset, blocks, start_cp, end_cp)
+      }
+      parsed_any = true
+    } else if format == 12 {
+      if sub.to_int64() + 16L > table_end {
+        continue
+      }
+      guard read_u32_checked(bytes, sub + 4) is Some(sub_len) &&
+        read_u32_checked(bytes, sub + 12) is Some(num_groups) else {
+        continue
+      }
+      if sub_len < 16 || sub.to_int64() + sub_len.to_int64() > table_end {
+        continue
+      }
+      let groups_off = sub + 16
+      let sub_end = sub.to_int64() + sub_len.to_int64()
+      for g in 0..<num_groups {
+        let gpos = groups_off.to_int64() + g.to_int64() * 12L
+        if gpos + 12L > sub_end {
+          break
+        }
+        guard read_u32_checked(bytes, gpos.to_int()) is Some(start_cp) &&
+          read_u32_checked(bytes, gpos.to_int() + 4) is Some(end_cp) else {
+          break
+        }
+        mark_range_blocks(bitset, blocks, start_cp, end_cp)
+      }
+      parsed_any = true
+    }
+  }
+  if !parsed_any {
+    None
+  } else {
+    Some((byte_len, @base64.encode(Bytes::from_array(bitset[:])[:])))
+  }
+}
+
+///|
+fn parse_name_table(
+  bytes : Bytes,
+  table : TableEntry,
+) -> (Array[String], Map[String, String], String) {
+  let typographic : Array[String] = []
+  let basic : Array[String] = []
+  let localized : Map[String, String] = Map([])
+  let sub_sb = StringBuilder()
+  if table.length < 6 {
+    return ([], localized, "")
+  }
+  let base = table.offset
+  let table_end = base.to_int64() + table.length.to_int64()
+  guard read_u16_be(bytes, base + 2) is Some(count) &&
+    read_u16_be(bytes, base + 4) is Some(str_storage_off) else {
+    return ([], localized, "")
+  }
+  if str_storage_off > table.length {
+    return ([], localized, "")
+  }
+  let storage_start = base.to_int64() + str_storage_off.to_int64()
+  let limit = if count > 4096 { 4096 } else { count }
+  for i in 0..<limit {
+    let rec = base + 6 + i * 12
+    if rec.to_int64() + 12L > table_end {
+      break
+    }
+    guard read_u16_be(bytes, rec) is Some(platform_id) &&
+      read_u16_be(bytes, rec + 2) is Some(encoding_id) &&
+      read_u16_be(bytes, rec + 4) is Some(language_id) &&
+      read_u16_be(bytes, rec + 6) is Some(name_id) &&
+      read_u16_be(bytes, rec + 8) is Some(str_len) &&
+      read_u16_be(bytes, rec + 10) is Some(str_off) else {
+      break
+    }
+    if name_id != 1 && name_id != 2 && name_id != 16 && name_id != 17 {
+      continue
+    }
+    if str_len == 0 || str_len > 1024 {
+      continue
+    }
+    let abs_start = storage_start + str_off.to_int64()
+    let abs_end = abs_start + str_len.to_int64()
+    if abs_start < storage_start || abs_end > table_end {
+      continue
+    }
+    let decoded = if platform_id == 3 && (encoding_id == 1 || encoding_id == 10) {
+      decode_utf16_be(bytes, abs_start.to_int(), str_len)
+    } else if platform_id == 1 && encoding_id == 0 {
+      decode_mac_roman(bytes, abs_start.to_int(), str_len)
+    } else {
+      continue
+    }
+    if decoded.is_empty() {
+      continue
+    }
+    if name_id == 16 {
+      push_unique(typographic, decoded)
+      if platform_id == 3 && lcid_to_bcp47(language_id) is Some(bcp) {
+        if !localized.contains(bcp) {
+          localized[bcp] = decoded
+        }
+      }
+    } else if name_id == 1 {
+      push_unique(basic, decoded)
+      if platform_id == 3 && lcid_to_bcp47(language_id) is Some(bcp) {
+        if !localized.contains(bcp) {
+          localized[bcp] = decoded
+        }
+      }
+    } else {
+      sub_sb.write_char(' ')
+      sub_sb.write_string(ascii_lower(decoded))
+    }
+  }
+  let families : Array[String] = []
+  for name in typographic {
+    push_unique(families, name)
+  }
+  for name in basic {
+    push_unique(families, name)
+  }
+  (families, localized, sub_sb.to_string())
+}
+
+///|
+fn parse_fvar_axes(bytes : Bytes, table : TableEntry) -> Array[AxisInfo] {
+  let axes : Array[AxisInfo] = []
+  if table.length < 16 {
+    return axes
+  }
+  let base = table.offset
+  let table_end = base.to_int64() + table.length.to_int64()
+  guard read_u16_be(bytes, base) is Some(1) &&
+    read_u16_be(bytes, base + 2) is Some(0) &&
+    read_u16_be(bytes, base + 4) is Some(axes_off) &&
+    read_u16_be(bytes, base + 8) is Some(axis_count) &&
+    read_u16_be(bytes, base + 10) is Some(axis_size) &&
+    axis_size >= 20 &&
+    axis_count <= 64 else {
+    return axes
+  }
+  for i in 0..<axis_count {
+    let pos_i64 = base.to_int64() +
+      axes_off.to_int64() +
+      i.to_int64() * axis_size.to_int64()
+    if pos_i64 < base.to_int64() || pos_i64 + 20L > table_end {
+      break
+    }
+    let pos = pos_i64.to_int()
+    guard read_tag(bytes, pos) is Some(tag) &&
+      read_i32_be(bytes, pos + 4) is Some(min_fx) &&
+      read_i32_be(bytes, pos + 8) is Some(def_fx) &&
+      read_i32_be(bytes, pos + 12) is Some(max_fx) else {
+      break
+    }
+    let min = min_fx.to_double() / 65536.0
+    let default_value = def_fx.to_double() / 65536.0
+    let max = max_fx.to_double() / 65536.0
+    if min <= default_value && default_value <= max {
+      axes.push({ tag, min, default_value, max, })
+    }
+  }
+  axes
+}
+
+///|
+fn parse_sfnt_file(
+  bytes : Bytes,
+  ext_format : String,
+  blocks : Array[UnicodeBlock],
+) -> (String, Array[FaceMeta]) raise {
+  if ext_format == "woff2" {
+    // WOFF2 table decompression is performed in hosts; emit minimal placeholder metadata rejected if empty.
+    fail(
+      "WOFF2 direct SFNT metadata extraction requires pre-decoded SFNT sidecar",
+    )
+  }
+  guard read_u32_be(bytes, 0) is Some(magic) else {
+    fail("Truncated font header")
+  }
+  let dir_offsets : Array[Int32] = []
+  let mut is_collection = false
+  if magic == 0x7474_6366U {
+    is_collection = true
+    guard read_u16_be(bytes, 4) is Some(major) && (major == 1 || major == 2) else {
+      fail("Unsupported TTC major version")
+    }
+    guard read_u32_checked(bytes, 8) is Some(face_count) &&
+      face_count > 0 &&
+      face_count <= 256 else {
+      fail("Invalid TTC face count")
+    }
+    for i in 0..<face_count {
+      guard read_u32_checked(bytes, 12 + i * 4) is Some(off) else {
+        fail("Truncated TTC offset table")
+      }
+      dir_offsets.push(off)
+    }
+  } else if magic == 0x0001_0000U ||
+    magic == 0x7472_7565U ||
+    magic == 0x4F54_544FU {
+    dir_offsets.push(0)
+  } else {
+    fail("Unrecognized SFNT/TTC magic")
+  }
+  let mut has_cff = magic == 0x4F54_544FU
+  let faces : Array[FaceMeta] = []
+  for face_index, dir_offset in dir_offsets {
+    guard read_u32_be(bytes, dir_offset) is Some(scaler) &&
+      (
+        scaler == 0x0001_0000U ||
+        scaler == 0x7472_7565U ||
+        scaler == 0x4F54_544FU
+      ) else {
+      fail("Invalid face scaler tag")
+    }
+    if scaler == 0x4F54_544FU {
+      has_cff = true
+    }
+    guard read_u16_be(bytes, dir_offset + 4) is Some(num_tables) &&
+      num_tables <= 512 else {
+      fail("Invalid SFNT table count")
+    }
+    let by_tag : Map[String, TableEntry] = Map([])
+    for i in 0..<num_tables {
+      let rec = dir_offset + 12 + i * 16
+      guard read_tag(bytes, rec) is Some(tag) &&
+        read_u32_checked(bytes, rec + 8) is Some(offset) &&
+        read_u32_checked(bytes, rec + 12) is Some(length) else {
+        fail("Truncated SFNT table directory")
+      }
+      // TTC/OTC table offsets are always measured from byte 0 of the file.
+      if offset >= 0 &&
+        length >= 0 &&
+        offset.to_int64() + length.to_int64() <= bytes.length().to_int64() {
+        by_tag[tag] = { offset, length, }
+      }
+    }
+    if by_tag.get("head") is Some(head) && head.length >= 54 {
+      guard read_u16_be(bytes, head.offset + 18) is Some(upem) && upem > 0 else {
+        fail("Invalid head.unitsPerEm in font")
+      }
+    }
+    if by_tag.contains("CFF ") || by_tag.contains("CFF2") {
+      has_cff = true
+    }
+    let mut os2_version : Int32? = None
+    let mut fs_type_raw : Int32? = None
+    let mut weight = 400
+    let mut stretch = 100.0
+    let mut fs_selection = 0
+    if by_tag.get("OS/2") is Some(os2) && os2.length >= 10 {
+      os2_version = read_u16_be(bytes, os2.offset)
+      if read_u16_be(bytes, os2.offset + 4) is Some(w) && w >= 1 && w <= 1000 {
+        weight = w
+      }
+      if read_u16_be(bytes, os2.offset + 6) is Some(width) {
+        stretch = width_class_to_stretch(width)
+      }
+      fs_type_raw = read_u16_be(bytes, os2.offset + 8)
+      if os2.length >= 64 {
+        fs_selection = read_u16_be(bytes, os2.offset + 62).unwrap_or(0)
+      }
+    }
+    let is_fixed_pitch = match by_tag.get("post") {
+      Some(post) if post.length >= 16 =>
+        read_u32_be(bytes, post.offset + 12).unwrap_or(0U) != 0U
+      _ => false
+    }
+    let color_kind = match by_tag.get("COLR") {
+      Some(colr) if colr.length >= 2 =>
+        if read_u16_be(bytes, colr.offset).unwrap_or(0) == 0 {
+          "colr-v0"
+        } else {
+          "colr-v1"
+        }
+      _ =>
+        if by_tag.contains("sbix") {
+          "sbix"
+        } else if by_tag.contains("CBDT") && by_tag.contains("CBLC") {
+          "cbdt"
+        } else {
+          "none"
+        }
+    }
+    let (parsed_families, localized_families, sub_lower) = match
+      by_tag.get("name") {
+      Some(name_tbl) => parse_name_table(bytes, name_tbl)
+      None => ([], Map([]), "")
+    }
+    let families = if parsed_families.is_empty() {
+      ["Unknown"]
+    } else {
+      parsed_families
+    }
+    let axes = match by_tag.get("fvar") {
+      Some(fvar) => parse_fvar_axes(bytes, fvar)
+      None => []
+    }
+    let italic = (fs_selection & 0x0001) != 0 ||
+      (fs_selection & 0x0200) != 0 ||
+      sub_lower.contains("italic") ||
+      sub_lower.contains("oblique")
+    let generic = infer_generic(
+      families,
+      color_kind,
+      by_tag.contains("MATH"),
+      is_fixed_pitch,
+    )
+    let (coverage_bytes, coverage_b64) : (Int32?, String?) = match
+      by_tag.get("cmap") {
+      Some(cmap) =>
+        match compute_coverage_from_cmap(bytes, cmap, blocks) {
+          Some((len, b64)) => (Some(len), Some(b64))
+          None => (None, None)
+        }
+      None => (None, None)
+    }
+    let scripts : Array[String] = []
+    if generic == "cjk" {
+      scripts.push("Hans")
+      scripts.push("Latn")
+    } else if generic == "sans-serif" ||
+      generic == "serif" ||
+      generic == "monospace" {
+      scripts.push("Latn")
+    }
+    faces.push({
+      face_index,
+      families,
+      localized_families,
+      weight,
+      stretch,
+      italic,
+      axes,
+      generic,
+      color_kind,
+      os2_version,
+      fs_type_raw,
+      scripts,
+      coverage_b64,
+      coverage_bytes,
+    })
+  }
+  let fmt = if is_collection {
+    if has_cff {
+      "otc"
+    } else {
+      "ttc"
+    }
+  } else if has_cff {
+    "otf"
+  } else {
+    "ttf"
+  }
+  (fmt, faces)
+}
+
+///|
+fn font_ext_format(file_name : String) -> String? {
+  let lower = ascii_lower(file_name)
+  if lower.has_suffix(".ttf") {
+    Some("ttf")
+  } else if lower.has_suffix(".otf") {
+    Some("otf")
+  } else if lower.has_suffix(".ttc") {
+    Some("ttc")
+  } else if lower.has_suffix(".otc") {
+    Some("otc")
+  } else if lower.has_suffix(".woff2") {
+    Some("woff2")
+  } else {
+    None
+  }
+}
+
+///|
+fn slug_id(rel_path : String) -> String {
+  let without_ext = match rel_path.rev_find(".") {
+    Some(idx) => rel_path[:idx].to_owned()
+    None => rel_path
+  }
+  let sb = StringBuilder()
+  let mut last_dash = false
+  for i in 0..<without_ext.length() {
+    let cu = without_ext.code_unit_at(i).to_int()
+    let is_ok = (cu >= 0x41 && cu <= 0x5A) ||
+      (cu >= 0x61 && cu <= 0x7A) ||
+      (cu >= 0x30 && cu <= 0x39)
+    if is_ok {
+      if cu >= 0x41 && cu <= 0x5A {
+        sb.write_char((cu + 32).unsafe_to_char())
+      } else {
+        sb.write_char(cu.unsafe_to_char())
+      }
+      last_dash = false
+    } else if !last_dash && sb.to_string().length() > 0 {
+      sb.write_char('-')
+      last_dash = true
+    }
+  }
+  let res = sb.to_string()
+  if res.has_suffix("-") {
+    res[:res.length() - 1].to_owned()
+  } else if res.is_empty() {
+    "font"
+  } else {
+    res
+  }
+}
+
+///|
+async fn collect_fonts(
+  root : String,
+  rel_prefix : String,
+  out : Array[String],
+) -> Unit {
+  let dir = if rel_prefix.is_empty() { root } else { root + "/" + rel_prefix }
+  let entries = @fs.readdir(dir)
+  entries.sort()
+  for name in entries {
+    let rel = if rel_prefix.is_empty() { name } else { rel_prefix + "/" + name }
+    let full = root + "/" + rel
+    match @fs.kind(full, follow_symlink=false) {
+      Directory => collect_fonts(root, rel, out)
+      Regular => if font_ext_format(name) is Some(_) { out.push(rel) }
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn ensure_parent_dir(file_path : String) -> Unit {
+  if file_path.rev_find("/") is Some(idx) && idx > 0 {
+    let parent = file_path[:idx].to_owned()
+    if !@fs.exists(parent) {
+      @fs.mkdir(parent, permission=0o755, recursive=true)
+    }
+  }
+}
+
+///|
+fn parse_flag_value(args : Array[String], flag : String) -> String? {
+  for i in 0..<args.length() {
+    if args[i] == flag && i + 1 < args.length() {
+      return Some(args[i + 1])
+    }
+  }
+  None
+}
+
+///|
+async fn main {
+  let raw_args = @env.args()
+  let args : Array[String] = []
+  for i in 1..<raw_args.length() {
+    if raw_args[i] != "--" {
+      args.push(raw_args[i])
+    }
+  }
+  guard parse_flag_value(args, "--dir") is Some(font_dir) &&
+    parse_flag_value(args, "--out") is Some(out_path) &&
+    parse_flag_value(args, "--pack-id") is Some(pack_id) &&
+    parse_flag_value(args, "--version") is Some(version) else {
+    fail(
+      "Usage: moon run tools/build-font-pack.mbtx -- --dir <fontDir> --out <manifestPath> --pack-id <id> --version <ver> [--notice <NOTICE>] [--blocks <Blocks.txt>] [--unicode-version <ver>]",
+    )
+  }
+  let notice_file = parse_flag_value(args, "--notice")
+  if notice_file is Some(nf) {
+    if nf.is_empty() ||
+      nf.has_prefix("/") ||
+      nf.contains("..") ||
+      nf.contains("\\") ||
+      nf.contains("?") ||
+      nf.contains("#") {
+      fail("Invalid --notice relative path: " + nf)
+    }
+  }
+  let blocks_path = parse_flag_value(args, "--blocks")
+  let mut unicode_version = parse_flag_value(args, "--unicode-version")
+  let blocks : Array[UnicodeBlock] = []
+  if blocks_path is Some(bp) {
+    let text = @fs.read_file(bp).text()
+    let (parsed_ver, parsed_blocks) = parse_unicode_blocks_file(text)
+    if unicode_version is None {
+      unicode_version = parsed_ver
+    }
+    for b in parsed_blocks {
+      blocks.push(b)
+    }
+  }
+  let rel_files : Array[String] = []
+  collect_fonts(font_dir, "", rel_files)
+  rel_files.sort()
+  let file_entries : Array[Json] = []
+  let face_entries : Array[Json] = []
+  let seen_file_ids : Map[String, Bool] = Map([])
+  for rel in rel_files {
+    guard font_ext_format(rel) is Some(ext_fmt) else { continue }
+    let full = font_dir + "/" + rel
+    let bytes = @fs.read_file(full).binary()
+    let file_id = slug_id(rel)
+    if seen_file_ids.contains(file_id) {
+      fail("Duplicate generated fileId '" + file_id + "' for " + rel)
+    }
+    seen_file_ids[file_id] = true
+    let file_sha = sha256_hex(bytes)
+    let (actual_fmt, parsed_faces) = parse_sfnt_file(bytes, ext_fmt, blocks)
+    let fobj : Map[String, Json] = Map([])
+    fobj["fileId"] = Json(file_id)
+    fobj["file"] = Json(rel)
+    fobj["bytes"] = Json(bytes.length().to_double())
+    fobj["format"] = Json(actual_fmt)
+    fobj["fileSha256"] = Json(file_sha)
+    if actual_fmt != "woff2" {
+      fobj["sfntSha256"] = Json(file_sha)
+    }
+    file_entries.push(Json(fobj))
+    for face in parsed_faces {
+      let face_id = if parsed_faces.length() == 1 {
+        file_id
+      } else {
+        file_id + "-" + face.face_index.to_string()
+      }
+      let obj : Map[String, Json] = Map([])
+      obj["faceId"] = Json(face_id)
+      obj["fileId"] = Json(file_id)
+      obj["faceIndex"] = Json(face.face_index.to_double())
+      obj["families"] = Json(face.families.map(s => Json(s)))
+      if !face.localized_families.is_empty() {
+        let loc_map : Map[String, Json] = Map([])
+        for k, v in face.localized_families {
+          loc_map[k] = Json(v)
+        }
+        obj["localizedFamilies"] = Json(loc_map)
+      }
+      obj["weight"] = Json(face.weight.to_double())
+      obj["stretch"] = Json(face.stretch)
+      obj["italic"] = Json(face.italic)
+      if !face.axes.is_empty() {
+        let axes_map : Map[String, Json] = Map([])
+        for axis in face.axes {
+          axes_map[axis.tag] = Json([
+            Json(axis.min),
+            Json(axis.default_value),
+            Json(axis.max),
+          ])
+        }
+        obj["axes"] = Json(axes_map)
+      }
+      obj["generic"] = Json(face.generic)
+      obj["colorKind"] = Json(face.color_kind)
+      if !face.scripts.is_empty() {
+        obj["scripts"] = Json(face.scripts.map(s => Json(s)))
+      }
+      if face.coverage_bytes is Some(cb_len) &&
+        face.coverage_b64 is Some(cb_b64) {
+        let cov : Map[String, Json] = Map([])
+        cov["encoding"] = Json("unicode-blocks-bitset-v1")
+        cov["bytes"] = Json(cb_len.to_double())
+        cov["data"] = Json(cb_b64)
+        obj["coverageBlocks"] = Json(cov)
+      }
+      if face.os2_version is Some(v) {
+        obj["os2Version"] = Json(v.to_double())
+      }
+      if face.fs_type_raw is Some(v) {
+        obj["fsTypeRaw"] = Json(v.to_double())
+      }
+      face_entries.push(Json(obj))
+    }
+  }
+  let root : Map[String, Json] = Map([])
+  root["schemaVersion"] = Json(1.0)
+  root["packId"] = Json(pack_id)
+  root["version"] = Json(version)
+  if unicode_version is Some(uv) {
+    root["unicodeVersion"] = Json(uv)
+  }
+  if notice_file is Some(nf) {
+    root["noticeFile"] = Json(nf)
+  }
+  root["files"] = Json(file_entries)
+  root["faces"] = Json(face_entries)
+  let output = Json(root).stringify(indent=2) + "\n"
+  ensure_parent_dir(out_path)
+  @fs.write_file(out_path, output)
+  println(sha256_hex(@utf8.encode(output)))
+}

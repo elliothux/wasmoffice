@@ -370,7 +370,6 @@ fn Session::format_objects(
   self : Session,
   change : ObjectEdit,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard !self.selection.objects.is_empty() else {
     @failure.reject("invalid-operation", "Select editable text first")
@@ -481,16 +480,15 @@ fn Session::format_objects(
     changes,
     self.selection.objects,
     probe,
-    profile,
   )
   for id in self.selection.objects {
     let target = candidate.object(id)
     if target.table is Some(_) {
-      ignore(target.paint_table(probe, profile))
+      ignore(target.paint_table(probe))
       continue
     }
-    ignore(fit_text(target, target.geometry.unwrap(), probe, profile))
+    ignore(fit_text(target, target.geometry.unwrap(), probe))
   }
-  self.commit(candidate, edit, self.selection, probe~, profile~)
+  self.commit(candidate, edit, self.selection, probe~)
   self.query()
 }

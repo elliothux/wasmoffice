@@ -33,13 +33,12 @@ fn Session::print_sheet(
   index : Int32,
   range : String?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   setup : @layout.PageSetup?,
   work : PrintWork,
 ) -> PrintedSheet raise @failure.Failure {
   let current = self.sheets[index]
   if current.is_chart() {
-    return self.print_chart_sheet(index, range, probe, profile, setup, work)
+    return self.print_chart_sheet(index, range, probe, setup, work)
   }
   let sheet = current.id
   let mut hyperlinks : Array[(Range, String)] = []
@@ -81,7 +80,7 @@ fn Session::print_sheet(
   let header_footer = read_header_footer(current)
   let first_page = print_first_page(current)
   let setup = setup.unwrap_or(settings.page())
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let objects = (self.sheet_objects(current, dimensions) catch {
     @failure.Failure(code="limit-exceeded", ..) as error => raise error
     @failure.Failure(message~, ..) =>
@@ -167,7 +166,7 @@ fn Session::print_sheet(
         band.1,
         title_rows,
         title_columns,
-        self.print_headers(current, band.0.last().unwrap_or(1), probe, profile),
+        self.print_headers(current, band.0.last().unwrap_or(1), probe),
       ),
     )
   })
@@ -284,7 +283,6 @@ fn Session::print_sheet(
                   picture_paint,
                   rect,
                   probe,
-                  profile,
                   after_bar3d=i > first_bar3d,
                 )
                 picture_paint.push(Restore)
@@ -317,7 +315,6 @@ fn Session::print_sheet(
               setup.left / scale + x - dimensions.columns.position(first_col),
               setup.top / scale + y - dimensions.rows.position(first_row),
               probe,
-              profile,
               true,
               (setup.width + setup.left - setup.right) / scale,
               conditional,

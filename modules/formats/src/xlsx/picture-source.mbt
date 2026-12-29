@@ -223,7 +223,6 @@ pub fn Session::pictures(
   revision : Int32,
   sheet : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let sheet = self.sheets[self.sheet_index(sheet)]
@@ -233,7 +232,7 @@ pub fn Session::pictures(
   let entries = if nodes.any(node => {
       node.parent == root.id && node.uri == root.uri && node.name == "drawing"
     }) {
-    let dimensions = self.resolved_dimensions(sheet, probe, profile)
+    let dimensions = self.resolved_dimensions(sheet, probe)
     self.sheet_pictures(sheet, dimensions) catch {
       @failure.Failure(code="limit-exceeded", ..) as error => raise error
       @failure.Failure(message~, ..) => {
@@ -244,7 +243,7 @@ pub fn Session::pictures(
   } else {
     []
   }
-  self.font_context = Some((probe, profile.copy()))
+  self.font_context = Some(probe)
   let result : DrawingQuery[PictureQuery] = {
     revision,
     sheet: sheet.id,
@@ -378,4 +377,14 @@ pub fn Session::register_picture_image(
   keys.push(key)
   images.retain(keys)
   images.add(key, width, height, pixels)
+}
+
+///|
+/// Validate and decode a cached `bmp:` glyph PNG from `probe` to RGBA8 under `FontBudget` and `max_bytes`.
+pub fn decode_bitmap_glyph_rgba(
+  probe : @layout.TextProbe,
+  key : String,
+  max_bytes? : Int32,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  @image.decode_bitmap_glyph_rgba(probe, key, max_bytes?)
 }

@@ -27,11 +27,10 @@ const FitNumberCharacters : String = "0123456789.+-Ee"
 ///|
 fn fit_number_row_height(
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   style : @layout.TextStyle,
   work : FitWork,
 ) -> Double? raise @failure.Failure {
-  guard @layout.font_profile_identity(profile, style.font) is Some(identity) else {
+  guard probe.resolve_font_identity(style.font) is Some(identity) else {
     return None
   }
   let font = probe.font_index(identity)
@@ -57,7 +56,6 @@ fn Session::fit_sizes(
   styles : Array[CellStyle],
   axes : Array[Int32],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   work : FitWork,
   rows~ : Bool,
   grow~ : Bool = false,
@@ -128,7 +126,7 @@ fn Session::fit_sizes(
       }
     }
   }
-  let digit = self.digit_width(probe, profile)
+  let digit = self.digit_width(probe)
   let hidden : Map[(Int32, Int32), Double] = Map([])
   if tree.one(root.id, "cols") is Some(columns) {
     for col in tree.all(columns.id, "col") {
@@ -155,7 +153,7 @@ fn Session::fit_sizes(
     },
   }.resolved(digit, current.view.formulas)
   let fallback = if rows {
-    self.default_row_height(current, probe, profile)
+    self.default_row_height(current, probe)
   } else if current.dimensions.base_column_width is Some(_) {
     dimensions.columns.default_size /
     (0.75 * digit * (if current.view.formulas { 2 } else { 1 }))
@@ -163,7 +161,7 @@ fn Session::fit_sizes(
     current.dimensions.columns.default_size
   }
   let sizes : Map[Int32, Double] = Map([])
-  let indent_unit = self.indent_unit(probe, profile)
+  let indent_unit = self.indent_unit(probe)
   for axis in axes {
     sizes[axis] = if rows { fallback } else { 0.0 }
   }
@@ -363,7 +361,7 @@ fn Session::fit_sizes(
         let height = match number_heights.get(face) {
           Some(height) => height
           None => {
-            let height = fit_number_row_height(probe, profile, face, work)
+            let height = fit_number_row_height(probe, face, work)
             number_heights[face] = height
             height
           }
@@ -425,7 +423,6 @@ fn Session::fit_sizes(
     }
     let block = style.cell_text_block(
       probe,
-      profile,
       content,
       spans,
       available.max(0.75).min(14400),
@@ -566,7 +563,6 @@ pub fn Session::auto_fit(
   first : Int32,
   last : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   rows~ : Bool,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -596,14 +592,13 @@ pub fn Session::auto_fit(
     self.styles,
     Array::makei(last - first + 1, offset => first + offset),
     probe,
-    profile,
     work,
     rows~,
   )
   let changes = current.fitted_changes(sizes, rows~)
   let (document, edit) = current.document.edit_source(changes)
   if document.source() == current.document.source() {
-    self.font_context = Some((probe, profile.copy()))
+    self.font_context = Some(probe)
     return self.query()
   }
   let sheets = self.sheets.copy()
@@ -621,7 +616,7 @@ pub fn Session::auto_fit(
     self.calculation.unwrap(),
     [(current.id, edit)],
     self.selection,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
     fit_work=work,
   )
   self.query()

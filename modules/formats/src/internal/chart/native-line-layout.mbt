@@ -5,7 +5,6 @@ fn NativeLine::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible : @layout.ChartVisibility?,
   after_bar3d : Bool,
   print : Bool,
@@ -136,7 +135,6 @@ fn NativeLine::paint(
       line_tick(low + i.to_double() * step).to_string(),
       self.axes[0].text,
       probe,
-      profile,
     )
   })
   let secondary_labels = if self.axes.length() == 2 {
@@ -146,7 +144,6 @@ fn NativeLine::paint(
         line_tick(lo + i.to_double() * interval).to_string(),
         self.axes[1].text,
         probe,
-        profile,
       )
     })
   } else {
@@ -159,7 +156,6 @@ fn NativeLine::paint(
         line_tick(lo + i.to_double() * step).to_string(),
         self.category.text,
         probe,
-        profile,
       )
     })
   } else {
@@ -177,7 +173,7 @@ fn NativeLine::paint(
       } else {
         text
       }
-      line_label(text, self.category.text, probe, profile)
+      line_label(text, self.category.text, probe)
     })
   }
   let label_width = value_labels.fold(init=0.0, (width, block) => {
@@ -193,8 +189,8 @@ fn NativeLine::paint(
   })
   let axis_title_margin = (if after_bar3d { 17.0 } else { 14.0 }) * 0.75
   let margin = axis_title_margin
-  let value_gap = line_offset(self.axes[0].text, probe, profile) * 1.5
-  let category_gap = line_offset(self.category.text, probe, profile)
+  let value_gap = line_offset(self.axes[0].text, probe) * 1.5
+  let category_gap = line_offset(self.category.text, probe)
   let category_ratio = 1.0 - ((0.0 - low) / (high - low)).max(0).min(1)
   let top = label_height / 2 + margin / 3
   let available = height - top - margin * 2 / 3
@@ -212,7 +208,6 @@ fn NativeLine::paint(
     (width, height),
     plot_height,
     probe,
-    profile,
   )
   let legend_width = legend.width
   let point_legend_bottom = self.point_legend && self.legend_bottom
@@ -222,7 +217,7 @@ fn NativeLine::paint(
     (if secondary_labels.is_empty() {
       0.0
     } else {
-      line_offset(self.axes[1].text, probe, profile) * 1.5 + 0.1 * 72 / 25.4
+      line_offset(self.axes[1].text, probe) * 1.5 + 0.1 * 72 / 25.4
     })
   let plot : @layout.Border = if self.plot is Some(rect) {
     {
@@ -368,7 +363,7 @@ fn NativeLine::paint(
       line_place(
         axis_labels,
         label,
-        x + line_offset(style.text, probe, profile) * 1.5,
+        x + line_offset(style.text, probe) * 1.5,
         y - (label.height + 0.1 * 72 / 25.4) / 2,
       )
     }
@@ -633,11 +628,11 @@ fn NativeLine::paint(
           if text.is_empty() {
             continue
           }
-          let block = line_value_label(text, labels.text, probe, profile)
+          let block = line_value_label(text, labels.text, probe)
           let max_width = (width / 5 - 2 * 2.88).clamp(min=1, max=14400)
           let block = if block.widths[0] > max_width {
             line_centered_block(
-              probe.text_block(text, labels.text, profile, max_width, true),
+              probe.text_block(text, labels.text, max_width, true),
             )
           } else {
             block
@@ -680,7 +675,7 @@ fn NativeLine::paint(
     if curve.trend is Some(trend) &&
       trends[index] is Some(fit) &&
       (trend.equation || trend.r_squared) {
-      let block = line_trend_text(trend, fit, width, probe, profile)
+      let block = line_trend_text(trend, fit, width, probe)
       let box_width = block.widths.fold(init=0.0, (maximum, value) => {
           maximum.max(value)
         }) +
@@ -699,7 +694,7 @@ fn NativeLine::paint(
     }
   }
   if self.title is Some(title) {
-    line_caption_place(out, title, width / 2, 7 * 0.75, probe, profile)
+    line_caption_place(out, title, width / 2, 7 * 0.75, probe)
   }
   if self.category.title is Some(title) {
     line_caption_place(
@@ -712,7 +707,6 @@ fn NativeLine::paint(
       })
       .unwrap_or(plot.y + plot.height + category_gap + category_height),
       probe,
-      profile,
     )
   }
   if scatter && self.secondary_x.bind(axis => axis.title) is Some(title) {
@@ -722,7 +716,6 @@ fn NativeLine::paint(
       plot.x + plot.width / 2,
       plot.y + plot.height + category_gap + category_height,
       probe,
-      profile,
     )
   }
   if self.axes[0].title is Some(title) {
@@ -732,7 +725,6 @@ fn NativeLine::paint(
       axis_title_margin + 4.4 * 2.88 / 2,
       plot.y + plot.height / 2 + 1.44,
       probe,
-      profile,
     )
   }
   if scatter && self.axes.get(1).bind(axis => axis.title) is Some(title) {
@@ -742,11 +734,10 @@ fn NativeLine::paint(
       width -
       axis_title_margin -
       legend_width -
-      line_value_label(title.text, title.style, probe, profile).height -
+      line_value_label(title.text, title.style, probe).height -
       4.4 * 2.88 / 2,
       plot.y + plot.height / 2 + 1.44,
       probe,
-      profile,
     )
   }
   // Native charts paint axis text after series labels, so labels cannot erase tick text.

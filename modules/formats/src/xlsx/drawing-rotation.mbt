@@ -83,13 +83,12 @@ pub fn Session::set_drawing_rotation(
   id : String,
   rotation : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let object = self
     .sheet_objects(current, dimensions)
     .iter()
@@ -130,7 +129,7 @@ pub fn Session::set_drawing_rotation(
     self.selection,
     parts~,
     drawing_selection=self.drawing_selection,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }

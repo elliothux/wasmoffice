@@ -95,6 +95,8 @@ pub const TextBoxTextUnits : Int32 = 32767
 
 pub const TextCommandUnits : Int32 = 65536
 
+pub fn decode_bitmap_glyph_rgba(@layout.TextProbe, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
+
 pub fn verifies_upload_raster(Bytes) -> Bool
 
 // Errors
@@ -280,7 +282,7 @@ pub struct DocxDiffSession {
   // private fields
 }
 pub fn DocxDiffSession::close(Self) -> Unit
-pub fn DocxDiffSession::diff_geometry(Self, String, Session, @layout.Layout, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn DocxDiffSession::diff_geometry(Self, String, Session, @layout.Layout, @layout.TextProbe) -> @json.Json raise @failure.Failure
 pub fn DocxDiffSession::page(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 
 pub struct DocxTemplatePlan {
@@ -535,11 +537,11 @@ pub fn Selection::not_equal(Self, Self) -> Bool
 pub fn Selection::to_json(Self) -> @json.Json
 
 type Session
-pub fn Session::apply_format(Self, Int32, Selection, CharacterFormat, ParagraphFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::apply_format(Self, Int32, Selection, CharacterFormat, ParagraphFormat, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::apply_proofing_suggestion(Self, Int32, Int32, Int32, Int32, String, String, track_author? : String?, track_date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::audit(Self, Int32, max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin_composition(Self, Int32) -> @json.Json raise @failure.Failure
-pub fn Session::begin_drawing_gesture(Self, Int32, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::begin_drawing_gesture(Self, Int32, Int32, Int32, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::bibliography_sources(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::body_fragment_images(Self, Int32, String, encode_image? : (Bytes) -> @json.Json, prepare_pixels? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::body_page_field(Self, Int32, Selection) -> @json.Json raise @failure.Failure
@@ -562,7 +564,7 @@ pub fn Session::compile_template(Self, missing? : @template.MissingPolicy, limit
 pub fn Session::compile_template_options(Self, missing? : String, max_depth? : Int32, max_expanded_units? : Int32, max_decoded_image_bytes? : Int32, max_output_bytes? : Int32, bindings? : @json.Json) -> DocxTemplatePlan raise @failure.Failure
 pub fn Session::content_controls(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::create(@archive.Budget) -> Self raise @failure.Failure
-pub fn Session::create_content(Array[ContentBlock], @layout.PageSetup, @archive.Budget, @layout.TextProbe, Map[String, String]) -> (Self, Array[Int32]) raise @failure.Failure
+pub fn Session::create_content(Array[ContentBlock], @layout.PageSetup, @archive.Budget, @layout.TextProbe) -> (Self, Array[Int32]) raise @failure.Failure
 pub fn Session::create_style(Self, Int32, String, String, based_on? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
 pub fn Session::decode_image_rgba(Self, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
@@ -573,28 +575,28 @@ pub fn Session::delete_shape(Self, Int32, Int32) -> @json.Json raise @failure.Fa
 pub fn Session::delete_style(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::document_protection(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::duplicate_custom_object(Self, Int32, String, String, new_object_id? : String?, offset_x? : Double, offset_y? : Double) -> @json.Json raise @failure.Failure
-pub fn Session::edit_bibliography(Self, Int32, BibliographyFieldEdit, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_bibliography(Self, Int32, BibliographyFieldEdit, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::edit_bibliography_source(Self, Int32, BibliographyEdit) -> @json.Json raise @failure.Failure
-pub fn Session::edit_body_page_field(Self, Int32, Selection, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_body_page_field(Self, Int32, Selection, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::edit_bookmark(Self, Int32, BookmarkEdit) -> @json.Json raise @failure.Failure
-pub fn Session::edit_chart(Self, Int32, String, Int32, String, String, String, Double, Double, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images, hole_size? : Int32?, legend? : String?) -> @json.Json raise @failure.Failure
+pub fn Session::edit_chart(Self, Int32, String, Int32, String, String, String, Double, Double, probe~ : @layout.TextProbe, images~ : @layout.Images, hole_size? : Int32?, legend? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_comment(Self, Int32, CommentEdit) -> @json.Json raise @failure.Failure
-pub fn Session::edit_index(Self, Int32, IndexEdit, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_index(Self, Int32, IndexEdit, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::edit_list(Self, Int32, Selection, ListEdit) -> @json.Json raise @failure.Failure
-pub fn Session::edit_math(Self, Int32, String, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images, format? : CharacterFormat, display? : Bool) -> @json.Json raise @failure.Failure
-pub fn Session::edit_math_fraction(Self, Int32, String, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images, format? : CharacterFormat) -> @json.Json raise @failure.Failure
-pub fn Session::edit_math_script(Self, Int32, String, Int32, String, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images, format? : CharacterFormat) -> @json.Json raise @failure.Failure
-pub fn Session::edit_note(Self, Int32, String, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::edit_picture(Self, Int32, Int32, Double, Double, Array[Double], probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_math(Self, Int32, String, Int32, String, probe~ : @layout.TextProbe, images~ : @layout.Images, format? : CharacterFormat, display? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::edit_math_fraction(Self, Int32, String, Int32, String, String, probe~ : @layout.TextProbe, images~ : @layout.Images, format? : CharacterFormat) -> @json.Json raise @failure.Failure
+pub fn Session::edit_math_script(Self, Int32, String, Int32, String, String, String, probe~ : @layout.TextProbe, images~ : @layout.Images, format? : CharacterFormat) -> @json.Json raise @failure.Failure
+pub fn Session::edit_note(Self, Int32, String, String, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_picture(Self, Int32, Int32, Double, Double, Array[Double], probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::edit_ruler(Self, Int32, @layout.Layout, Selection, RulerEdit) -> @json.Json raise @failure.Failure
-pub fn Session::edit_shape(Self, Int32, Int32, Double, Double, String, String, Double, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_shape(Self, Int32, Int32, Double, Double, String, String, Double, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::edit_state(Self) -> @json.Json raise @failure.Failure
-pub fn Session::edit_table(Self, Int32, Selection, TableEdit, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::edit_table_of_contents(Self, Int32, TocEdit, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::edit_text_box(Self, Int32, Int32, @layout.DrawingTextBoxProperties, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_table(Self, Int32, Selection, TableEdit, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_table_of_contents(Self, Int32, TocEdit, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::edit_text_box(Self, Int32, Int32, @layout.DrawingTextBoxProperties, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::enter(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::erase_ink(Self, Int32, @layout.Layout, Int32, Double, Double) -> @json.Json raise @failure.Failure
-pub fn Session::execute_batch(Self, Int32, String, Array[@json.Json], @layout.TextProbe, Map[String, String], images? : @layout.Images?, attachments? : Array[Bytes], dry_run? : Bool, tracking_author? : String?, tracking_date? : String?) -> DocxBatchResult raise @failure.Failure
+pub fn Session::execute_batch(Self, Int32, String, Array[@json.Json], @layout.TextProbe, images? : @layout.Images?, attachments? : Array[Bytes], dry_run? : Bool, tracking_author? : String?, tracking_date? : String?) -> DocxBatchResult raise @failure.Failure
 pub fn Session::export_markup(Self, Int32, String, Int32, layout? : @layout.Layout) -> Bytes raise @failure.Failure
 pub fn Session::extract_blocks(Self, start_index? : Int32, limit? : Int32, max_bytes? : Int32, include_headers_footers? : Bool, include_footnotes? : Bool, include_comments? : Bool, include_deleted? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::fill_template(Self, Int32, Array[(String, String)]) -> (Int32, @json.Json) raise @failure.Failure
@@ -606,18 +608,18 @@ pub fn Session::formatting_query(Self, Int32, Selection, layout? : @layout.Layou
 pub fn Session::image_bytes(Self, String) -> Bytes raise @failure.Failure
 pub fn Session::import_markup(Bytes, String, @archive.Budget, limits? : MarkupImportLimits) -> (Self, Array[MarkupImportDiagnostic]) raise @failure.Failure
 pub fn Session::indexes(Self, Int32) -> @json.Json raise @failure.Failure
-pub fn Session::insert_body_page_field(Self, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_caption(Self, Int32, String, String, Bool, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images, chapterLevel? : Int32, separator? : String) -> @json.Json raise @failure.Failure
-pub fn Session::insert_citation(Self, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_ink(Self, Int32, @layout.Layout, Int32, InkStroke, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_note(Self, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_body_page_field(Self, Int32, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_caption(Self, Int32, String, String, Bool, String, probe~ : @layout.TextProbe, images~ : @layout.Images, chapterLevel? : Int32, separator? : String) -> @json.Json raise @failure.Failure
+pub fn Session::insert_citation(Self, Int32, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_ink(Self, Int32, @layout.Layout, Int32, InkStroke, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_note(Self, Int32, String, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_picture(Self, Int32, Double, Double, Bytes) -> @json.Json raise @failure.Failure
-pub fn Session::insert_provider_citation(Self, Int32, ProviderCitationInput, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_section_break(Self, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_shape(Self, Int32, String, Double, Double, String, String, Double, text? : String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_table(Self, Int32, Selection, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::insert_word_art(Self, Int32, String, String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::inspect_full(Self, profile? : Map[String, String], quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
+pub fn Session::insert_provider_citation(Self, Int32, ProviderCitationInput, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_section_break(Self, Int32, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_shape(Self, Int32, String, Double, Double, String, String, Double, text? : String, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_table(Self, Int32, Selection, Int32, Int32, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::insert_word_art(Self, Int32, String, String, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::inspect_full(Self, probe? : @layout.TextProbe, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::list_catalog(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::list_custom_objects(Self, revision? : Int32, ns? : String) -> @json.Json raise @failure.Failure
 pub fn Session::markup_images(Self, Int32, String, String, mode? : String, encode_image? : (Bytes) -> @json.Json, prepare_pixels? : Bool) -> @json.Json raise @failure.Failure
@@ -636,9 +638,9 @@ pub fn Session::overview(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::page_links(Self, @layout.Layout) -> Array[@layout.PageLink] raise @failure.Failure
 pub fn Session::page_positioned(Self, @layout.Layout, @layout.TextProbe, window? : @set.Set[Int32]?) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::page_setup(Self, Int32, section? : Int32) -> @json.Json raise @failure.Failure
-pub fn Session::paste_body_fragment(Self, Int32, Selection, String, @layout.TextProbe, Map[String, String], images? : @layout.Images?) -> @json.Json raise @failure.Failure
-pub fn Session::paste_html(Self, Int32, Selection, String, @layout.TextProbe, Map[String, String], images? : @layout.Images?, mode? : String) -> @json.Json raise @failure.Failure
-pub fn Session::paste_markdown(Self, Int32, Selection, String, @layout.TextProbe, Map[String, String], images? : @layout.Images?, mode? : String) -> @json.Json raise @failure.Failure
+pub fn Session::paste_body_fragment(Self, Int32, Selection, String, @layout.TextProbe, images? : @layout.Images?) -> @json.Json raise @failure.Failure
+pub fn Session::paste_html(Self, Int32, Selection, String, @layout.TextProbe, images? : @layout.Images?, mode? : String) -> @json.Json raise @failure.Failure
+pub fn Session::paste_markdown(Self, Int32, Selection, String, @layout.TextProbe, images? : @layout.Images?, mode? : String) -> @json.Json raise @failure.Failure
 pub fn Session::pdf_positioned(Self, @layout.Layout, @layout.TextProbe) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::pictures(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::prepare_image(Self, String, @layout.Images, max_bytes? : Int32) -> Bool raise @failure.Failure
@@ -649,8 +651,8 @@ pub fn Session::query_formatting(Self, Int32, Selection, layout? : @layout.Layou
 pub fn Session::read_scope(Self, Int32, use_selection? : Bool, story? : String?, block_start? : Int32?, block_end? : Int32?, bookmark? : String?, max_objects? : Int32, max_bytes? : Int32, cursor? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::redo_edit(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::remove_content_control(Self, Int32, Int32) -> @json.Json raise @failure.Failure
-pub fn Session::remove_note(Self, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::render_target(Self, Int32, profile? : Map[String, String], rect? : (Double, Double, Double, Double), transparent? : Bool, strict_fonts? : Bool, probe? : @layout.TextProbe, images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
+pub fn Session::remove_note(Self, Int32, String, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::render_target(Self, Int32, rect? : (Double, Double, Double, Double), transparent? : Bool, strict_fonts? : Bool, probe? : @layout.TextProbe, images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
 pub fn Session::replace(Self, Int32, Int32, String) -> Int32 raise @failure.Failure
 pub fn Session::replace_all(Self, Int32, String, FindOptions, String) -> @json.Json raise @failure.Failure
 pub fn Session::replace_all_counted(Self, Int32, String, FindOptions, String) -> (Int32, @json.Json) raise @failure.Failure
@@ -677,30 +679,30 @@ pub fn Session::selected_text(Self, Int32, Selection, cut? : Bool, layout? : @la
 pub fn Session::selection_is_drawing(Self, Selection) -> Bool raise @failure.Failure
 pub fn Session::selection_rects(Self, @layout.Layout, Selection) -> Array[@layout.SelectionRect] raise @failure.Failure
 pub fn Session::set_bound_control_data(Self, Int32, Int32, String) -> @json.Json raise @failure.Failure
-pub fn Session::set_character_format(Self, Int32, Selection, CharacterFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_character_format(Self, Int32, Selection, CharacterFormat, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_content_control(Self, Int32, Int32, String) -> @json.Json raise @failure.Failure
-pub fn Session::set_cover_page(Self, Int32, String?, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_cover_page(Self, Int32, String?, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_default_tab_stop(Self, Int32, Double?) -> @json.Json raise @failure.Failure
 pub fn Session::set_document_protection(Self, Int32, Bool, String, Bytes) -> @json.Json raise @failure.Failure
-pub fn Session::set_drawing_anchor(Self, Int32, Int32, @layout.DrawingAnchor?, target? : Position, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_drawing_anchor(Self, Int32, Int32, @layout.DrawingAnchor?, target? : Position, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_drawing_hyperlink(Self, Int32, Int32, String?) -> @json.Json raise @failure.Failure
-pub fn Session::set_endnote_position(Self, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_endnote_position(Self, Int32, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_hyperlink(Self, Int32, Selection, String?, text? : String?) -> @json.Json raise @failure.Failure
-pub fn Session::set_note_numbering(Self, Int32, String, Int32, @layout.PageNumbering, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_note_numbering(Self, Int32, String, Int32, @layout.PageNumbering, String, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_page_background(Self, Int32, String?) -> @json.Json raise @failure.Failure
 pub fn Session::set_page_borders(Self, Int32, Int32, @layout.PageBorders?) -> @json.Json raise @failure.Failure
-pub fn Session::set_page_columns(Self, Int32, Int32, @layout.Columns?, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::set_page_numbering(Self, Int32, Int32, SectionNumbering?, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_page_columns(Self, Int32, Int32, @layout.Columns?, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_page_numbering(Self, Int32, Int32, SectionNumbering?, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_page_setup(Self, Int32, Int32, @layout.PageSetup, orientation? : String?, startType? : String?, footnotesAt? : String?, lineNumbering? : @layout.LineNumbering?, documentGrid? : DocumentGrid?) -> @json.Json raise @failure.Failure
-pub fn Session::set_paragraph_format(Self, Int32, Selection, ParagraphFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_paragraph_format(Self, Int32, Selection, ParagraphFormat, probe? : @layout.TextProbe, images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_review_view(Self, Int32, String) -> @json.Json raise @failure.Failure
-pub fn Session::set_running_area(Self, Int32, Int32, String, String, Array[RunningContent], Double, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::set_running_link(Self, Int32, Int32, String, String, Bool, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::set_running_options(Self, Int32, Int32, Bool, Bool, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_running_area(Self, Int32, Int32, String, String, Array[RunningContent], Double, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_running_link(Self, Int32, Int32, String, String, Bool, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_running_options(Self, Int32, Int32, Bool, Bool, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_table_formula(Self, Int32, String) -> @json.Json raise @failure.Failure
 pub fn Session::set_theme_color(Self, Int32, String, String) -> @json.Json raise @failure.Failure
-pub fn Session::set_theme_fonts(Self, Int32, Array[ThemeFontEdit], @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
-pub fn Session::set_watermark(Self, Int32, Int32, Watermark?, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::set_theme_fonts(Self, Int32, Array[ThemeFontEdit], @layout.TextProbe) -> @json.Json raise @failure.Failure
+pub fn Session::set_watermark(Self, Int32, Int32, Watermark?, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::shapes(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::start_stream_save(Self) -> @archive.StreamWriter raise @failure.Failure
 pub fn Session::style_catalog(Self, Int32, String) -> @json.Json raise @failure.Failure
@@ -715,8 +717,8 @@ pub fn Session::track_changes(Self, Int32, String?, String) -> @json.Json raise 
 pub fn Session::tracking(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::tracking_clock(Self, String) -> Unit raise @failure.Failure
 pub fn Session::undo_edit(Self, Int32) -> @json.Json raise @failure.Failure
-pub fn Session::update_body_page_fields(Self, Int32, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::update_citations(Self, Int32, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::update_body_page_fields(Self, Int32, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::update_citations(Self, Int32, probe~ : @layout.TextProbe, images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::update_composition(Self, Int32, Int32, String) -> @json.Json raise @failure.Failure
 pub fn Session::update_drawing_gesture(Self, Int32, Int32, Double, Double, page? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::update_list_level(Self, Int32, Int32, Int32, ListLevelFormat) -> @json.Json raise @failure.Failure

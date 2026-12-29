@@ -7,14 +7,13 @@ pub fn Session::replace_picture(
   id : String,
   bytes : Bytes,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let picture = self
     .sheet_pictures(current, dimensions)
     .iter()
@@ -91,7 +90,7 @@ pub fn Session::replace_picture(
     media~,
     added_media=Map([(part, bytes)]),
     drawing_selection=self.drawing_selection,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }

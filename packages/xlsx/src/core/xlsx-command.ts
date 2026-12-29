@@ -1,3 +1,4 @@
+import { isFontPendingResult } from "@wasmoffice/wasm/abi/session";
 import type {
   ProtocolXlsxPublicCommand,
   ProtocolXlsxRequestMap,
@@ -119,6 +120,7 @@ export function decodeXlsxResult<C extends XlsxCommand>(
   command: C,
   result: unknown,
 ): XlsxResult<C> {
+  if (isFontPendingResult(result)) return result as XlsxResult<C>;
   return (
     command.operation === "viewportXlsx"
       ? expandXlsxViewport(result as CompactXlsxViewport)

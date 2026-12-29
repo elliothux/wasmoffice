@@ -40,7 +40,6 @@ fn ink_stroke(request : Json) -> @model.InkStroke raise @failure.Failure {
 priv struct InkOperationRequest {
   action : String
   page : @common.RequestInt
-  profile : Json?
 }
 
 ///|
@@ -65,7 +64,6 @@ fn Context::ink_operation(
         page,
         ink_stroke(request),
         probe=self.probe,
-        profile=drawing_profile(command.profile),
         images=self.images,
       )
     "erase" => {

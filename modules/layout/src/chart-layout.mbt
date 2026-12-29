@@ -8,7 +8,6 @@ fn chart_label(
   size : Double,
   center : Bool,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   if text.is_empty() || width <= 0 || height <= 0 {
     return []
@@ -16,7 +15,6 @@ fn chart_label(
   let block = probe.text_block(
     text,
     TextStyle::new("Arial", size, "222222"),
-    profile,
     width,
     false,
   )
@@ -57,7 +55,6 @@ fn ChartData::paint_plot(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
   colors : Array[String],
   bar_color : (Int32, Int32) -> String,
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
@@ -68,7 +65,7 @@ fn ChartData::paint_plot(
   }
   if data.kind == "radar" {
     // The radar plot already reserves 22 points below its axis label.
-    return data.paint_radar_colors(width, height + 22, probe, profile, colors)
+    return data.paint_radar_colors(width, height + 22, probe, colors)
   }
   let (low, high, step) = data.axis()
   let horizontal = horizontal_bar_chart(data.kind)
@@ -135,7 +132,6 @@ fn ChartData::paint_plot(
         9,
         horizontal,
         probe,
-        profile,
       ),
     )
   }
@@ -144,7 +140,7 @@ fn ChartData::paint_plot(
   let area = area_chart(data.kind)
   let scatter = data.kind == "scatter"
   if scatter {
-    out.append(data.paint_scatter(left, top, w, h, probe, profile, colors))
+    out.append(data.paint_scatter(left, top, w, h, probe, colors))
   }
   let slot = chart_category_slot(bounds, slots, horizontal, area)
   if area {
@@ -303,7 +299,6 @@ fn ChartData::paint_plot(
             10,
             !horizontal,
             probe,
-            profile,
           ),
         )
       }
@@ -324,7 +319,7 @@ fn ChartData::paint_plot(
     }
   }
   out.append(
-    chart_label(data.label, left, top + h + 21, w, 16, 10, true, probe, profile),
+    chart_label(data.label, left, top + h + 21, w, 16, 10, true, probe),
   )
   out
 }

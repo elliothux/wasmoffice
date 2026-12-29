@@ -13,23 +13,11 @@ pub extend ParagraphKeySource with Eq::{equal, not_equal}
 pub extend ParagraphKeySource with Hash::{hash, hash_combine}
 
 ///|
-#derive(Eq)
-priv struct ParagraphProfile {
-  source : String
-  digest : Int32
-}
-
-///|
-impl Hash for ParagraphProfile with fn hash_combine(self, hasher) {
-  hasher.combine(self.digest)
-}
-
-///|
 #derive(Eq, Hash)
 struct ParagraphCacheKey {
   source : ParagraphKeySource
   width : UInt64
-  profile : ParagraphProfile
+  fontEpoch : Int32
   startOffset : Int32
   baseLevel : Int32?
   inTable : Bool
@@ -50,7 +38,6 @@ pub extend ParagraphCacheKey with Hash::{hash, hash_combine}
 fn ParagraphCacheKey::units(self : ParagraphCacheKey) -> Int32 {
   // Charge fixed key fields as well as the retained strings.
   32 +
-  self.profile.source.length() +
   (match self.source {
     Version(_) => 0
     Content(content) => content.length()
@@ -83,7 +70,7 @@ struct CachedParagraph {
 priv struct ParagraphCache {
   previous : Map[ParagraphCacheKey, CachedParagraph]
   current : Map[ParagraphCacheKey, CachedParagraph]
-  profile : ParagraphProfile
+  fontEpoch : Int32
   versions : ParagraphVersions?
   share_geometry : Bool
   mut units : Int32
@@ -94,15 +81,9 @@ priv struct ParagraphCache {
 ///|
 fn ParagraphCache::new(
   probe : TextProbe,
-  profile : Map[String, String],
   source_versions~ : Bool = false,
   share_geometry~ : Bool = false,
 ) -> ParagraphCache {
-  let keys = profile.keys().collect()
-  keys.sort()
-  let profile_source = Json::array(
-    keys.map(key => Json::array([Json(key), Json(profile[key])])),
-  ).stringify()
   {
     previous: probe.paragraphs,
     current: Map([]),
@@ -112,7 +93,7 @@ fn ParagraphCache::new(
     } else {
       None
     },
-    profile: { source: profile_source, digest: profile_source.hash(), },
+    fontEpoch: probe.font_epoch(),
     units: 0,
     shaped: 0,
     reused: 0,
@@ -274,7 +255,7 @@ fn ParagraphCache::key(
   {
     source,
     width: available.reinterpret_as_uint64(),
-    profile: self.profile,
+    fontEpoch: self.fontEpoch,
     startOffset,
     baseLevel,
     inTable,
@@ -320,7 +301,6 @@ fn ParagraphCache::lines(
   self : ParagraphCache,
   probe : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   available : Double,
   baseLevel? : Int32,
   inTable~ : Bool = false,
@@ -340,7 +320,6 @@ fn ParagraphCache::lines(
     let lines = paragraph_lines(
       probe,
       paragraph,
-      profile,
       available,
       baseLevel?,
       inTable~,
@@ -379,7 +358,6 @@ fn ParagraphCache::lines(
   let lines = paragraph_lines(
     probe,
     paragraph,
-    profile,
     available,
     baseLevel?,
     inTable~,

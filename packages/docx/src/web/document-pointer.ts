@@ -30,7 +30,7 @@ import type { PageCanvas } from "./page-canvas.js";
 
 export interface DocxPointerHost {
   assertOpen(): void;
-  ink(): { options: DocxInkTool; profile: Record<string, string> };
+  ink(): { options: DocxInkTool };
   available(): boolean;
   finishComposition(): boolean;
   documentId?(): string;

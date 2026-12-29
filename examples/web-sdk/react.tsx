@@ -48,7 +48,7 @@ function Example() {
       }
       const [assets, fonts] = await Promise.all([
         loadDocumentAssets("docx", new URL("./", import.meta.url)),
-        previewFonts([], {}),
+        previewFonts([]),
       ]);
       setOptions({
         document,

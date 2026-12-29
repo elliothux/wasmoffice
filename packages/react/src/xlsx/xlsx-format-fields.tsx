@@ -18,7 +18,7 @@ export function XlsxFormatFields({
   format: XlsxCellFormat;
   onChange(format: XlsxCellFormat): void;
   current?: XlsxFormatting;
-  families: string[];
+  families: readonly string[];
   state: UiSnapshot;
   prefix?: string;
 }) {

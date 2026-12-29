@@ -300,7 +300,6 @@ fn Session::edit_diagram_text(
   id : String,
   content : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.mode == "object" &&
     self.selection.objects is [object_id] &&
@@ -357,6 +356,6 @@ fn Session::edit_diagram_text(
       "unsupported-style", "SmartArt drawing could not be refreshed",
     )
   }
-  self.commit_page(updated, edits, self.selection, parts~, probe~, profile~)
+  self.commit_page(updated, edits, self.selection, parts~, probe~)
   self.query()
 }

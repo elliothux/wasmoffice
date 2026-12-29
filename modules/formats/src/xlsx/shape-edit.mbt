@@ -8,14 +8,13 @@ pub fn Session::insert_shape(
   height : Double,
   text : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let index = self.sheet_index(sheet)
   let current = self.sheets[index]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let objects = self.sheet_objects(current, dimensions)
   guard objects.length() < 256 else {
     @failure.reject("limit-exceeded", "Worksheet drawings exceed 256 entries")
@@ -65,7 +64,7 @@ pub fn Session::insert_shape(
   }
   let shape = settings.checked(dimensions)
   let preview : Array[@layout.PositionedPrimitive] = []
-  shape.paint(preview, rect, probe, profile)
+  shape.paint(preview, rect, probe)
   let id = for i in 1..<=16384 {
     if !objects.any(object => object.id == i.to_string()) {
       break i.to_string()
@@ -126,7 +125,7 @@ pub fn Session::insert_shape(
     parts~,
     created_parts=created,
     drawing_selection=Some((sheet, id)),
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }
@@ -139,9 +138,8 @@ pub fn Session::set_shape(
   id : String,
   settings : ShapeSettings,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
-  self.update_shape(revision, sheet, id, settings, probe, profile)
+  self.update_shape(revision, sheet, id, settings, probe)
 }
 
 ///|
@@ -152,7 +150,6 @@ fn Session::update_shape(
   id : String,
   settings : ShapeSettings,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   measured~ : Dimensions? = None,
   from_resize_handle~ : Bool = false,
 ) -> Json raise @failure.Failure {
@@ -162,7 +159,6 @@ fn Session::update_shape(
     id,
     settings,
     probe,
-    profile,
     measured~,
     from_resize_handle~,
   ).0
@@ -249,7 +245,6 @@ fn Session::update_shape_with_objects(
   id : String,
   settings : ShapeSettings,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   measured~ : Dimensions? = None,
   existing~ : SheetObject? = None,
   previous_objects~ : Array[SheetObject]? = None,
@@ -260,7 +255,7 @@ fn Session::update_shape_with_objects(
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let dimensions = measured.unwrap_or_else(() => {
-    self.resolved_dimensions(current, probe, profile)
+    self.resolved_dimensions(current, probe)
   })
   let shape = settings.checked(dimensions)
   let object = match existing {
@@ -291,7 +286,7 @@ fn Session::update_shape_with_objects(
   }
   object.check_shape_source()
   let preview : Array[@layout.PositionedPrimitive] = []
-  shape.paint(preview, settings.rect, probe, profile)
+  shape.paint(preview, settings.rect, probe)
   let nv = object.tree.picture_node(object.source.id, "nvSpPr")
   let identity = object.tree.picture_node(nv.id, "cNvPr")
   let properties = object.tree.picture_node(nv.id, "cNvSpPr")
@@ -359,7 +354,7 @@ fn Session::update_shape_with_objects(
     parts~,
     drawing_selection=self.drawing_selection,
     chart_inputs_changed=false,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.read_cache().objects[current.id] = (dimensions, validated, [])
   (self.query(), Some(validated))

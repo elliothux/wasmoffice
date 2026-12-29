@@ -23,14 +23,9 @@ let reading_handlers : Map[
     guard context.pdf is Some(host) else {
       @failure.reject("session-required", "Open a PDF first")
     }
-    let profile = match command.profile {
-      Some(p) => p.value
-      None => Map([])
-    }
     let text = host.extract_text(
       page?=command.page.map(p => p.value),
       page_id?=command.pageId,
-      profile~,
       revision?=command.revision.map(r => r.value),
     )
     Json({ "text": text }).stringify()
@@ -40,16 +35,11 @@ let reading_handlers : Map[
     guard context.pdf is Some(host) else {
       @failure.reject("session-required", "Open a PDF first")
     }
-    let profile = match command.profile {
-      Some(p) => p.value
-      None => Map([])
-    }
     let hits = host.search(
       command.query,
       page?=command.page.map(p => p.value),
       page_id?=command.pageId,
       match_case=command.matchCase.unwrap_or(true),
-      profile~,
       revision?=command.revision.map(r => r.value),
     )
     Json({ "hits": hits }).stringify()
@@ -60,7 +50,6 @@ let reading_handlers : Map[
       command.revision.value,
       command.page,
       context.probe,
-      command.profile.value,
     )
     ToJson::to_json(result).stringify()
   },
@@ -71,7 +60,6 @@ let reading_handlers : Map[
       command.page,
       command.query,
       context.probe,
-      command.profile.value,
       match_case=command.matchCase.unwrap_or(true),
     )
     ToJson::to_json(result).stringify()
@@ -85,17 +73,12 @@ let reading_handlers : Map[
       command.focusPage,
       command.focus.value,
       context.probe,
-      command.profile.value,
     )
     ToJson::to_json(result).stringify()
   },
   "selectedPdfRange": (context, session, input) => {
     let command : @proto.PdfRevisionProfileRequest = @common.request(input)
-    let result = session.selected_range(
-      command.revision.value,
-      context.probe,
-      command.profile.value,
-    )
+    let result = session.selected_range(command.revision.value, context.probe)
     ToJson::to_json(result).stringify()
   },
   "hitTestPdf": (_context, session, input) => {

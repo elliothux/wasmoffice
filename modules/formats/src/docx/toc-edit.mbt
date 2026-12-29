@@ -29,7 +29,6 @@ pub fn Session::edit_table_of_contents(
   revision : Int32,
   change : TocEdit,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.edit_generated_index(
@@ -41,7 +40,6 @@ pub fn Session::edit_table_of_contents(
       DeleteToc(id) => Delete(id)
     },
     probe~,
-    profile~,
     images~,
   )
 }
@@ -53,7 +51,6 @@ fn Session::edit_generated_index(
   revision : Int32,
   change : GeneratedIndexEdit,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   kind~ : GeneratedIndexKind = Contents,
 ) -> Json raise @failure.Failure {
@@ -160,7 +157,7 @@ fn Session::edit_generated_index(
       "protected-content", "Index generation requires a single-column section",
     )
   }
-  let layout = @layout.paginate(probe, flow, profile, images)
+  let layout = @layout.paginate(probe, flow, images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Table of contents editing requires a complete layout",
@@ -282,7 +279,7 @@ fn Session::edit_generated_index(
     }
     let view = { ..self, document: Some(candidate), parts, }
     let candidate_flow = view.flow()
-    let layout = @layout.paginate(probe, candidate_flow, profile, images)
+    let layout = @layout.paginate(probe, candidate_flow, images)
     guard layout.diagnostics.is_empty() else {
       @failure.reject(
         "unsupported-layout",

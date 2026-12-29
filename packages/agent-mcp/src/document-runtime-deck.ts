@@ -159,7 +159,7 @@ export interface DeckToolRegistrationDeps {
   readonly deckOutputDir?: string | undefined;
   readonly defaultRenderOutDir?: string | undefined;
   readonly nativeCliPath?: string | undefined;
-  readonly fontDir?: string | undefined;
+  readonly fontPack?: string | undefined;
   readonly registerIfMissing: (
     name: string,
     handler: (
@@ -525,7 +525,7 @@ export function registerDeckTools(deps: DeckToolRegistrationDeps): void {
         typeof args.maxHeight === "number" ? args.maxHeight : undefined,
       outDir,
       nativeCliPath: deps.nativeCliPath,
-      fontDir: deps.fontDir,
+      fontPack: deps.fontPack,
       signal: ctx.signal,
     });
     return {

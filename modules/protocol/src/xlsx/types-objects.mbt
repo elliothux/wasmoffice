@@ -29,7 +29,6 @@ pub extend XlsxSheetRevisionRequest with @json.FromJson::{from_json}
 pub(all) struct XlsxSheetProfileRequest {
   revision : @common.RequestInt
   sheet : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -42,7 +41,6 @@ pub(all) struct XlsxObjectIdRequest {
   revision : @common.RequestInt
   sheet : String
   id : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -79,7 +77,6 @@ pub(all) struct CaptureDrawingXlsxRequest {
   revision : @common.RequestInt
   sheet : String
   objectId : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -103,7 +100,6 @@ pub(all) struct PasteDrawingXlsxRequest {
   revision : @common.RequestInt
   sheet : String
   fragment : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -143,7 +139,6 @@ pub(all) struct RotateDrawingXlsxRequest {
   sheet : String
   id : String
   rotation : @common.RequestInt
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -175,7 +170,6 @@ pub(all) struct DrawingGestureXlsxRequest {
   previewObjectId : String?
   commit : Bool
   viewport : XlsxDrawingViewport?
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -194,7 +188,6 @@ pub(all) struct SlicerGestureXlsxRequest {
   y : @common.RequestNumber
   additive : Bool
   commit : Bool
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -213,7 +206,6 @@ pub(all) struct TimelineGestureXlsxRequest {
   x : @common.RequestNumber
   y : @common.RequestNumber
   commit : Bool
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -268,7 +260,6 @@ pub(all) struct InsertPictureXlsxRequest {
   name : String
   description : String
   bytes : @common.AttachmentSlot
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -282,7 +273,6 @@ pub(all) struct ReplacePictureXlsxRequest {
   sheet : String
   id : String
   bytes : @common.AttachmentSlot
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -313,7 +303,6 @@ pub(all) struct SetPictureXlsxRequest {
   sheet : String
   id : String
   settings : XlsxPictureSettingsInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -345,7 +334,6 @@ pub(all) struct InsertXlsxChartRequest {
   settings : XlsxChartSettingsInput
   width : @common.RequestNumber
   height : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -362,7 +350,6 @@ pub(all) struct InsertRangeXlsxChartRequest {
   title : String
   width : @common.RequestNumber
   height : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -376,7 +363,6 @@ pub(all) struct SetXlsxChartRequest {
   sheet : String
   id : String
   settings : XlsxChartSettingsInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -392,7 +378,6 @@ pub(all) struct SetXlsxChartColorRequest {
   series : @common.RequestInt
   point : @common.RequiredNullable[@common.RequestInt]
   color : @common.RequiredNullable[String]
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -422,7 +407,6 @@ pub(all) struct FrameXlsxChartRequest {
   sheet : String
   id : String
   settings : XlsxObjectFrameInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -438,7 +422,6 @@ pub(all) struct InsertShapeXlsxRequest {
   width : @common.RequestNumber
   height : @common.RequestNumber
   text : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -495,7 +478,6 @@ pub(all) struct SetShapeXlsxRequest {
   sheet : String
   id : String
   settings : XlsxShapeSettingsInput
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -523,7 +505,6 @@ pub(all) struct XlsxAnalysisInsertRequest {
   revision : @common.RequestInt
   sheet : String
   settings : XlsxAnalysisInsertSettings
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -551,7 +532,6 @@ pub(all) struct XlsxAnalysisFrameRequest {
   sheet : String
   objectId : String
   frame : XlsxAnalysisFrameSettings
-  profile : @common.RequestProfile
 }
 
 ///|

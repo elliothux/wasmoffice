@@ -10,7 +10,6 @@ export async function copyPptxSelection(
   client: PptxClient,
   state: PptxQuery,
   cut: boolean,
-  profile: Record<string, string>,
   assertOpen: () => void,
 ): Promise<PptxQuery | undefined> {
   const revision = state.revision,
@@ -54,9 +53,8 @@ export async function copyPptxSelection(
           operation: "editPptxObjects",
           revision,
           change: { action: "delete" },
-          profile,
         }
-      : { operation: "replacePptx", revision, text: "", profile },
+      : { operation: "replacePptx", revision, text: "" },
   );
 }
 
@@ -64,7 +62,6 @@ export async function copyPptxSelection(
 export async function pastePptxSelection(
   client: PptxClient,
   state: PptxQuery,
-  profile: Record<string, string>,
   assertOpen: () => void,
 ): Promise<PptxQuery> {
   const revision = state.revision,
@@ -99,13 +96,12 @@ export async function pastePptxSelection(
     JSON.stringify(current.selection) !== selection
   )
     throw new PresentationInputError("Selection changed during clipboard read");
-  if (!rich) return pastePptxText(client, current, profile, text);
+  if (!rich) return pastePptxText(client, current, text);
   if (!objects) checkTextTarget(current);
   return client.execute({
     operation: objects ? "pastePptxObjects" : "pastePptxFragment",
     revision,
     fragment: text,
-    profile,
   });
 }
 
@@ -119,7 +115,6 @@ function checkTextTarget(state: PptxQuery): void {
 export function pastePptxText(
   client: PptxClient,
   state: PptxQuery,
-  profile: Record<string, string>,
   text: string,
 ): Promise<PptxQuery> {
   checkTextTarget(state);
@@ -127,7 +122,6 @@ export function pastePptxText(
     operation: "replacePptx",
     revision: state.revision,
     text: text.replace(/\r\n?/g, "\n"),
-    profile,
   });
 }
 

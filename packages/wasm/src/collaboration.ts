@@ -12,6 +12,11 @@ import {
   loadEngine,
   type EngineHandle,
 } from "./loader.js";
+import {
+  preparedInstances,
+  tryModuleExports,
+  tryModuleImports,
+} from "./module-reflection.js";
 
 const maxCollaborationInputBytes = 256 * 1024 * 1024;
 const maxCollaborationAttachments = 16;
@@ -76,7 +81,10 @@ function isCollaborationExports(
 }
 
 function assertAllowedHostImports(module: WebAssembly.Module): void {
-  for (const entry of WebAssembly.Module.imports(module)) {
+  const moduleImports = tryModuleImports(module);
+  // Empty {} imports during instantiation reject any non-builtin host import.
+  if (moduleImports === undefined) return;
+  for (const entry of moduleImports) {
     if (entry.module !== "wasm:js-string" && entry.module !== "_") {
       throw new DocumentError(
         "engine-load",
@@ -96,36 +104,61 @@ export function instantiateCollaboration(
   const cached = collaborationInstances.get(module);
   if (cached) return cached;
   assertAllowedHostImports(module);
-  const moduleExports = WebAssembly.Module.exports(module);
-  for (const name of collaborationRequiredFunctions) {
+  const moduleExports = tryModuleExports(module);
+  if (moduleExports) {
+    for (const name of collaborationRequiredFunctions) {
+      if (
+        !moduleExports.some(
+          (entry) => entry.name === name && entry.kind === "function",
+        )
+      ) {
+        throw new DocumentError(
+          "engine-load",
+          `Missing collaboration Wasm export: ${name}`,
+          "",
+          -1,
+          "engine",
+        );
+      }
+    }
     if (
       !moduleExports.some(
-        (entry) => entry.name === name && entry.kind === "function",
+        (entry) => entry.name === "abi_memory" && entry.kind === "memory",
       )
     ) {
       throw new DocumentError(
         "engine-load",
-        `Missing collaboration Wasm export: ${name}`,
+        "Missing collaboration Wasm export: abi_memory",
         "",
         -1,
         "engine",
       );
     }
   }
-  if (
-    !moduleExports.some(
-      (entry) => entry.name === "abi_memory" && entry.kind === "memory",
-    )
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      "Missing collaboration Wasm export: abi_memory",
-      "",
-      -1,
-      "engine",
-    );
+  const instance =
+    preparedInstances.get(module) ?? new WebAssembly.Instance(module, {});
+  if (!moduleExports) {
+    for (const name of collaborationRequiredFunctions) {
+      if (typeof instance.exports[name] !== "function") {
+        throw new DocumentError(
+          "engine-load",
+          `Missing collaboration Wasm export: ${name}`,
+          "",
+          -1,
+          "engine",
+        );
+      }
+    }
+    if (!(instance.exports.abi_memory instanceof WebAssembly.Memory)) {
+      throw new DocumentError(
+        "engine-load",
+        "Missing collaboration Wasm export: abi_memory",
+        "",
+        -1,
+        "engine",
+      );
+    }
   }
-  const instance = new WebAssembly.Instance(module, {});
   const version = instance.exports.abi_version;
   if (typeof version !== "function" || version() !== sdkAbi) {
     throw new DocumentError(

@@ -29,7 +29,6 @@ pub fn Session::create_content(
   tables : Array[ContentSheet],
   budget : @archive.Budget,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Session raise @failure.Failure {
   guard !tables.is_empty() && tables.length() <= 32 else {
     @failure.reject(
@@ -38,7 +37,7 @@ pub fn Session::create_content(
   }
   let session = Session::create(budget)
   errdefer session.close()
-  let digit = session.digit_width(probe, profile)
+  let digit = session.digit_width(probe)
   let edge : CellBorder = { style: "thin", color: "000000", }
   let none : CellBorder = { style: "none", color: "000000", }
   for index, table in tables {

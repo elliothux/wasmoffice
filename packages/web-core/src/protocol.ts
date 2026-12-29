@@ -1,17 +1,85 @@
+import type {
+  FontPendingEnvelope,
+  FontPolicyControlRequest,
+} from "@wasmoffice/wasm/abi/session";
+
 export type WorkerInitialization = {
   operation: "initialize";
   module?: WebAssembly.Module;
 };
 
+export type SetFontCatalogControl = {
+  operation: "setFontCatalog";
+  sourceKey: string;
+  kind: string;
+  trust?: string;
+  manifestJson: string;
+};
+
+export type SetFontPolicyControl = {
+  operation: "setFontPolicy";
+} & FontPolicyControlRequest;
+
+export type GetFontSnapshotControl = {
+  operation: "getFontSnapshot";
+};
+
+export type SupplyFontResourceControl = {
+  operation: "supplyFontResource";
+  operationId: number;
+  requestId: number;
+  status: "supplied" | "unavailable" | "cancelled";
+  bytes?: Uint8Array;
+  reason?: string;
+};
+
+export type ResumeFontOperationControl = {
+  operation: "resumeFontOperation";
+  operationId: number;
+};
+
+export type CancelFontOperationControl = {
+  operation: "cancelFontOperation";
+  operationId: number;
+};
+
 export type WorkerControl =
   | WorkerInitialization
   | { operation: "recoveryPoint" }
-  | { operation: "font"; bytes: Uint8Array; identity: string };
+  | { operation: "font"; bytes: Uint8Array; identity: string }
+  | SetFontCatalogControl
+  | SetFontPolicyControl
+  | GetFontSnapshotControl
+  | SupplyFontResourceControl
+  | ResumeFontOperationControl
+  | CancelFontOperationControl;
 
 export type WorkerOperation<Command> = WorkerControl | Command;
 export type OfficeCommand<Command> = Command | { operation: "budget" };
 
-export type WorkerLane = "interactive" | "viewport" | "background";
+export type WorkerLane = "control" | "interactive" | "viewport" | "background";
+
+export function isFontControlOp(operation: string): boolean {
+  return (
+    operation === "setFontCatalog" ||
+    operation === "setFontPolicy" ||
+    operation === "getFontSnapshot" ||
+    operation === "supplyFontResource" ||
+    operation === "resumeFontOperation" ||
+    operation === "cancelFontOperation"
+  );
+}
+
+/** Font control ops that preserve MoonBit output slots and bypass WorkerQueue. */
+export function isFontControlBypassOp(operation: string): boolean {
+  return (
+    operation === "setFontCatalog" ||
+    operation === "setFontPolicy" ||
+    operation === "getFontSnapshot" ||
+    operation === "supplyFontResource" ||
+    operation === "cancelFontOperation"
+  );
+}
 
 export interface RequestOptions {
   readonly lane?: WorkerLane;
@@ -54,6 +122,7 @@ export type WorkerHeartbeat = { operation: "heartbeat" };
 
 export type Response =
   | { id: number; ok: true; value: unknown; reusable?: true }
+  | { id: number; ok: false; pending: FontPendingEnvelope }
   | {
       id: number;
       ok: false;
@@ -76,7 +145,7 @@ export function cancelledResponse(id: number): Response {
 export function errorResponse(
   id: number,
   error: unknown,
-): Extract<Response, { ok: false }> {
+): Extract<Response, { ok: false; error: string }> {
   return {
     id,
     ok: false,

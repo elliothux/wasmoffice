@@ -169,11 +169,7 @@ fn inspect_protection_state(
 }
 
 ///|
-fn closed_inspect_report(
-  revision : Int32,
-  main : String,
-  profile : Map[String, String],
-) -> Json {
+fn closed_inspect_report(revision : Int32, main : String) -> Json {
   let capabilities : Array[InspectCapability] = [
     "view", "edit", "save", "extract", "render", "export",
   ].map(action => {
@@ -212,7 +208,6 @@ fn closed_inspect_report(
       "value": Json::null(),
       "state": "uncomputed",
       "source": "uncomputed",
-      "profile": ToJson::to_json(profile),
       "reason": "DOCX session is closed",
     },
     "protection": {
@@ -235,7 +230,7 @@ fn closed_inspect_report(
 /// Inspects the open DOCX session without mutating revision, history, or selection.
 pub fn Session::inspect_full(
   self : Session,
-  profile~ : Map[String, String] = Map([]),
+  probe? : @layout.TextProbe,
   quick_only~ : Bool = false,
   max_metadata_inflate_bytes? : Int32,
   max_read_bytes? : Int32,
@@ -257,7 +252,7 @@ pub fn Session::inspect_full(
     None => if quick_only { Some(QuickMaxReadBytes) } else { None }
   }
   if self.closed || self.document is None {
-    return closed_inspect_report(self.revision, self.main, profile)
+    return closed_inspect_report(self.revision, self.main)
   }
   let diagnostics : Array[InspectDiagnostic] = []
   let truncated = Ref(false)
@@ -347,7 +342,6 @@ pub fn Session::inspect_full(
         "value": Json::null(),
         "state": "uncomputed",
         "source": "uncomputed",
-        "profile": ToJson::to_json(profile),
         "reason": "Quick inspection skipped layout pagination",
       },
       "protection": {
@@ -377,7 +371,7 @@ pub fn Session::inspect_full(
       push_inspect_diagnostic(
         diagnostics, truncated, code, part, "reopen", message,
       )
-      return closed_inspect_report(self.revision, self.main, profile)
+      return closed_inspect_report(self.revision, self.main)
     }
   }
   let base_tree = self.tree_for(document)
@@ -658,13 +652,30 @@ pub fn Session::inspect_full(
         }
       }
       let required_fonts = collect_flow_fonts(flow)
-      for font_key in required_fonts {
-        match @layout.font_profile_identity(profile, font_key) {
-          None => missing_fonts.push(font_key)
-          Some(_) =>
-            if profile.get(font_key) is None {
-              substituted_fonts.push(font_key)
+      if probe is Some(active_probe) {
+        for font_key in required_fonts {
+          match active_probe.resolve_font_identity(font_key) {
+            None => missing_fonts.push(font_key)
+            Some(resolved) => {
+              let loaded_family = match
+                (Some(active_probe.font_index(resolved)) catch { _ => None }) {
+                Some(idx) => active_probe.font_family(idx) catch { _ => "" }
+                None => ""
+              }
+              let base_family = font_key
+                .split("|")
+                .next()
+                .map(v => v.to_owned())
+                .unwrap_or(font_key)
+              if resolved != font_key &&
+                (
+                  loaded_family.is_empty() ||
+                  loaded_family.to_lower() != base_family.to_lower()
+                ) {
+                substituted_fonts.push(font_key)
+              }
             }
+          }
         }
       }
       if !missing_fonts.is_empty() {
@@ -805,10 +816,10 @@ pub fn Session::inspect_full(
       "render", "denied", "Layout flow failed; page rendering is unavailable", "none",
       render_resources,
     )
-  } else if profile.is_empty() || !missing_fonts.is_empty() {
+  } else if !missing_fonts.is_empty() {
     cap(
-      "render", "restricted", "Host font resources and profile mappings are required for rendering",
-      "document", render_resources,
+      "render", "restricted", "Host font resources are required for rendering", "document",
+      render_resources,
     )
   } else if flow_diag_count > 0 || !substituted_fonts.is_empty() {
     cap(
@@ -854,7 +865,6 @@ pub fn Session::inspect_full(
       "value": Json::null(),
       "state": "uncomputed",
       "source": "uncomputed",
-      "profile": ToJson::to_json(profile),
       "reason": "Layout pagination has not been executed in inspect_full",
     },
     "protection": {

@@ -169,7 +169,7 @@ export default {
         const headers = new Headers(assetRes.headers);
         headers.set(
           "cache-control",
-          rest === "asset-manifest.json"
+          rest === "assets.manifest.json"
             ? "public, max-age=3600"
             : "public, max-age=31536000, immutable",
         );

@@ -433,8 +433,7 @@ test "hidden sheet permission, render_sheet_target (A1 + print page rejection/su
   let session = Session::open(zip, budget)
   defer session.close()
   let probe = wb_reg12_font_probe()
-  let profile : Map[String, String] = { "*": "latin", "Calibri": "latin" }
-  session.font_context = Some((probe, profile))
+  session.font_context = Some(probe)
   let rev0 = session.current_revision()
   let sel_before = session.selection
 
@@ -629,7 +628,7 @@ test "Wave 1 XLSX fixes: A-01 images, A-05/A-20 trailing merges & protection, A-
       "sans",
     ),
   )
-  session.font_context = Some((probe, Map([("*", "sans")])))
+  session.font_context = Some(probe)
   let store = @layout.Images::new()
   let (meta_img, scene_img) = session.render_sheet_target(
     "xl/worksheets/sheet1.xml",

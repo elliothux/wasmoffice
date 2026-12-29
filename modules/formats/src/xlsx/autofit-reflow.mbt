@@ -129,7 +129,6 @@ fn Session::grow_default_columns(
   styles : Array[CellStyle],
   edits : Array[(String, @xml.Edit)],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   work : FitWork,
 ) -> Sheet raise @failure.Failure {
   let sheet = sheets[index]
@@ -161,7 +160,6 @@ fn Session::grow_default_columns(
     styles,
     columns.to_array(),
     probe,
-    profile,
     work,
     rows=false,
     grow_default=true,
@@ -189,7 +187,7 @@ fn Session::reflow_dimensions(
   calculation : Calculation,
   styles : Array[CellStyle],
   edits : Array[(String, @xml.Edit)],
-  context : (@layout.TextProbe, Map[String, String])?,
+  context : @layout.TextProbe?,
   work : FitWork,
   parts : Map[String, @xml.Document],
   workbook : @xml.Document,
@@ -203,10 +201,9 @@ fn Session::reflow_dimensions(
     parts,
     calculation: Some(calculation),
   }
-  if fit_default_columns is Some((index, cells)) &&
-    context is Some((probe, profile)) {
+  if fit_default_columns is Some((index, cells)) && context is Some(probe) {
     sheets[index] = view.grow_default_columns(
-      sheets, index, cells, calculation, styles, edits, probe, profile, work,
+      sheets, index, cells, calculation, styles, edits, probe, work,
     )
   }
   let old : Map[String, (Int32, Sheet)] = Map([])
@@ -388,7 +385,7 @@ fn Session::reflow_dimensions(
       }
       continue
     }
-    guard context is Some((probe, profile)) else {
+    guard context is Some(probe) else {
       @failure.reject(
         "missing-font", "Measure automatic dimensions with an explicit font profile before editing",
       )
@@ -403,7 +400,6 @@ fn Session::reflow_dimensions(
         styles,
         columns.keys().to_array(),
         probe,
-        profile,
         work,
         rows=false,
         grow=true,
@@ -443,7 +439,6 @@ fn Session::reflow_dimensions(
         styles,
         rows.keys().to_array(),
         probe,
-        profile,
         work,
         rows=true,
         parts~,

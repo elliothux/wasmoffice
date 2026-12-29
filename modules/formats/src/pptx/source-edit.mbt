@@ -252,7 +252,6 @@ fn Session::edit_source(
   part : String,
   change : SlideEdit,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   ignore(self.source_slide(part))
   let reason = self.modification_reason()
@@ -261,15 +260,15 @@ fn Session::edit_source(
     AddLayout => self.add_layout(part)
     CopyLayout => self.add_layout(part, copy=true)
     DeleteLayout => self.delete_layout(part)
-    DeleteMaster => self.delete_master(part, probe, profile)
+    DeleteMaster => self.delete_master(part, probe)
     AddMaster => self.add_master(part)
     CopyMaster => self.add_master(part, copy=true)
     SourceName(name) => self.rename_source(part, name)
     MasterTextStyle(kind, level, format) =>
-      self.set_master_text_style(part, kind, level, format, probe, profile)
+      self.set_master_text_style(part, kind, level, format, probe)
     MasterParagraphStyle(kind, level, format, alignment) =>
       self.set_master_paragraph_style(
-        part, kind, level, format, alignment, probe, profile,
+        part, kind, level, format, alignment, probe,
       )
     Background(value) => self.set_background(part, value)
     BackgroundImage(bytes, mode) =>

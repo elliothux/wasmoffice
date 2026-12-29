@@ -19,7 +19,7 @@ class _UnsetType:
 UNSET: Final[_UnsetType] = _UnsetType()
 
 Format: TypeAlias = Literal["docx", "xlsx", "pptx", "pdf"]
-SDK_PROTOCOL_ABI: Final[int] = 19
+SDK_PROTOCOL_ABI: Final[int] = 20
 DecimalOffset64: TypeAlias = str
 OutputSlot: TypeAlias = int
 SceneSlot: TypeAlias = int
@@ -27,10 +27,10 @@ PdfPageRef: TypeAlias = int | str
 JsonValue: TypeAlias = object
 
 PROTOCOL_SUMMARY: Final[dict[Format, dict[str, int]]] = {
-    "xlsx": {"publicCount": 107, "internalCount": 19, "batchableCount": 31, "typedResultCount": 126},
-    "docx": {"publicCount": 166, "internalCount": 15, "batchableCount": 68, "typedResultCount": 177},
-    "pptx": {"publicCount": 81, "internalCount": 16, "batchableCount": 9, "typedResultCount": 89},
-    "pdf": {"publicCount": 95, "internalCount": 13, "batchableCount": 33, "typedResultCount": 108},
+    "xlsx": {"publicCount": 107, "internalCount": 25, "batchableCount": 31, "typedResultCount": 132},
+    "docx": {"publicCount": 166, "internalCount": 21, "batchableCount": 68, "typedResultCount": 183},
+    "pptx": {"publicCount": 81, "internalCount": 22, "batchableCount": 9, "typedResultCount": 95},
+    "pdf": {"publicCount": 95, "internalCount": 19, "batchableCount": 33, "typedResultCount": 114},
 }
 
 
@@ -186,6 +186,11 @@ class BytesRequest(_WireModel):
         return out
 
 
+class CancelFontOperationResult(TypedDict):
+    cancelled: bool
+    operationId: int
+
+
 class CustomObjectDeleteResult(TypedDict):
     revision: int
     contentRevision: int
@@ -327,6 +332,72 @@ class DuplicateCustomObjectRequest(_WireModel):
 class EmptyRequest(_WireModel):
     def to_dict(self) -> dict[str, object]:
         return {}
+
+
+@dataclass(frozen=True, kw_only=True)
+class FontBudgetRequest(_WireModel):
+    max_active_faces_per_doc: int | _UnsetType = UNSET
+    max_resident_bytes: int | _UnsetType = UNSET
+    max_single_file_bytes: int | _UnsetType = UNSET
+    max_decompressed_woff2_bytes: int | _UnsetType = UNSET
+    max_in_flight_decode_bytes: int | _UnsetType = UNSET
+    max_catalog_faces: int | _UnsetType = UNSET
+    max_bitmap_pixels: int | _UnsetType = UNSET
+    max_bitmap_batch_bytes: int | _UnsetType = UNSET
+    max_concurrent_fetches: int | _UnsetType = UNSET
+    max_fetch_rounds_per_stage: int | _UnsetType = UNSET
+
+    def to_dict(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        if not isinstance(self.max_active_faces_per_doc, _UnsetType):
+            out["maxActiveFacesPerDoc"] = _to_wire(self.max_active_faces_per_doc)
+        if not isinstance(self.max_resident_bytes, _UnsetType):
+            out["maxResidentBytes"] = _to_wire(self.max_resident_bytes)
+        if not isinstance(self.max_single_file_bytes, _UnsetType):
+            out["maxSingleFileBytes"] = _to_wire(self.max_single_file_bytes)
+        if not isinstance(self.max_decompressed_woff2_bytes, _UnsetType):
+            out["maxDecompressedWoff2Bytes"] = _to_wire(self.max_decompressed_woff2_bytes)
+        if not isinstance(self.max_in_flight_decode_bytes, _UnsetType):
+            out["maxInFlightDecodeBytes"] = _to_wire(self.max_in_flight_decode_bytes)
+        if not isinstance(self.max_catalog_faces, _UnsetType):
+            out["maxCatalogFaces"] = _to_wire(self.max_catalog_faces)
+        if not isinstance(self.max_bitmap_pixels, _UnsetType):
+            out["maxBitmapPixels"] = _to_wire(self.max_bitmap_pixels)
+        if not isinstance(self.max_bitmap_batch_bytes, _UnsetType):
+            out["maxBitmapBatchBytes"] = _to_wire(self.max_bitmap_batch_bytes)
+        if not isinstance(self.max_concurrent_fetches, _UnsetType):
+            out["maxConcurrentFetches"] = _to_wire(self.max_concurrent_fetches)
+        if not isinstance(self.max_fetch_rounds_per_stage, _UnsetType):
+            out["maxFetchRoundsPerStage"] = _to_wire(self.max_fetch_rounds_per_stage)
+        return out
+
+
+@dataclass(frozen=True, kw_only=True)
+class FontOperationRequest(_WireModel):
+    operation_id: int
+
+    def to_dict(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        out["operationId"] = _to_wire(self.operation_id)
+        return out
+
+
+class FontSnapshotFace(TypedDict):
+    identity: str
+    face: int
+    variation: str
+    sha256: str
+
+
+class FontSnapshotResult(TypedDict):
+    snapshotId: str
+    catalogEpoch: int
+    fontEpoch: int
+    residentFaces: int
+    residentBytes: int
+    catalogFaces: int
+    pendingRequests: int
+    loadedFaces: list[FontSnapshotFace]
 
 
 class GeometryCaret(TypedDict):
@@ -614,6 +685,53 @@ class ScopeStyleSource(TypedDict):
 
 
 @dataclass(frozen=True, kw_only=True)
+class SetFontCatalogRequest(_WireModel):
+    source_key: str
+    kind: str
+    trust: str | _UnsetType = UNSET
+    manifest_json: str
+
+    def to_dict(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        out["sourceKey"] = _to_wire(self.source_key)
+        out["kind"] = _to_wire(self.kind)
+        if not isinstance(self.trust, _UnsetType):
+            out["trust"] = _to_wire(self.trust)
+        out["manifestJson"] = _to_wire(self.manifest_json)
+        return out
+
+
+class SetFontCatalogResult(TypedDict):
+    sourceKey: str
+    catalogEpoch: int
+    fileCount: int
+    faceCount: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class SetFontPolicyRequest(_WireModel):
+    mode: str | _UnsetType = UNSET
+    allow_synthetic_bold: bool | _UnsetType = UNSET
+    allow_fallback: bool | _UnsetType = UNSET
+    allowed_aliases: list[str] | _UnsetType = UNSET
+    budget: FontBudgetRequest | _UnsetType = UNSET
+
+    def to_dict(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        if not isinstance(self.mode, _UnsetType):
+            out["mode"] = _to_wire(self.mode)
+        if not isinstance(self.allow_synthetic_bold, _UnsetType):
+            out["allowSyntheticBold"] = _to_wire(self.allow_synthetic_bold)
+        if not isinstance(self.allow_fallback, _UnsetType):
+            out["allowFallback"] = _to_wire(self.allow_fallback)
+        if not isinstance(self.allowed_aliases, _UnsetType):
+            out["allowedAliases"] = _to_wire(self.allowed_aliases)
+        if not isinstance(self.budget, _UnsetType):
+            out["budget"] = _to_wire(self.budget)
+        return out
+
+
+@dataclass(frozen=True, kw_only=True)
 class StartReaderRequest(_WireModel):
     size: int
     budget: ArchiveBudget
@@ -644,6 +762,30 @@ class StreamChunkResult(TypedDict):
     host_part: str
     host_at: DecimalOffset64
     host_bytes: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class SupplyFontResourceRequest(_WireModel):
+    operation_id: int
+    request_id: int
+    status: str
+    bytes: builtins.bytes | _UnsetType = UNSET
+    reason: str | _UnsetType = UNSET
+
+    def to_dict(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        out["operationId"] = _to_wire(self.operation_id)
+        out["requestId"] = _to_wire(self.request_id)
+        out["status"] = _to_wire(self.status)
+        raise ValueError("Attachment field bytes on SupplyFontResourceRequest must be serialized via its Command")
+        return out
+
+
+class SupplyFontResourceResult(TypedDict):
+    acknowledged: bool
+    operationId: int
+    requestId: int
+    pendingRequests: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -732,6 +874,8 @@ class UpsertCustomObjectRequest(_WireModel):
         return out
 
 
+FontResumeResult: TypeAlias = JsonValue
+
 # ---- Xlsx structs ----
 
 @dataclass(frozen=True, kw_only=True)
@@ -750,7 +894,6 @@ class ApplyXlsxFormatRequest(_WireModel):
 class AuditXlsxRequest(_WireModel):
     revision: int
     sheet: str | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     budget: AuditBudget | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -758,8 +901,6 @@ class AuditXlsxRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         if not isinstance(self.sheet, _UnsetType):
             out["sheet"] = _to_wire(self.sheet)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.budget, _UnsetType):
             out["budget"] = _to_wire(self.budget)
         return out
@@ -772,7 +913,6 @@ class AutoFitXlsxRequest(_WireModel):
     axis: str
     first: int
     last: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -781,7 +921,6 @@ class AutoFitXlsxRequest(_WireModel):
         out["axis"] = _to_wire(self.axis)
         out["first"] = _to_wire(self.first)
         out["last"] = _to_wire(self.last)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -819,14 +958,12 @@ class CaptureDrawingXlsxRequest(_WireModel):
     revision: int
     sheet: str
     object_id: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["sheet"] = _to_wire(self.sheet)
         out["objectId"] = _to_wire(self.object_id)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -989,7 +1126,6 @@ class DrawingGestureXlsxRequest(_WireModel):
     preview_object_id: str | _UnsetType = UNSET
     commit: bool
     viewport: XlsxDrawingViewport | _UnsetType = UNSET
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1005,7 +1141,6 @@ class DrawingGestureXlsxRequest(_WireModel):
         out["commit"] = _to_wire(self.commit)
         if not isinstance(self.viewport, _UnsetType):
             out["viewport"] = _to_wire(self.viewport)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1090,7 +1225,6 @@ class ExportXlsxCsvRequest(_WireModel):
 class ExportXlsxDocumentPdfRequest(_WireModel):
     revision: int | _UnsetType = UNSET
     sheet: str | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     output_bytes: int | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -1099,8 +1233,6 @@ class ExportXlsxDocumentPdfRequest(_WireModel):
             out["revision"] = _to_wire(self.revision)
         if not isinstance(self.sheet, _UnsetType):
             out["sheet"] = _to_wire(self.sheet)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.output_bytes, _UnsetType):
             out["outputBytes"] = _to_wire(self.output_bytes)
         return out
@@ -1272,7 +1404,6 @@ class FrameXlsxChartRequest(_WireModel):
     sheet: str
     id: str
     settings: XlsxObjectFrameInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1280,7 +1411,6 @@ class FrameXlsxChartRequest(_WireModel):
         out["sheet"] = _to_wire(self.sheet)
         out["id"] = _to_wire(self.id)
         out["settings"] = _to_wire(self.settings)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1406,7 +1536,6 @@ class InsertPictureXlsxRequest(_WireModel):
     name: str
     description: str
     bytes: builtins.bytes
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1429,7 +1558,6 @@ class InsertRangeXlsxChartRequest(_WireModel):
     title: str
     width: float
     height: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1440,7 +1568,6 @@ class InsertRangeXlsxChartRequest(_WireModel):
         out["title"] = _to_wire(self.title)
         out["width"] = _to_wire(self.width)
         out["height"] = _to_wire(self.height)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1452,7 +1579,6 @@ class InsertShapeXlsxRequest(_WireModel):
     width: float
     height: float
     text: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1462,7 +1588,6 @@ class InsertShapeXlsxRequest(_WireModel):
         out["width"] = _to_wire(self.width)
         out["height"] = _to_wire(self.height)
         out["text"] = _to_wire(self.text)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1473,7 +1598,6 @@ class InsertXlsxChartRequest(_WireModel):
     settings: XlsxChartSettingsInput
     width: float
     height: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1482,7 +1606,6 @@ class InsertXlsxChartRequest(_WireModel):
         out["settings"] = _to_wire(self.settings)
         out["width"] = _to_wire(self.width)
         out["height"] = _to_wire(self.height)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1594,14 +1717,12 @@ class PasteDrawingXlsxRequest(_WireModel):
     revision: int
     sheet: str
     fragment: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["sheet"] = _to_wire(self.sheet)
         out["fragment"] = _to_wire(self.fragment)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1685,14 +1806,12 @@ class PrintXlsxRequest(_WireModel):
     revision: int
     sheet: str
     options: JsonValue | None
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["sheet"] = _to_wire(self.sheet)
         out["options"] = _to_wire(self.options)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -1717,7 +1836,6 @@ class ReadXlsxScopeRequest(_WireModel):
     range: str | _UnsetType = UNSET
     selection: bool | _UnsetType = UNSET
     include_hidden: bool | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     pagination: ScopePagination | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -1731,8 +1849,6 @@ class ReadXlsxScopeRequest(_WireModel):
             out["selection"] = _to_wire(self.selection)
         if not isinstance(self.include_hidden, _UnsetType):
             out["includeHidden"] = _to_wire(self.include_hidden)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.pagination, _UnsetType):
             out["pagination"] = _to_wire(self.pagination)
         return out
@@ -1810,7 +1926,6 @@ class ReplacePictureXlsxRequest(_WireModel):
     sheet: str
     id: str
     bytes: builtins.bytes
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1912,7 +2027,6 @@ class RotateDrawingXlsxRequest(_WireModel):
     sheet: str
     id: str
     rotation: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -1920,7 +2034,6 @@ class RotateDrawingXlsxRequest(_WireModel):
         out["sheet"] = _to_wire(self.sheet)
         out["id"] = _to_wire(self.id)
         out["rotation"] = _to_wire(self.rotation)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2028,7 +2141,6 @@ class SetPictureXlsxRequest(_WireModel):
     sheet: str
     id: str
     settings: XlsxPictureSettingsInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2036,7 +2148,6 @@ class SetPictureXlsxRequest(_WireModel):
         out["sheet"] = _to_wire(self.sheet)
         out["id"] = _to_wire(self.id)
         out["settings"] = _to_wire(self.settings)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2046,7 +2157,6 @@ class SetShapeXlsxRequest(_WireModel):
     sheet: str
     id: str
     settings: XlsxShapeSettingsInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2054,7 +2164,6 @@ class SetShapeXlsxRequest(_WireModel):
         out["sheet"] = _to_wire(self.sheet)
         out["id"] = _to_wire(self.id)
         out["settings"] = _to_wire(self.settings)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2084,7 +2193,6 @@ class SetXlsxChartColorRequest(_WireModel):
     series: int
     point: int | None
     color: str | None
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2094,7 +2202,6 @@ class SetXlsxChartColorRequest(_WireModel):
         out["series"] = _to_wire(self.series)
         out["point"] = _to_wire(self.point)
         out["color"] = _to_wire(self.color)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2104,7 +2211,6 @@ class SetXlsxChartRequest(_WireModel):
     sheet: str
     id: str
     settings: XlsxChartSettingsInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2112,7 +2218,6 @@ class SetXlsxChartRequest(_WireModel):
         out["sheet"] = _to_wire(self.sheet)
         out["id"] = _to_wire(self.id)
         out["settings"] = _to_wire(self.settings)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2166,7 +2271,6 @@ class SlicerGestureXlsxRequest(_WireModel):
     y: float
     additive: bool
     commit: bool
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2179,7 +2283,6 @@ class SlicerGestureXlsxRequest(_WireModel):
         out["y"] = _to_wire(self.y)
         out["additive"] = _to_wire(self.additive)
         out["commit"] = _to_wire(self.commit)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2249,7 +2352,6 @@ class TimelineGestureXlsxRequest(_WireModel):
     x: float
     y: float
     commit: bool
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2262,7 +2364,6 @@ class TimelineGestureXlsxRequest(_WireModel):
         out["x"] = _to_wire(self.x)
         out["y"] = _to_wire(self.y)
         out["commit"] = _to_wire(self.commit)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2293,7 +2394,6 @@ class ViewportXlsxRequest(_WireModel):
     scroll_y: float
     width: float
     height: float
-    profile: dict[str, str]
     reveal: bool
     screen_scale: float | _UnsetType = UNSET
     compact_cells: bool | _UnsetType = UNSET
@@ -2308,7 +2408,6 @@ class ViewportXlsxRequest(_WireModel):
         out["scrollY"] = _to_wire(self.scroll_y)
         out["width"] = _to_wire(self.width)
         out["height"] = _to_wire(self.height)
-        out["profile"] = _to_wire(self.profile)
         out["reveal"] = _to_wire(self.reveal)
         if not isinstance(self.screen_scale, _UnsetType):
             out["screenScale"] = _to_wire(self.screen_scale)
@@ -2329,7 +2428,6 @@ class XlsxAnalysisFrameRequest(_WireModel):
     sheet: str
     object_id: str
     frame: XlsxAnalysisFrameSettings
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -2337,7 +2435,6 @@ class XlsxAnalysisFrameRequest(_WireModel):
         out["sheet"] = _to_wire(self.sheet)
         out["objectId"] = _to_wire(self.object_id)
         out["frame"] = _to_wire(self.frame)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2364,14 +2461,12 @@ class XlsxAnalysisInsertRequest(_WireModel):
     revision: int
     sheet: str
     settings: XlsxAnalysisInsertSettings
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["sheet"] = _to_wire(self.sheet)
         out["settings"] = _to_wire(self.settings)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -2823,14 +2918,12 @@ class XlsxObjectIdRequest(_WireModel):
     revision: int
     sheet: str
     id: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["sheet"] = _to_wire(self.sheet)
         out["id"] = _to_wire(self.id)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -3151,13 +3244,11 @@ class XlsxSheetInfo(TypedDict):
 class XlsxSheetProfileRequest(_WireModel):
     revision: int
     sheet: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["sheet"] = _to_wire(self.sheet)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -3879,14 +3970,11 @@ class DocxDrawingBatch(TypedDict):
 class DocxDrawingGestureRequest(_WireModel):
     revision: int
     change: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["change"] = _to_wire(self.change)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4232,12 +4320,10 @@ class DocxPageNumberingInput(_WireModel):
 @dataclass(frozen=True, kw_only=True)
 class DocxPageProfileRequest(_WireModel):
     revision: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4476,13 +4562,11 @@ class DocxQueryText(TypedDict):
 class DocxReferenceEditRequest(_WireModel):
     revision: int
     change: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["change"] = _to_wire(self.change)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4770,14 +4854,12 @@ class EditBodyPageFieldRequest(_WireModel):
     revision: int
     selection: DocxSelection
     field: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["selection"] = _to_wire(self.selection)
         out["field"] = _to_wire(self.field)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4785,14 +4867,11 @@ class EditBodyPageFieldRequest(_WireModel):
 class EditDocxChartRequest(_WireModel):
     revision: int
     chart: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["chart"] = _to_wire(self.chart)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4800,14 +4879,11 @@ class EditDocxChartRequest(_WireModel):
 class EditDocxMathFractionRequest(_WireModel):
     revision: int
     fraction: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["fraction"] = _to_wire(self.fraction)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4815,14 +4891,11 @@ class EditDocxMathFractionRequest(_WireModel):
 class EditDocxMathRequest(_WireModel):
     revision: int
     math: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["math"] = _to_wire(self.math)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4830,14 +4903,11 @@ class EditDocxMathRequest(_WireModel):
 class EditDocxMathScriptRequest(_WireModel):
     revision: int
     script: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["script"] = _to_wire(self.script)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4845,13 +4915,11 @@ class EditDocxMathScriptRequest(_WireModel):
 class EditDocxNoteRequest(_WireModel):
     revision: int
     note: DocxNoteEditInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["note"] = _to_wire(self.note)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4859,14 +4927,11 @@ class EditDocxNoteRequest(_WireModel):
 class EditDocxPictureRequest(_WireModel):
     revision: int
     picture: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["picture"] = _to_wire(self.picture)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4890,14 +4955,11 @@ class EditDocxRulerRequest(_WireModel):
 class EditDocxShapeRequest(_WireModel):
     revision: int
     shape: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["shape"] = _to_wire(self.shape)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4906,15 +4968,12 @@ class EditDocxTableRequest(_WireModel):
     revision: int
     selection: DocxSelection
     change: JsonValue
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["selection"] = _to_wire(self.selection)
         out["change"] = _to_wire(self.change)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -4943,7 +5002,6 @@ class ExecuteBatchDocxRequest(_WireModel):
     revision: int
     label: str
     commands: list[JsonValue]
-    profile: dict[str, str] | _UnsetType = UNSET
     attachments: bytes | _UnsetType = UNSET
     dry_run: bool | _UnsetType = UNSET
     candidate_id: str | _UnsetType = UNSET
@@ -4955,8 +5013,6 @@ class ExecuteBatchDocxRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["label"] = _to_wire(self.label)
         out["commands"] = _to_wire(self.commands)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         raise ValueError("Attachment field attachments on ExecuteBatchDocxRequest must be serialized via its Command")
         return out
 
@@ -4976,13 +5032,10 @@ class ExecuteBatchDocxResult(TypedDict):
 
 @dataclass(frozen=True, kw_only=True)
 class ExportDocxDocumentPdfRequest(_WireModel):
-    profile: dict[str, str] | _UnsetType = UNSET
     output_bytes: int | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.output_bytes, _UnsetType):
             out["outputBytes"] = _to_wire(self.output_bytes)
         return out
@@ -5096,14 +5149,12 @@ class FindDocxRequest(_WireModel):
 class FormatSelectionRequest(_WireModel):
     revision: int
     selection: DocxSelection
-    profile: dict[str, str]
     format: JsonValue | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["selection"] = _to_wire(self.selection)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.format, _UnsetType):
             out["format"] = _to_wire(self.format)
         return out
@@ -5232,13 +5283,11 @@ class ImportDocxMarkupResult(TypedDict):
 class InsertBodyPageFieldRequest(_WireModel):
     revision: int
     field: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["field"] = _to_wire(self.field)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5246,13 +5295,11 @@ class InsertBodyPageFieldRequest(_WireModel):
 class InsertDocxCaptionRequest(_WireModel):
     revision: int
     caption: DocxCaptionInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["caption"] = _to_wire(self.caption)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5263,7 +5310,6 @@ class InsertDocxInkRequest(_WireModel):
     layout_id: int
     page: int
     stroke: DocxInkStroke
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -5272,8 +5318,6 @@ class InsertDocxInkRequest(_WireModel):
         out["layoutId"] = _to_wire(self.layout_id)
         out["page"] = _to_wire(self.page)
         out["stroke"] = _to_wire(self.stroke)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5281,13 +5325,11 @@ class InsertDocxInkRequest(_WireModel):
 class InsertDocxNoteRequest(_WireModel):
     revision: int
     note: DocxNoteInsertInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["note"] = _to_wire(self.note)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5304,7 +5346,6 @@ class InsertDocxProviderCitationRequest(_WireModel):
     url: str
     display_text: str
     allow_static_fallback: bool | _UnsetType = UNSET
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -5322,7 +5363,6 @@ class InsertDocxProviderCitationRequest(_WireModel):
         out["displayText"] = _to_wire(self.display_text)
         if not isinstance(self.allow_static_fallback, _UnsetType):
             out["allowStaticFallback"] = _to_wire(self.allow_static_fallback)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5343,7 +5383,6 @@ class InsertDocxTableRequest(_WireModel):
     selection: DocxSelection
     rows: int
     columns: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -5351,7 +5390,6 @@ class InsertDocxTableRequest(_WireModel):
         out["selection"] = _to_wire(self.selection)
         out["rows"] = _to_wire(self.rows)
         out["columns"] = _to_wire(self.columns)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5359,27 +5397,22 @@ class InsertDocxTableRequest(_WireModel):
 class InsertSectionBreakRequest(_WireModel):
     revision: int
     kind: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["kind"] = _to_wire(self.kind)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
 @dataclass(frozen=True, kw_only=True)
 class InspectDocxFullRequest(_WireModel):
-    profile: dict[str, str] | _UnsetType = UNSET
     quick_only: bool | _UnsetType = UNSET
     max_metadata_inflate_bytes: int | _UnsetType = UNSET
     max_read_bytes: int | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.quick_only, _UnsetType):
             out["quickOnly"] = _to_wire(self.quick_only)
         if not isinstance(self.max_metadata_inflate_bytes, _UnsetType):
@@ -5391,7 +5424,6 @@ class InspectDocxFullRequest(_WireModel):
 
 @dataclass(frozen=True, kw_only=True)
 class LayoutRequest(_WireModel):
-    profile: dict[str, str]
     prepare_images: bool | _UnsetType = UNSET
     encoded_images: bool | _UnsetType = UNSET
     unavailable_images: list[str] | _UnsetType = UNSET
@@ -5402,7 +5434,6 @@ class LayoutRequest(_WireModel):
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.prepare_images, _UnsetType):
             out["prepareImages"] = _to_wire(self.prepare_images)
         if not isinstance(self.encoded_images, _UnsetType):
@@ -5488,14 +5519,12 @@ class PasteBodyFragmentRequest(_WireModel):
     revision: int
     selection: DocxSelection
     fragment: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["selection"] = _to_wire(self.selection)
         out["fragment"] = _to_wire(self.fragment)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5504,7 +5533,6 @@ class PasteHtmlRequest(_WireModel):
     revision: int
     selection: DocxSelection
     html: str
-    profile: dict[str, str]
     mode: str
 
     def to_dict(self) -> dict[str, object]:
@@ -5512,7 +5540,6 @@ class PasteHtmlRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["selection"] = _to_wire(self.selection)
         out["html"] = _to_wire(self.html)
-        out["profile"] = _to_wire(self.profile)
         out["mode"] = _to_wire(self.mode)
         return out
 
@@ -5522,7 +5549,6 @@ class PasteMarkdownRequest(_WireModel):
     revision: int
     selection: DocxSelection
     markdown: str
-    profile: dict[str, str]
     mode: str
 
     def to_dict(self) -> dict[str, object]:
@@ -5530,7 +5556,6 @@ class PasteMarkdownRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["selection"] = _to_wire(self.selection)
         out["markdown"] = _to_wire(self.markdown)
-        out["profile"] = _to_wire(self.profile)
         out["mode"] = _to_wire(self.mode)
         return out
 
@@ -5625,20 +5650,17 @@ class RemoveDocxContentControlRequest(_WireModel):
 class RemoveDocxNoteRequest(_WireModel):
     revision: int
     note: DocxNoteRemoveInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["note"] = _to_wire(self.note)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
 @dataclass(frozen=True, kw_only=True)
 class RenderDocxTargetRequest(_WireModel):
     page: int
-    profile: dict[str, str] | _UnsetType = UNSET
     rect: DocxRenderRect | _UnsetType = UNSET
     transparent: bool | _UnsetType = UNSET
     strict_fonts: bool | _UnsetType = UNSET
@@ -5646,8 +5668,6 @@ class RenderDocxTargetRequest(_WireModel):
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["page"] = _to_wire(self.page)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.rect, _UnsetType):
             out["rect"] = _to_wire(self.rect)
         if not isinstance(self.transparent, _UnsetType):
@@ -5799,13 +5819,11 @@ class SelectionGeometryRequest(_WireModel):
 class SetCoverPageRequest(_WireModel):
     revision: int
     cover: DocxCoverPageInput | None
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["cover"] = _to_wire(self.cover)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5893,13 +5911,11 @@ class SetDocxThemeColorRequest(_WireModel):
 class SetDocxThemeFontsRequest(_WireModel):
     revision: int
     fonts: list[DocxThemeFontEdit]
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["fonts"] = _to_wire(self.fonts)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5921,13 +5937,11 @@ class SetDocxTrackingRequest(_WireModel):
 class SetEndnotePositionRequest(_WireModel):
     revision: int
     position: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["position"] = _to_wire(self.position)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5954,7 +5968,6 @@ class SetNoteNumberingRequest(_WireModel):
     kind: str
     section: int
     numbering: DocxNoteNumberingInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -5962,7 +5975,6 @@ class SetNoteNumberingRequest(_WireModel):
         out["kind"] = _to_wire(self.kind)
         out["section"] = _to_wire(self.section)
         out["numbering"] = _to_wire(self.numbering)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -5997,14 +6009,12 @@ class SetPageColumnsRequest(_WireModel):
     revision: int
     section: int
     columns: DocxPageColumnsInput | None
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["section"] = _to_wire(self.section)
         out["columns"] = _to_wire(self.columns)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6013,14 +6023,12 @@ class SetPageNumberingRequest(_WireModel):
     revision: int
     section: int
     numbering: DocxPageNumberingInput | None
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["section"] = _to_wire(self.section)
         out["numbering"] = _to_wire(self.numbering)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6044,7 +6052,6 @@ class SetRunningAreaRequest(_WireModel):
     variant: str
     content: list[JsonValue]
     distance: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6054,7 +6061,6 @@ class SetRunningAreaRequest(_WireModel):
         out["variant"] = _to_wire(self.variant)
         out["content"] = _to_wire(self.content)
         out["distance"] = _to_wire(self.distance)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6065,7 +6071,6 @@ class SetRunningLinkRequest(_WireModel):
     kind: str
     variant: str
     linked: bool
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6074,7 +6079,6 @@ class SetRunningLinkRequest(_WireModel):
         out["kind"] = _to_wire(self.kind)
         out["variant"] = _to_wire(self.variant)
         out["linked"] = _to_wire(self.linked)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6084,7 +6088,6 @@ class SetRunningOptionsRequest(_WireModel):
     section: int
     first: bool
     even: bool
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6092,7 +6095,6 @@ class SetRunningOptionsRequest(_WireModel):
         out["section"] = _to_wire(self.section)
         out["first"] = _to_wire(self.first)
         out["even"] = _to_wire(self.even)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6101,14 +6103,12 @@ class SetWatermarkRequest(_WireModel):
     revision: int
     section: int
     value: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["section"] = _to_wire(self.section)
         out["value"] = _to_wire(self.value)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6217,7 +6217,6 @@ SelectedTextResult: TypeAlias = str
 class AuditPptxRequest(_WireModel):
     revision: int
     slide: str | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     budget: AuditBudget | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -6225,8 +6224,6 @@ class AuditPptxRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         if not isinstance(self.slide, _UnsetType):
             out["slide"] = _to_wire(self.slide)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.budget, _UnsetType):
             out["budget"] = _to_wire(self.budget)
         return out
@@ -6319,7 +6316,6 @@ class CommitPptxDragRequest(_WireModel):
     shift: bool | _UnsetType = UNSET
     center: bool | _UnsetType = UNSET
     tolerance: float | _UnsetType = UNSET
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6339,7 +6335,6 @@ class CommitPptxDragRequest(_WireModel):
             out["center"] = _to_wire(self.center)
         if not isinstance(self.tolerance, _UnsetType):
             out["tolerance"] = _to_wire(self.tolerance)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6350,7 +6345,6 @@ class CommitPptxFrameRequest(_WireModel):
     y: float
     width: float
     height: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6359,7 +6353,6 @@ class CommitPptxFrameRequest(_WireModel):
         out["y"] = _to_wire(self.y)
         out["width"] = _to_wire(self.width)
         out["height"] = _to_wire(self.height)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6459,13 +6452,11 @@ class CreatePptxRequest(_WireModel):
 class DateTimePptxRequest(_WireModel):
     revision: int
     date_time: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["dateTime"] = _to_wire(self.date_time)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6492,13 +6483,11 @@ class DecodePptxImageResult(TypedDict):
 class DeletePptxRequest(_WireModel):
     revision: int
     backward: bool
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["backward"] = _to_wire(self.backward)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6543,13 +6532,11 @@ class DragPptxRequest(_WireModel):
 class EditPptxObjectsRequest(_WireModel):
     revision: int
     change: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["change"] = _to_wire(self.change)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6558,14 +6545,12 @@ class EditPptxSlidesRequest(_WireModel):
     revision: int
     slide: str
     change: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["slide"] = _to_wire(self.slide)
         out["change"] = _to_wire(self.change)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6574,7 +6559,6 @@ class ExecuteBatchPptxRequest(_WireModel):
     revision: int
     label: str
     commands: list[JsonValue]
-    profile: dict[str, str] | _UnsetType = UNSET
     attachments: bytes | _UnsetType = UNSET
     dry_run: bool | _UnsetType = UNSET
     candidate_id: str | _UnsetType = UNSET
@@ -6584,8 +6568,6 @@ class ExecuteBatchPptxRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["label"] = _to_wire(self.label)
         out["commands"] = _to_wire(self.commands)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         raise ValueError("Attachment field attachments on ExecuteBatchPptxRequest must be serialized via its Command")
         return out
 
@@ -6608,7 +6590,6 @@ class ExportPptxPdfRequest(_WireModel):
     revision: int
     all: bool
     hidden: bool
-    profile: dict[str, str]
     paper: PptxPrintPaperInput | _UnsetType = UNSET
     output_bytes: int | _UnsetType = UNSET
 
@@ -6617,7 +6598,6 @@ class ExportPptxPdfRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["all"] = _to_wire(self.all)
         out["hidden"] = _to_wire(self.hidden)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.paper, _UnsetType):
             out["paper"] = _to_wire(self.paper)
         if not isinstance(self.output_bytes, _UnsetType):
@@ -6634,7 +6614,6 @@ class ExtractPptxBlocksRequest(_WireModel):
     include_notes: bool | _UnsetType = UNSET
     include_master: bool | _UnsetType = UNSET
     measure_range: PptxMeasureTextRange | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6652,8 +6631,6 @@ class ExtractPptxBlocksRequest(_WireModel):
             out["includeMaster"] = _to_wire(self.include_master)
         if not isinstance(self.measure_range, _UnsetType):
             out["measureRange"] = _to_wire(self.measure_range)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6687,13 +6664,11 @@ class FindPptxRequest(_WireModel):
 class FinishPptxRequest(_WireModel):
     revision: int
     candidate_id: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["candidateId"] = _to_wire(self.candidate_id)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6788,7 +6763,6 @@ class ImportPptxSlidesRequest(_WireModel):
     bytes: builtins.bytes
     indices: list[int]
     after: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -6848,12 +6822,10 @@ class InspectPptxSlidesRequest(_WireModel):
 
 @dataclass(frozen=True, kw_only=True)
 class LayoutPptxRequest(_WireModel):
-    profile: dict[str, str]
     encoded_images: bool | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.encoded_images, _UnsetType):
             out["encodedImages"] = _to_wire(self.encoded_images)
         return out
@@ -6863,13 +6835,11 @@ class LayoutPptxRequest(_WireModel):
 class LayoutShowPptxRequest(_WireModel):
     revision: int
     time: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["time"] = _to_wire(self.time)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -6977,13 +6947,11 @@ class OutlinePptxRequest(_WireModel):
 class PastePptxFragmentRequest(_WireModel):
     revision: int
     fragment: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["fragment"] = _to_wire(self.fragment)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7484,7 +7452,6 @@ class PptxTableDividerDragRequest(_WireModel):
     candidate_id: int
     dx: float
     dy: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7492,7 +7459,6 @@ class PptxTableDividerDragRequest(_WireModel):
         out["candidateId"] = _to_wire(self.candidate_id)
         out["dx"] = _to_wire(self.dx)
         out["dy"] = _to_wire(self.dy)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7526,7 +7492,6 @@ class PreviewCropPptxRequest(_WireModel):
     revision: int
     slide: str
     crop: list[float]
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7535,7 +7500,6 @@ class PreviewCropPptxRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["slide"] = _to_wire(self.slide)
         out["crop"] = _to_wire(self.crop)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7557,7 +7521,6 @@ class PreviewOpacityPptxRequest(_WireModel):
     slide: str
     action: str
     opacity: float
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7565,7 +7528,6 @@ class PreviewOpacityPptxRequest(_WireModel):
         out["slide"] = _to_wire(self.slide)
         out["action"] = _to_wire(self.action)
         out["opacity"] = _to_wire(self.opacity)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7581,7 +7543,6 @@ class PreviewPointerPptxRequest(_WireModel):
     shift: bool | _UnsetType = UNSET
     center: bool | _UnsetType = UNSET
     tolerance: float | _UnsetType = UNSET
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7599,7 +7560,6 @@ class PreviewPointerPptxRequest(_WireModel):
             out["center"] = _to_wire(self.center)
         if not isinstance(self.tolerance, _UnsetType):
             out["tolerance"] = _to_wire(self.tolerance)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7607,14 +7567,12 @@ class PreviewPointerPptxRequest(_WireModel):
 class PreviewPptxRequest(_WireModel):
     revision: int
     slide: str
-    profile: dict[str, str]
     current_images: bool | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["slide"] = _to_wire(self.slide)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.current_images, _UnsetType):
             out["currentImages"] = _to_wire(self.current_images)
         return out
@@ -7624,7 +7582,6 @@ class PreviewPptxRequest(_WireModel):
 class PreviewShapeAdjustmentPptxRequest(_WireModel):
     revision: int
     slide: str
-    profile: dict[str, str]
     name: str
     value: float | None
 
@@ -7632,7 +7589,6 @@ class PreviewShapeAdjustmentPptxRequest(_WireModel):
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["slide"] = _to_wire(self.slide)
-        out["profile"] = _to_wire(self.profile)
         out["name"] = _to_wire(self.name)
         out["value"] = _to_wire(self.value)
         return out
@@ -7643,7 +7599,6 @@ class PrintLayoutPptxRequest(_WireModel):
     revision: int
     all: bool
     hidden: bool
-    profile: dict[str, str]
     paper: PptxPrintPaperInput | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -7651,7 +7606,6 @@ class PrintLayoutPptxRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["all"] = _to_wire(self.all)
         out["hidden"] = _to_wire(self.hidden)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.paper, _UnsetType):
             out["paper"] = _to_wire(self.paper)
         return out
@@ -7665,7 +7619,6 @@ class ReadPptxScopeRequest(_WireModel):
     object_id: str | _UnsetType = UNSET
     selection: bool | _UnsetType = UNSET
     include_hidden: bool | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     pagination: ScopePagination | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -7681,8 +7634,6 @@ class ReadPptxScopeRequest(_WireModel):
             out["selection"] = _to_wire(self.selection)
         if not isinstance(self.include_hidden, _UnsetType):
             out["includeHidden"] = _to_wire(self.include_hidden)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.pagination, _UnsetType):
             out["pagination"] = _to_wire(self.pagination)
         return out
@@ -7695,7 +7646,6 @@ class RenderPptxTargetRequest(_WireModel):
     allow_hidden: bool | _UnsetType = UNSET
     transparent: bool | _UnsetType = UNSET
     strict_fonts: bool | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7709,8 +7659,6 @@ class RenderPptxTargetRequest(_WireModel):
             out["transparent"] = _to_wire(self.transparent)
         if not isinstance(self.strict_fonts, _UnsetType):
             out["strictFonts"] = _to_wire(self.strict_fonts)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7727,7 +7675,6 @@ class ReplaceAllPptxRequest(_WireModel):
     slide: str | _UnsetType = UNSET
     match_case: bool | _UnsetType = UNSET
     whole_word: bool | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7740,8 +7687,6 @@ class ReplaceAllPptxRequest(_WireModel):
             out["matchCase"] = _to_wire(self.match_case)
         if not isinstance(self.whole_word, _UnsetType):
             out["wholeWord"] = _to_wire(self.whole_word)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7758,7 +7703,6 @@ class ReplacePptxMatchesRequest(_WireModel):
     options: PptxFindOptions
     replacement: str
     index: int | None | _UnsetType = UNSET
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -7769,7 +7713,6 @@ class ReplacePptxMatchesRequest(_WireModel):
         out["replacement"] = _to_wire(self.replacement)
         if not isinstance(self.index, _UnsetType):
             out["index"] = _to_wire(self.index)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -7793,7 +7736,6 @@ class ReplacePptxObjectImageRequest(_WireModel):
 class ReplacePptxRequest(_WireModel):
     revision: int
     text: str
-    profile: dict[str, str]
     candidate_id: int | _UnsetType = UNSET
     input_group: int | _UnsetType = UNSET
 
@@ -7801,7 +7743,6 @@ class ReplacePptxRequest(_WireModel):
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["text"] = _to_wire(self.text)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.candidate_id, _UnsetType):
             out["candidateId"] = _to_wire(self.candidate_id)
         if not isinstance(self.input_group, _UnsetType):
@@ -7942,7 +7883,6 @@ class AddPdfImageRequest(_WireModel):
     placement: PdfPlacement
     pixel_width: int
     pixel_height: int
-    profile: dict[str, str]
     replace: str | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -8008,7 +7948,6 @@ class ApplyPdfOcrLayerRequest(_WireModel):
     revision: int
     page_id: str
     items: list[PdfOcrItemInput]
-    profile: dict[str, str]
     language: str | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -8016,7 +7955,6 @@ class ApplyPdfOcrLayerRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["pageId"] = _to_wire(self.page_id)
         out["items"] = _to_wire(self.items)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.language, _UnsetType):
             out["language"] = _to_wire(self.language)
         return out
@@ -8034,7 +7972,6 @@ class ApplyPdfOcrLayerResult(TypedDict):
 class AuditPdfRequest(_WireModel):
     revision: int
     page: int | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     budget: AuditBudget | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -8042,8 +7979,6 @@ class AuditPdfRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         if not isinstance(self.page, _UnsetType):
             out["page"] = _to_wire(self.page)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.budget, _UnsetType):
             out["budget"] = _to_wire(self.budget)
         return out
@@ -8143,7 +8078,6 @@ class ConvertPdfOfficeRequest(_WireModel):
     format: str
     accept_loss: bool
     budget: ArchiveBudget
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -8152,7 +8086,6 @@ class ConvertPdfOfficeRequest(_WireModel):
         out["format"] = _to_wire(self.format)
         out["acceptLoss"] = _to_wire(self.accept_loss)
         out["budget"] = _to_wire(self.budget)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8161,14 +8094,12 @@ class CreatePdfFieldRequest(_WireModel):
     revision: int
     page: str
     spec: PdfFieldSpecInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["page"] = _to_wire(self.page)
         out["spec"] = _to_wire(self.spec)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8192,7 +8123,6 @@ class CropPdfImageRequest(_WireModel):
     page: str
     object: str
     crop: PdfCropWindow
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, builtins.object]:
         out: dict[str, builtins.object] = {}
@@ -8200,7 +8130,6 @@ class CropPdfImageRequest(_WireModel):
         out["page"] = _to_wire(self.page)
         out["object"] = _to_wire(self.object)
         out["crop"] = _to_wire(self.crop)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8243,14 +8172,12 @@ class DeletePdfObjectRequest(_WireModel):
     revision: int
     page: str
     object: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, builtins.object]:
         out: dict[str, builtins.object] = {}
         out["revision"] = _to_wire(self.revision)
         out["page"] = _to_wire(self.page)
         out["object"] = _to_wire(self.object)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8323,14 +8250,12 @@ class ExportPdfTextRequest(_WireModel):
     revision: int
     pages: list[str]
     format: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["pages"] = _to_wire(self.pages)
         out["format"] = _to_wire(self.format)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8399,7 +8324,6 @@ class ExtractPdfDocumentTextRequest(_WireModel):
     revision: int | _UnsetType = UNSET
     page: int | _UnsetType = UNSET
     page_id: str | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -8409,8 +8333,6 @@ class ExtractPdfDocumentTextRequest(_WireModel):
             out["page"] = _to_wire(self.page)
         if not isinstance(self.page_id, _UnsetType):
             out["pageId"] = _to_wire(self.page_id)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8468,13 +8390,11 @@ class ExtractPdfSignatureMaterialResult(TypedDict):
 class ExtractPdfTextRequest(_WireModel):
     revision: int
     page: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["page"] = _to_wire(self.page)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8632,7 +8552,6 @@ class MovePdfObjectRequest(_WireModel):
     page: str
     object: str
     placement: PdfPlacement
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, builtins.object]:
         out: dict[str, builtins.object] = {}
@@ -8640,7 +8559,6 @@ class MovePdfObjectRequest(_WireModel):
         out["page"] = _to_wire(self.page)
         out["object"] = _to_wire(self.object)
         out["placement"] = _to_wire(self.placement)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -8694,14 +8612,12 @@ class PdfAddTextRequest(_WireModel):
     revision: int
     pages: list[str]
     spec: PdfTextSpecInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["pages"] = _to_wire(self.pages)
         out["spec"] = _to_wire(self.spec)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9175,13 +9091,11 @@ class PdfPageOrderRequest(_WireModel):
 class PdfPageReadRequest(_WireModel):
     revision: int
     page: str
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["page"] = _to_wire(self.page)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9320,13 +9234,11 @@ class PdfRedactionRegionOutput(TypedDict):
 class PdfRedactionRequest(_WireModel):
     revision: int
     regions: list[PdfRedactionRegion]
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["regions"] = _to_wire(self.regions)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9388,12 +9300,10 @@ class PdfRenderTargetTarget(TypedDict):
 @dataclass(frozen=True, kw_only=True)
 class PdfRevisionProfileRequest(_WireModel):
     revision: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9592,7 +9502,6 @@ class ReadPdfScopeRequest(_WireModel):
     revision: int
     page: int | _UnsetType = UNSET
     page_id: str | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     pagination: ScopePagination | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -9602,8 +9511,6 @@ class ReadPdfScopeRequest(_WireModel):
             out["page"] = _to_wire(self.page)
         if not isinstance(self.page_id, _UnsetType):
             out["pageId"] = _to_wire(self.page_id)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.pagination, _UnsetType):
             out["pagination"] = _to_wire(self.pagination)
         return out
@@ -9627,7 +9534,6 @@ class RenamePdfFieldRequest(_WireModel):
 class RenderPdfPageRequest(_WireModel):
     revision: int
     page: str
-    profile: dict[str, str]
     activate: bool | _UnsetType = UNSET
     reuse: bool | _UnsetType = UNSET
 
@@ -9635,7 +9541,6 @@ class RenderPdfPageRequest(_WireModel):
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["page"] = _to_wire(self.page)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.activate, _UnsetType):
             out["activate"] = _to_wire(self.activate)
         if not isinstance(self.reuse, _UnsetType):
@@ -9649,7 +9554,6 @@ class RenderPdfTargetRequest(_WireModel):
     rect: PdfRenderRect | _UnsetType = UNSET
     transparent: bool | _UnsetType = UNSET
     strict_fonts: bool | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
     max_image_bytes: int | _UnsetType = UNSET
     max_scene_bytes: int | _UnsetType = UNSET
     defer_flate_decode: bool | _UnsetType = UNSET
@@ -9664,8 +9568,6 @@ class RenderPdfTargetRequest(_WireModel):
             out["transparent"] = _to_wire(self.transparent)
         if not isinstance(self.strict_fonts, _UnsetType):
             out["strictFonts"] = _to_wire(self.strict_fonts)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         if not isinstance(self.max_image_bytes, _UnsetType):
             out["maxImageBytes"] = _to_wire(self.max_image_bytes)
         if not isinstance(self.max_scene_bytes, _UnsetType):
@@ -9700,7 +9602,6 @@ class ReplacePdfTextRequest(_WireModel):
     page: str
     object: str
     spec: PdfTextSpecInput
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, builtins.object]:
         out: dict[str, builtins.object] = {}
@@ -9708,7 +9609,6 @@ class ReplacePdfTextRequest(_WireModel):
         out["page"] = _to_wire(self.page)
         out["object"] = _to_wire(self.object)
         out["spec"] = _to_wire(self.spec)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9821,7 +9721,6 @@ class SearchPdfDocumentRequest(_WireModel):
     page: int | _UnsetType = UNSET
     page_id: str | _UnsetType = UNSET
     match_case: bool | _UnsetType = UNSET
-    profile: dict[str, str] | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -9834,8 +9733,6 @@ class SearchPdfDocumentRequest(_WireModel):
             out["pageId"] = _to_wire(self.page_id)
         if not isinstance(self.match_case, _UnsetType):
             out["matchCase"] = _to_wire(self.match_case)
-        if not isinstance(self.profile, _UnsetType):
-            out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9848,7 +9745,6 @@ class SearchPdfPageRequest(_WireModel):
     revision: int
     page: str
     query: str
-    profile: dict[str, str]
     match_case: bool | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
@@ -9856,7 +9752,6 @@ class SearchPdfPageRequest(_WireModel):
         out["revision"] = _to_wire(self.revision)
         out["page"] = _to_wire(self.page)
         out["query"] = _to_wire(self.query)
-        out["profile"] = _to_wire(self.profile)
         if not isinstance(self.match_case, _UnsetType):
             out["matchCase"] = _to_wire(self.match_case)
         return out
@@ -9898,7 +9793,6 @@ class SelectPdfRangeRequest(_WireModel):
     anchor: int
     focus_page: str
     focus: int
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -9907,7 +9801,6 @@ class SelectPdfRangeRequest(_WireModel):
         out["anchor"] = _to_wire(self.anchor)
         out["focusPage"] = _to_wire(self.focus_page)
         out["focus"] = _to_wire(self.focus)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -9934,14 +9827,12 @@ class SetPdfFieldValueRequest(_WireModel):
     revision: int
     field: str
     value: JsonValue
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
         out["revision"] = _to_wire(self.revision)
         out["field"] = _to_wire(self.field)
         out["value"] = _to_wire(self.value)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -10035,7 +9926,6 @@ class UpdatePdfFieldDesignRequest(_WireModel):
     field: str
     spec: PdfFieldSpecInput
     widgets: list[PdfFieldWidgetInput]
-    profile: dict[str, str]
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -10043,7 +9933,6 @@ class UpdatePdfFieldDesignRequest(_WireModel):
         out["field"] = _to_wire(self.field)
         out["spec"] = _to_wire(self.spec)
         out["widgets"] = _to_wire(self.widgets)
-        out["profile"] = _to_wire(self.profile)
         return out
 
 
@@ -11095,7 +10984,6 @@ class InsertPictureXlsxCommand(Command[XlsxQuery]):
         out["description"] = _to_wire(self.request.description)
         out["bytes"] = slot
         slot += 1
-        out["profile"] = _to_wire(self.request.profile)
         return out
 
     def attachments(self) -> tuple[bytes, ...]:
@@ -11223,7 +11111,6 @@ class ReplacePictureXlsxCommand(Command[XlsxQuery]):
         out["id"] = _to_wire(self.request.id)
         out["bytes"] = slot
         slot += 1
-        out["profile"] = _to_wire(self.request.profile)
         return out
 
     def attachments(self) -> tuple[bytes, ...]:
@@ -13210,8 +13097,6 @@ class ExecuteBatchDocxCommand(Command[ExecuteBatchDocxResult]):
         out["revision"] = _to_wire(self.request.revision)
         out["label"] = _to_wire(self.request.label)
         out["commands"] = _to_wire(self.request.commands)
-        if not isinstance(self.request.profile, _UnsetType):
-            out["profile"] = _to_wire(self.request.profile)
         if not isinstance(self.request.attachments, _UnsetType):
             out["attachments"] = slot
             slot += 1
@@ -14605,8 +14490,6 @@ class ExecuteBatchPptxCommand(Command[ExecuteBatchPptxResult]):
         out["revision"] = _to_wire(self.request.revision)
         out["label"] = _to_wire(self.request.label)
         out["commands"] = _to_wire(self.request.commands)
-        if not isinstance(self.request.profile, _UnsetType):
-            out["profile"] = _to_wire(self.request.profile)
         if not isinstance(self.request.attachments, _UnsetType):
             out["attachments"] = slot
             slot += 1
@@ -14638,7 +14521,6 @@ class ImportPptxSlidesCommand(Command[PptxQuery]):
         slot += 1
         out["indices"] = _to_wire(self.request.indices)
         out["after"] = _to_wire(self.request.after)
-        out["profile"] = _to_wire(self.request.profile)
         return out
 
     def attachments(self) -> tuple[bytes, ...]:
@@ -15349,7 +15231,6 @@ class AddPdfImageCommand(Command[PdfQuery]):
         out["placement"] = _to_wire(self.request.placement)
         out["pixelWidth"] = _to_wire(self.request.pixel_width)
         out["pixelHeight"] = _to_wire(self.request.pixel_height)
-        out["profile"] = _to_wire(self.request.profile)
         if not isinstance(self.request.replace, _UnsetType):
             out["replace"] = _to_wire(self.request.replace)
         return out

@@ -143,7 +143,6 @@ pub fn PptxCore::add_slide(self : PptxCore) -> Json raise @failure.Failure {
     slide,
     @model.AddSlide,
     probe=self.probe,
-    profile=Map([]),
   )
 }
 
@@ -155,7 +154,6 @@ pub fn PptxCore::replace_all_text(
   slide? : String,
   match_case~ : Bool = true,
   whole_word~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   revision? : Int32,
 ) -> (Int32, Json) raise @failure.Failure {
   guard !text.is_empty() else {
@@ -194,7 +192,6 @@ pub fn PptxCore::replace_all_text(
     replacement,
     None,
     self.probe,
-    profile,
   )
   (replacements, state)
 }
@@ -242,7 +239,6 @@ pub fn PptxCore::export_pdf(
   self : PptxCore,
   all~ : Bool = true,
   hidden~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   output_bytes~ : Int32 = @common.DefaultExportPdfBytes,
   revision? : Int32,
   paper? : @model.PrintPaper,
@@ -257,14 +253,7 @@ pub fn PptxCore::export_pdf(
     Some(existing) => existing
     None => @layout.Images::new()
   }
-  let document = session.print_layout(
-    rev,
-    all,
-    hidden,
-    self.probe,
-    profile,
-    paper?,
-  )
+  let document = session.print_layout(rev, all, hidden, self.probe, paper?)
   let image_keys = @pdf.collect_document_images(
     document,
     white_transparent_rgb=true,

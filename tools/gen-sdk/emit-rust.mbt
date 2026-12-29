@@ -9,7 +9,6 @@ fn rust_type_of(ty : TypeExpr) -> String {
     TyString => "String"
     TyUnit => "()"
     TyJson => "Value"
-    TyProfile => "BTreeMap<String, String>"
     TyAttachmentSlot => "BinaryAttachment"
     TyNullableAttachmentSlot => "Nullable<BinaryAttachment>"
     TyOutputSlot => "OutputSlot"

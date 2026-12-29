@@ -185,7 +185,6 @@ pub fn PdfSession::update_field_design(
   spec : PdfFieldDesign,
   widgets : Array[PdfFieldWidgetDesign],
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   pdf_bound(self.budget, () => {
@@ -255,13 +254,9 @@ pub fn PdfSession::update_field_design(
       options,
       exportStates: exports,
     }
-    let profile = profile.copy()
-    let identity = match @layout.font_profile_identity(profile, spec.font) {
+    let font_identity = match supplied.resolve_font_identity(spec.font) {
       Some(identity) => Some(identity)
-      None => @layout.font_profile_identity(profile, "form")
-    }
-    if identity is Some(identity) {
-      profile["form"] = identity
+      None => supplied.resolve_font_identity("form")
     }
     let mut appearanceFont : @syntax.PdfObject? = None
     let mut charged : Int64 = 0
@@ -345,7 +340,13 @@ pub fn PdfSession::update_field_design(
             ""
           }
           let appearance = field_appearance(
-            tx, edited, number, page, text, supplied, profile,
+            tx,
+            edited,
+            number,
+            page,
+            text,
+            supplied,
+            font_identity~,
           )
           object = tx
             .object(number)

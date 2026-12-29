@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/sdk/xlsx"
 
 import {
@@ -16,7 +16,7 @@ type XlsxSession
 pub fn XlsxSession::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn XlsxSession::close(Self) -> Unit
 pub fn XlsxSession::create(budget? : @common.ArchiveBudget, date? : String) -> Self raise @failure.Failure
-pub fn XlsxSession::export_pdf(Self, sheet? : String, profile? : Map[String, String], output_bytes? : Int32) -> Bytes raise @failure.Failure
+pub fn XlsxSession::export_pdf(Self, sheet? : String, output_bytes? : Int32) -> Bytes raise @failure.Failure
 pub fn XlsxSession::get_cell(Self, String, String) -> @json.Json raise @failure.Failure
 pub fn XlsxSession::open(Bytes, budget? : @common.ArchiveBudget, date? : String) -> Self raise @failure.Failure
 pub fn XlsxSession::query(Self, sheet? : String, range? : String) -> @json.Json raise @failure.Failure

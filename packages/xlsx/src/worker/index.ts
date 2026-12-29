@@ -1,15 +1,17 @@
 import {
   backgroundCheckpoint,
+  runCompositeDispatchFrame,
   serveDocument,
 } from "@wasmoffice/web-core/worker";
+import { isFontPendingResult } from "@wasmoffice/wasm/abi/session";
 import type { OfficeCommand } from "@wasmoffice/web-core/protocol";
 import type { XlsxCommand } from "../core/xlsx-command.js";
 import { instantiateXlsx } from "../core/engine.js";
-import { completeFrame } from "@wasmoffice/web-core/frame";
 import type { XlsxFrameRequest } from "../core/xlsx-frame.js";
+import type { XlsxQuery } from "../core/xlsx.js";
 import type { CompactXlsxViewport } from "../core/xlsx-grid.js";
 import type { XlsxMediaRequest } from "../core/xlsx-media.js";
-import { prepareXlsxMedia } from "./media.js";
+import { hydrateXlsxBitmapGlyphs, prepareXlsxMedia } from "./media.js";
 import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
 import { readDocumentRanges } from "@wasmoffice/wasm/range-session";
 import {
@@ -90,49 +92,81 @@ serveDocument(
     if (command.operation === "goalSeekXlsx")
       return session.runGoalSeek(command, () => backgroundCheckpoint(signal));
     if (command.operation !== "dispatchFrame") return executeWire(command);
-    const committed = await execute(command.command);
-    let state = committed;
-    const presentation = await completeFrame(committed, async () => {
-      if (command.present.movement)
-        state = await execute({
-          operation: "navigateXlsx",
-          revision: committed.revision,
-          ...command.present.movement,
-        });
-      const viewport = {
-        ...command.present.viewport,
-        operation: "viewportXlsx",
-        sheet: state.sheet,
-      } as const;
-      const pictures = state.hasDrawing
-        ? await prepareXlsxMedia(
+    return runCompositeDispatchFrame(
+      () => Promise.resolve(execute(command.command)),
+      (opId) => {
+        const open = openedXlsx(session);
+        const run = () => session.resumeFontOperation(opId);
+        return open
+          ? readDocumentRanges(open.source, run, supply, signal)
+          : Promise.resolve(run());
+      },
+      async (committed: XlsxQuery) => {
+        let state = committed;
+        if (command.present.movement) {
+          const moved = await execute({
+            operation: "navigateXlsx",
+            revision: committed.revision,
+            ...command.present.movement,
+          });
+          if (isFontPendingResult(moved)) return moved;
+          state = moved;
+        }
+        const viewport = {
+          ...command.present.viewport,
+          operation: "viewportXlsx",
+          sheet: state.sheet,
+        } as const;
+        const pictures = state.hasDrawing
+          ? await prepareXlsxMedia(
+              session,
+              {
+                operation: "prepareXlsxPictures",
+                revision: state.revision,
+                sheets: [state.sheet],
+                known: command.present.knownPictures,
+                print: false,
+                ...(viewport.screenScale === undefined
+                  ? {}
+                  : { imageScale: viewport.screenScale }),
+              },
+              signal,
+            )
+          : { identities: [], bitmaps: [] };
+        try {
+          const rawLayout = await executeWire(viewport);
+          if (isFontPendingResult(rawLayout)) {
+            closeSurfaceBitmaps(pictures.bitmaps);
+            return rawLayout;
+          }
+          const layout = rawLayout as CompactXlsxViewport;
+          await hydrateXlsxBitmapGlyphs(
             session,
-            {
-              operation: "prepareXlsxPictures",
-              revision: state.revision,
-              sheets: [state.sheet],
-              profile: viewport.profile,
-              known: command.present.knownPictures,
-              print: false,
-              ...(viewport.screenScale === undefined
-                ? {}
-                : { imageScale: viewport.screenScale }),
-            },
+            state.revision,
+            layout.images,
+            command.present.knownPictures,
+            pictures,
             signal,
-          )
-        : { identities: [], bitmaps: [] };
-      try {
-        const layout = (await executeWire(viewport)) as CompactXlsxViewport;
-        const selection = await execute({
-          operation: "selectionXlsx",
-          layoutId: layout.id,
-        });
-        return { layout, selection, ...pictures };
-      } catch (error) {
-        closeSurfaceBitmaps(pictures.bitmaps);
-        throw error;
-      }
-    });
-    return { ...presentation, state };
+          );
+          const selection = await execute({
+            operation: "selectionXlsx",
+            layoutId: layout.id,
+          });
+          if (isFontPendingResult(selection)) {
+            closeSurfaceBitmaps(pictures.bitmaps);
+            return selection;
+          }
+          return {
+            state,
+            scene: { layout, selection, ...pictures },
+          };
+        } catch (error) {
+          closeSurfaceBitmaps(pictures.bitmaps);
+          throw error;
+        }
+      },
+      (opId) => session.cancelFontOperation(opId),
+      (_orig, wrapped) => wrapped,
+    );
   },
 );

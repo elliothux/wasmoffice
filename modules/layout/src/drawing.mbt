@@ -158,6 +158,7 @@ pub(all) enum DrawCommand {
   StrokeRect(Border, String, Double, screen_fractional~ : Bool)
   Glyphs(Double, Double, String, Array[DrawGlyph])
   Image(PlacedImage, crop~ : (Border, Border)?, preserve_pixels~ : Bool)
+  BitmapGlyph(PlacedImage, ppem_x~ : Int32, ppem_y~ : Int32, opacity~ : Double)
   Path(Array[PathSegment], String, String, Double)
   OutlinedPath(Array[PathSegment], String, String, Double, Array[PathSegment])
   FilledOutline(Array[PathSegment], String, String, Double, Array[PathSegment])
@@ -270,6 +271,14 @@ pub impl ToJson for DrawCommand with fn to_json(self) {
       }
       Json::object(command)
     }
+    BitmapGlyph(image, ppem_x~, ppem_y~, opacity~) =>
+      {
+        "op": "bitmapGlyph",
+        "image": image,
+        "ppemX": ppem_x,
+        "ppemY": ppem_y,
+        "opacity": opacity,
+      }
     Path(path, fill, stroke, width) =>
       path_command_json(path, fill, stroke, width)
     OutlinedPath(path, fill, stroke, width, outline) =>

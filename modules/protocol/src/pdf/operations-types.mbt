@@ -54,7 +54,6 @@ pub(all) struct SearchPdfPageRequest {
   revision : @common.RequestInt
   page : String
   query : String
-  profile : @common.RequestProfile
   matchCase : Bool?
 }
 
@@ -66,7 +65,6 @@ pub extend SearchPdfPageRequest with @json.FromJson::{from_json}
 pub(all) struct ExtractPdfTextRequest {
   revision : @common.RequestInt
   page : String
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -78,7 +76,6 @@ pub(all) struct ExtractPdfDocumentTextRequest {
   revision : @common.RequestInt?
   page : @common.RequestInt?
   pageId : String?
-  profile : @common.RequestProfile?
 }
 
 ///|
@@ -97,7 +94,6 @@ pub(all) struct SearchPdfDocumentRequest {
   page : @common.RequestInt?
   pageId : String?
   matchCase : Bool?
-  profile : @common.RequestProfile?
 }
 
 ///|

@@ -3,15 +3,13 @@
 pub fn Paragraph::content_widths(
   self : Paragraph,
   probe : TextProbe,
-  profile : Map[String, String],
   ligatures~ : Bool = true,
 ) -> (Double, Double, Double) raise @failure.Failure {
-  let cache = ParagraphCache::new(probe, profile)
+  let cache = ParagraphCache::new(probe)
   let lines = cache
     .lines(
       probe,
       { ..self, align: "left", },
-      profile,
       1000000000,
       inTable=true,
       ligatures~,
@@ -20,7 +18,7 @@ pub fn Paragraph::content_widths(
   let mut hard = 0.0
   let mut minimum = 0.0
   let mut maximum = 0.0
-  let marker = probe.paragraph_marker(self, profile, 14400)
+  let marker = probe.paragraph_marker(self, 14400)
   for line in lines {
     let indent = self.right +
       (if line.start == 0 {
@@ -124,7 +122,6 @@ fn Table::grid_limit(self : Table, available : Double) -> Double {
 pub fn Table::fit_widths(
   self : Table,
   probe : TextProbe,
-  profile : Map[String, String],
   available : Double,
 ) -> Table raise @failure.Failure {
   if !self.autoFit {
@@ -170,7 +167,7 @@ pub fn Table::fit_widths(
             let width = paragraph.nominalSize * 1.15
             (width, width, width)
           } else {
-            paragraph.content_widths(probe, profile)
+            paragraph.content_widths(probe)
           }
           a = a.max(hard + inset)
           b = b.max(minimum + inset)
@@ -178,11 +175,7 @@ pub fn Table::fit_widths(
         }
         for child in self.nestedTables {
           if child.row == r && child.column == c {
-            let fitted = child.table.fit_widths(
-              probe,
-              profile,
-              available - inset,
-            )
+            let fitted = child.table.fit_widths(probe, available - inset)
             let width = fitted.widths.fold(init=0.0, (sum, width) => sum + width)
             b = b.max(width + inset)
             d = d.max(width + inset)

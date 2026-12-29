@@ -1,11 +1,11 @@
 ---
 title: Language Bindings & MoonBit
-description: Use WasmOffice 0.0.5 natively from Rust, Python, Go, Swift, Java 22+ FFM, .NET 8+, Dart, Ruby, Elixir, C ABI, and MoonBit.
+description: Use WasmOffice 0.0.6 natively from Rust, Python, Go, Swift, Java 22+ FFM, .NET 8+, Dart, Ruby, Elixir, C ABI, and MoonBit.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-All 9 non-JavaScript language bindings wrap the same stable C ABI (`modules/ffi-native/include/wasmoffice.h`, ABI `19`, SDK version `0.0.5`). Every binding validates ABI and SDK versions at initialization and fails fast on mismatch or missing native libraries.
+All 9 non-JavaScript language bindings wrap the same stable C ABI (`modules/ffi-native/include/wasmoffice.h`, ABI `20`, SDK version `0.0.6`). Every binding validates ABI and SDK versions at initialization and fails fast on mismatch or missing native libraries.
 
 ## Platform & Registry Matrix
 
@@ -13,18 +13,18 @@ All 9 non-JavaScript language bindings wrap the same stable C ABI (`modules/ffi-
 | --- | --- | --- | --- |
 | **Rust** | `crates.io`: `wasmoffice` (+ 4 crates) | Linux x64/arm64, macOS arm64, Win x64 | Safe host wrapper over `wasmoffice-sys` |
 | **Python** | PyPI: `wasmoffice` | Linux x64/arm64, macOS arm64, Win x64 | `ctypes` (`>=3.11`), `sdist` + 4 wheels |
-| **Go** | `github.com/elliothux/wasmoffice/bindings/go@v0.0.5` (`wasmoffice.dev/sdk` from `v0.0.6+`) | Linux x64/arm64, macOS arm64 | cgo + `pkg-config` (`wasmoffice_native.pc`) |
+| **Go** | `wasmoffice.dev/sdk@v0.0.6` | Linux x64/arm64, macOS arm64 | cgo + `pkg-config` (`wasmoffice_native.pc`) |
 | **Swift** | `https://wasmoffice.dev/wasmoffice.git` (mirror: `elliothux/wasmoffice-swift`) | macOS arm64 | SwiftPM + `WasmOffice.xcframework.zip` |
 | **Java** | Maven Central: `dev.wasmoffice:wasmoffice` (+ 4 classifiers) | Linux x64/arm64, macOS arm64, Win x64 | JDK 22+ official FFM (`java.lang.foreign`) |
 | **.NET** | NuGet: `WasmOffice` + 4 `WasmOffice.Native.<rid>` | Linux x64/arm64, macOS arm64, Win x64 | `.NET 8+` P/Invoke + `SafeHandle` |
 | **Dart** | `pub.dev`: `wasmoffice` | Linux x64/arm64, macOS arm64, Win x64 | `dart:ffi` + Native Assets (`hooks`) |
 | **Ruby** | RubyGems: `wasmoffice` (universal + 4 native gems) | Linux x64/arm64, macOS arm64, Win x64 | stdlib `fiddle` (Ruby 3.3+) |
 | **Elixir** | Hex.pm: `wasmoffice` | Linux x64/arm64, macOS arm64 | Dirty-CPU C NIF (`elixir_make`) |
-| **MoonBit** | `mooncakes.io`: 8 `wasmoffice/*` modules | WasmGC & Native targets | Direct core engine libraries |
+| **MoonBit** | `mooncakes.io`: 9 `wasmoffice/*` modules | WasmGC & Native targets | Direct core engine libraries |
 
 ## Native C ABI & Prebuilt Libraries
 
-[GitHub Release `v0.0.5`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.5) provides prebuilt C ABI archives (`libwasmoffice_native.so`, `.dylib`, `.dll`/`.lib`), `wasmoffice.h`, `wasmoffice_native.pc`, and `SHA256SUMS.txt`:
+[GitHub Release `v0.0.6`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.6) provides prebuilt C ABI archives (`libwasmoffice_native.so`, `.dylib`, `.dll`/`.lib`), `wasmoffice.h`, `wasmoffice_native.pc`, and `SHA256SUMS.txt`:
 
 - `wasmoffice-native-linux-x64.tar.gz`
 - `wasmoffice-native-linux-arm64.tar.gz`
@@ -36,7 +36,7 @@ Set `WASMOFFICE_NATIVE_LIB` to point any binding at a custom library path when o
 
 ## Rust (`crates.io`)
 
-Five crates are published at `0.0.5`:
+Five crates are published at `0.0.6`:
 
 - `wasmoffice` — umbrella SDK (enables `raster` feature by default)
 - `wasmoffice-host` — safe, thread-aware host session API
@@ -55,12 +55,12 @@ Requires Python `>=3.11`. Published with `sdist` plus 4 wheels (`manylinux_2_28_
 <Tabs>
   <TabItem label="pip">
     ```sh
-    pip install wasmoffice==0.0.5
+    pip install wasmoffice==0.0.6
     ```
   </TabItem>
   <TabItem label="uv">
     ```sh
-    uv add wasmoffice==0.0.5
+    uv add wasmoffice==0.0.6
     ```
   </TabItem>
 </Tabs>
@@ -70,9 +70,9 @@ Requires Python `>=3.11`. Published with `sdist` plus 4 wheels (`manylinux_2_28_
 Requires cgo and `pkg-config` resolving `wasmoffice_native.pc` on POSIX targets (`linux-x64`, `linux-arm64`, `darwin-arm64`).
 
 <Tabs>
-  <TabItem label="v0.0.5 (GitHub path)">
+  <TabItem label="v0.0.6 (vanity import)">
     ```sh
-    go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5
+    go get wasmoffice.dev/sdk@v0.0.6
     ```
   </TabItem>
   <TabItem label="Vanity import (main / v0.0.6+)">
@@ -90,12 +90,12 @@ Supports macOS `arm64` via `WasmOffice.xcframework.zip`.
 <Tabs>
   <TabItem label="wasmoffice.dev">
     ```sh
-    swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5
+    swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.6
     ```
   </TabItem>
   <TabItem label="GitHub Mirror">
     ```sh
-    swift package add-dependency https://github.com/elliothux/wasmoffice-swift.git --from 0.0.5
+    swift package add-dependency https://github.com/elliothux/wasmoffice-swift.git --from 0.0.6
     ```
   </TabItem>
 </Tabs>
@@ -110,8 +110,8 @@ Available platform classifiers: `linux-x86_64`, `linux-aarch64`, `osx-aarch64`, 
   <TabItem label="Gradle (Kotlin DSL)">
     ```kotlin
     dependencies {
-        implementation("dev.wasmoffice:wasmoffice:0.0.5")
-        runtimeOnly("dev.wasmoffice:wasmoffice:0.0.5:linux-x86_64")
+        implementation("dev.wasmoffice:wasmoffice:0.0.6")
+        runtimeOnly("dev.wasmoffice:wasmoffice:0.0.6:linux-x86_64")
     }
     ```
   </TabItem>
@@ -121,12 +121,12 @@ Available platform classifiers: `linux-x86_64`, `linux-aarch64`, `osx-aarch64`, 
       <dependency>
         <groupId>dev.wasmoffice</groupId>
         <artifactId>wasmoffice</artifactId>
-        <version>0.0.5</version>
+        <version>0.0.6</version>
       </dependency>
       <dependency>
         <groupId>dev.wasmoffice</groupId>
         <artifactId>wasmoffice</artifactId>
-        <version>0.0.5</version>
+        <version>0.0.6</version>
         <classifier>linux-x86_64</classifier>
         <scope>runtime</scope>
       </dependency>
@@ -142,10 +142,10 @@ Zero NuGet dependencies. `WasmOfficeEngine.Load()` auto-loads the native library
 <Tabs>
   <TabItem label="dotnet CLI">
     ```sh
-    dotnet add package WasmOffice --version 0.0.5
+    dotnet add package WasmOffice --version 0.0.6
 
     # Add the runtime package matching your target:
-    dotnet add package WasmOffice.Native.linux-x64 --version 0.0.5
+    dotnet add package WasmOffice.Native.linux-x64 --version 0.0.6
     # Or: WasmOffice.Native.linux-arm64
     # Or: WasmOffice.Native.osx-arm64
     # Or: WasmOffice.Native.win-x64
@@ -154,8 +154,8 @@ Zero NuGet dependencies. `WasmOfficeEngine.Load()` auto-loads the native library
   <TabItem label=".csproj">
     ```xml
     <ItemGroup>
-      <PackageReference Include="WasmOffice" Version="0.0.5" />
-      <PackageReference Include="WasmOffice.Native.linux-x64" Version="0.0.5" />
+      <PackageReference Include="WasmOffice" Version="0.0.6" />
+      <PackageReference Include="WasmOffice.Native.linux-x64" Version="0.0.6" />
     </ItemGroup>
     ```
   </TabItem>
@@ -189,18 +189,18 @@ Requires Elixir `~> 1.16` and Erlang/OTP `26+` (CI verifies OTP `27`). Uses a di
 # mix.exs
 def deps do
   [
-    {:wasmoffice, "~> 0.0.5"}
+    {:wasmoffice, "~> 0.0.6"}
   ]
 end
 ```
 
 ## MoonBit (`mooncakes.io`)
 
-All 8 public MoonBit modules are published at `0.0.5` in topological dependency order:
+All 9 public MoonBit modules target `0.0.6` in topological dependency order:
 
 | Module | Layer / Responsibility |
 | --- | --- |
-| `wasmoffice/core` | Core document primitives, failure types, and shared utilities |
+| `wasmoffice/core`, `wasmoffice/fonts` | Core document primitives, failure types, and shared utilities |
 | `wasmoffice/protocol` | Typed protocol requests, responses, and archive budget definitions |
 | `wasmoffice/importers` | External format importers (ODF, XML packages, publication/email, legacy binary, iWork) |
 | `wasmoffice/collaboration` | CRDT collaboration engine and WOCB v1 framing |
@@ -210,7 +210,7 @@ All 8 public MoonBit modules are published at `0.0.5` in topological dependency 
 | `wasmoffice/bridge` | FFI bridge utilities |
 
 ```text
-moon add wasmoffice/sdk@0.0.5
+moon add wasmoffice/sdk@0.0.6
 ```
 
 ```text

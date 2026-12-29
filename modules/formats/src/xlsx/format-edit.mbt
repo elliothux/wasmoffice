@@ -284,6 +284,17 @@ fn Session::format_pattern(
     }
     let changed = { ..changed, borders: changed_borders, }
     if changed != base {
+      if changed.font != base.font && self.font_context is Some(probe) {
+        let identity = match probe.resolve_font_identity(changed.font) {
+          Some(identity) => identity
+          None =>
+            @failure.reject(
+              "missing-font",
+              "Missing font profile mapping: " + changed.font,
+            )
+        }
+        ignore(probe.font_index(identity))
+      }
       let patch = if table_styles.reason.is_empty() &&
         table_styles.tables.any(table => {
           table.style == Some("TableStyleMedium2") &&

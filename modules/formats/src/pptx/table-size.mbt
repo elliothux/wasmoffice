@@ -4,7 +4,6 @@ fn Session::resize_table_axis(
   rows : Bool,
   value : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard !value.is_nan() && !value.is_inf() && value >= 0.1 && value <= 14400 else {
     @failure.reject(
@@ -98,11 +97,10 @@ fn Session::resize_table_axis(
     changes,
     object.id,
     probe,
-    profile,
   )
   if candidate.tree.document.source() == original.tree.document.source() {
     return self.query()
   }
-  self.commit(candidate, edit, self.selection, probe~, profile~)
+  self.commit(candidate, edit, self.selection, probe~)
   self.query()
 }

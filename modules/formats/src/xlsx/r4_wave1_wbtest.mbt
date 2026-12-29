@@ -162,9 +162,7 @@ test "R4 A-30 indexed print pagination preserves hidden rows and custom row heig
   let indexed = Session::open_indexed(opc, budget)
   defer indexed.close()
   let probe = wb_reg12_font_probe()
-  indexed.font_context = Some(
-    (probe, Map([("*", "latin"), ("Calibri", "latin")])),
-  )
+  indexed.font_context = Some(probe)
   wb_p25_pump_to(indexed, 16)
   let (_, _, hidden, heights) = indexed.read_sparse_areas_full(
     0,
@@ -184,7 +182,7 @@ test "R4 A-30 indexed print pagination preserves hidden rows and custom row heig
   )
   let full = Session::open(zip, budget)
   defer full.close()
-  full.font_context = Some((probe, Map([("*", "latin"), ("Calibri", "latin")])))
+  full.font_context = Some(probe)
   let (meta_full, scene_full) = full.render_sheet_target(
     "xl/worksheets/sheet1.xml",
     page_1based=1,

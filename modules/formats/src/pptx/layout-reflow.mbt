@@ -5,7 +5,6 @@ fn Session::reflow_master_layouts(
   parts : Map[String, @xml.Document],
   edits : Array[(String, @xml.Edit)],
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   media : Map[String, Bytes],
 ) -> Unit raise @failure.Failure {
   let original = self
@@ -19,14 +18,7 @@ fn Session::reflow_master_layouts(
       @failure.reject("limit-exceeded", "Source view objects exceed 4096")
     }
   }
-  let updated = self.reflow_source(
-    original,
-    parts,
-    edits,
-    probe,
-    profile,
-    original~,
-  )
+  let updated = self.reflow_source(original, parts, edits, probe, original~)
   for owner in updated {
     let (owner, normalized) = self.normalize_groups(
       owner,

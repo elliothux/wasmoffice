@@ -1,8 +1,8 @@
 # wasmoffice Dart FFI Bindings
 
-Zero-dependency `dart:ffi` wrapper over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.5`), designed for consumption by `examples/client-adapters/flutter-host/`.
+Zero-dependency `dart:ffi` wrapper over `libwasmoffice_native.{so,dylib,dll}` (`ABI 20`, SDK version `0.0.6`), designed for consumption by `examples/client-adapters/flutter-host/`.
 
-- `WasmOfficeEngine`: loads library, enforces `ABI == 19` and `SDK == "0.0.5"`.
+- `WasmOfficeEngine`: loads library, enforces `ABI == 20` and `SDK == "0.0.6"`.
 - `WasmOfficeSession`: implements `Finalizable` with `NativeFinalizer` safety net and explicit idempotent `dispose()`.
 - Provides `openBytes`, `callJson`, `takeOutput`, `addFont`, and `dispose`.
 

@@ -59,7 +59,6 @@ fn PdfSession::redaction_plan(
   revision : Int32,
   regions : Array[PdfRedactionRegion],
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded? : @layout.Images,
 ) -> RedactionPlan raise @failure.Failure {
   self.redaction_regions(revision, regions)
@@ -72,13 +71,7 @@ fn PdfSession::redaction_plan(
     let usages : Map[Int32, Int32] = Map([])
     let masks : Map[Int32, Int32] = Map([])
     for page in self.pages {
-      let extraction = self.extract_page(
-        revision,
-        page.id,
-        supplied,
-        profile,
-        decoded?,
-      )
+      let extraction = self.extract_page(revision, page.id, supplied, decoded?)
       source.push(extraction)
       guard extraction.displayComplete else {
         @failure.reject(
@@ -161,6 +154,12 @@ fn PdfSession::redaction_plan(
           let font = if fontIds.get(info.sha256) is Some(font) {
             font
           } else {
+            let perms = extraction.probe.font_permissions(glyph.fontIndex)
+            guard perms.redaction_rebuild else {
+              @failure.reject(
+                "unsupported-font-export", "Font OS/2.fsType prohibits redaction rebuild",
+              )
+            }
             let font = probe.add_font(
               extraction.probe.font_bytes(glyph.fontIndex),
               "clean-font-\{fontIds.length()}",
@@ -415,18 +414,11 @@ pub fn PdfSession::preview_redaction(
   revision : Int32,
   regions : Array[PdfRedactionRegion],
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded? : @layout.Images,
 ) -> PdfRedactionPreview raise @failure.Failure {
   self.redaction_regions(revision, regions)
   try {
-    let plan = self.redaction_plan(
-      revision,
-      regions,
-      supplied,
-      profile,
-      decoded?,
-    )
+    let plan = self.redaction_plan(revision, regions, supplied, decoded?)
     defer plan.close()
     {
       revision,
@@ -493,7 +485,7 @@ fn PdfSession::verify_redaction(
   let supplied = @layout.TextProbe::new()
   defer supplied.close()
   for index, page in result.pages {
-    let extraction = result.extract_page(0, page.id, supplied, Map([]))
+    let extraction = result.extract_page(0, page.id, supplied)
     defer extraction.close()
     guard extraction.displayComplete &&
       extraction.textComplete &&
@@ -547,18 +539,11 @@ pub fn PdfSession::export_redaction(
   revision : Int32,
   regions : Array[PdfRedactionRegion],
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded? : @layout.Images,
 ) -> (Bytes, Array[String]) raise @failure.Failure {
   self.redaction_regions(revision, regions)
   pdf_bound(self.budget, () => {
-    let plan = self.redaction_plan(
-      revision,
-      regions,
-      supplied,
-      profile,
-      decoded?,
-    )
+    let plan = self.redaction_plan(revision, regions, supplied, decoded?)
     defer plan.close()
     let positioned : @layout.PositionedDocument = {
       pages: plan.pages,

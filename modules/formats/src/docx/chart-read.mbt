@@ -78,12 +78,9 @@ fn Session::native_chart_frame(
     .map(byte => byte.to_int().to_string(radix=16).pad_start(2, '0'))
     .join("") +
     colors.join("")
-  @layout.ChartFrame::native(chart.data, identity, (
-    width,
-    height,
-    probe,
-    profile,
-  ) => chart.paint(width, height, probe, profile))
+  @layout.ChartFrame::native(chart.data, identity, (width, height, probe) => {
+    chart.paint(width, height, probe)
+  })
 }
 
 ///|

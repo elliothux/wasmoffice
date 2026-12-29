@@ -4,13 +4,10 @@ fn Table::start_height(
   cache : ParagraphCache,
   probe : TextProbe,
   page : PageSetup,
-  profile : Map[String, String],
   additive : Bool,
 ) -> Double raise @failure.Failure {
   let end = self.row_group_end(0)
-  let (heights, cells) = self.measure_rows(
-    cache, probe, page, 0, end, profile, additive,
-  )
+  let (heights, cells) = self.measure_rows(cache, probe, page, 0, end, additive)
   let group = heights.fold(init=0.0, (sum, height) => sum + height) +
     self.border_width(end + 1)
   if end > 0 && group <= page.height - page.top - page.bottom {

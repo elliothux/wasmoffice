@@ -320,7 +320,6 @@ pub fn Session::read_scope(
   use_selection~ : Bool = false,
   include_hidden~ : Bool = true,
   probe~ : @layout.TextProbe? = None,
-  profile~ : Map[String, String] = Map([]),
   max_objects~ : Int32 = 128,
   max_bytes~ : Int32 = 262144,
   cursor~ : String? = None,
@@ -378,11 +377,7 @@ pub fn Session::read_scope(
   if has_drawing {
     let dims = match probe {
       Some(p) =>
-        Some(
-          self.resolved_dimensions(sheet, p, profile) catch {
-            _ => sheet.dimensions
-          },
-        )
+        Some(self.resolved_dimensions(sheet, p) catch { _ => sheet.dimensions })
       None => Some(sheet.dimensions)
     }
     if dims is Some(d) {

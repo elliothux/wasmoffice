@@ -3,7 +3,7 @@ import {
   resolveBrowserResources,
   type EditorResourceInput,
 } from "@wasmoffice/wasm/assets";
-import { registerFonts } from "@wasmoffice/web-core/connection";
+import { initializeFontPull } from "@wasmoffice/web-core/connection";
 import {
   mountWebHost,
   type MountedWebEditor,
@@ -71,14 +71,26 @@ export function mountWebEditor(
         } else {
           await client.execute({ operation: "openDocx", bytes, budget });
         }
-        await registerFonts(client, resources.fonts, signal);
-        const profile = { ...resources.profile };
-        const editor = await DocumentEditor.create(
-          surface,
+        await initializeFontPull(
           client,
-          profile,
+          {
+            ...(resources.fontSources !== undefined
+              ? { fontSources: resources.fontSources }
+              : {}),
+            ...(resources.fontsManifestUrl !== undefined
+              ? { fontsManifestUrl: resources.fontsManifestUrl }
+              : {}),
+            ...(resources.bundledFontsManifestSha256 !== undefined
+              ? {
+                  bundledFontsManifestSha256:
+                    resources.bundledFontsManifestSha256,
+                }
+              : {}),
+          },
+          resources.fonts,
           signal,
         );
+        const editor = await DocumentEditor.create(surface, client, signal);
         return {
           editor,
           getSnapshot: () => editor.getSnapshot(),
@@ -101,7 +113,6 @@ export function mountWebEditor(
           transaction: async (label, fn, hooks) => {
             const result = await client.transaction(label, fn, {
               revision: editor.getSnapshot().revision,
-              profile,
               ...(hooks?.trackingAuthor !== undefined
                 ? { trackingAuthor: hooks.trackingAuthor }
                 : {}),
@@ -121,7 +132,6 @@ export function mountWebEditor(
           previewTransaction: (label, fn, hooks) =>
             client.previewTransaction(label, fn, {
               revision: editor.getSnapshot().revision,
-              profile,
               ...(hooks?.trackingAuthor !== undefined
                 ? { trackingAuthor: hooks.trackingAuthor }
                 : {}),
@@ -138,7 +148,6 @@ export function mountWebEditor(
           commitPreview: async (preview, hooks) => {
             const result = await client.commitPreview(preview, {
               revision: editor.getSnapshot().revision,
-              profile,
               ...(hooks?.onBeforeCommand !== undefined
                 ? { onBeforeCommand: hooks.onBeforeCommand }
                 : {}),

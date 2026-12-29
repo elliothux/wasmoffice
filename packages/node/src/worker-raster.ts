@@ -1,4 +1,8 @@
-import { DocumentError } from "@wasmoffice/wasm";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type FontPendingResult,
+} from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
   replayScene,
@@ -112,9 +116,6 @@ export interface WorkerRasterSessionEntry {
   readonly format: OfficeFormat;
   readonly session: FoundationSession | XlsxSession | PptxSession | PdfSession;
   readonly sourceSize: number | undefined;
-  bundledFontsLoaded: boolean;
-  bundledProfile: Readonly<Record<string, string>> | null;
-  customProfile: Record<string, string>;
   xlsxFontContextReady?: boolean;
   xlsxOutlineFetchSeq?: number;
   cachedOutlines?: Map<string, string>;
@@ -129,10 +130,6 @@ export interface WorkerBudgetLease {
 }
 
 export interface WorkerRasterHost {
-  ensureFonts(
-    entry: WorkerRasterSessionEntry,
-    needBundled: boolean,
-  ): Promise<Record<string, string>>;
   runWithRanges<T>(
     entry: WorkerRasterSessionEntry,
     signal: AbortSignal,
@@ -349,10 +346,9 @@ function collectMissingOutlineKeys(
 async function ensureXlsxFontContext(
   entry: WorkerRasterSessionEntry,
   request: RenderRasterRequest,
-  profile: Record<string, string>,
   signal: AbortSignal,
   host: WorkerRasterHost,
-): Promise<string | undefined> {
+): Promise<string | FontPendingResult | undefined> {
   const s = entry.session as XlsxSession;
   let sheetId =
     request.target.kind === "sheet" || request.target.kind === "sheetPage"
@@ -376,9 +372,9 @@ async function ensureXlsxFontContext(
         scrollY: 0,
         width: 90,
         height: 45,
-        profile,
       }),
     );
+    if (isFontPendingResult(vp)) return vp;
     entry.xlsxFontContextReady = true;
     const cache = (entry.cachedOutlines ??= new Map<string, string>());
     mergeOutlines((vp as { outlines?: unknown }).outlines, cache);
@@ -391,22 +387,22 @@ async function resolveMissingOutlines(
   request: RenderRasterRequest,
   metaTarget: Record<string, unknown>,
   revision: number,
-  profile: Record<string, string>,
   scene: Uint8Array,
   outlinesMap: Map<string, string>,
   signal: AbortSignal,
   host: WorkerRasterHost,
-): Promise<void> {
+): Promise<FontPendingResult | undefined> {
   const missing = collectMissingOutlineKeys(scene, outlinesMap);
-  if (missing.length === 0) return;
+  if (missing.length === 0) return undefined;
   const cache = (entry.cachedOutlines ??= new Map<string, string>());
   if (entry.format === "docx") {
     const s = entry.session as FoundationSession;
     const page =
       request.target.kind === "page" ? Math.max(0, request.target.page - 1) : 0;
     const layoutRes = await host.runWithRanges(entry, signal, () =>
-      s.execute({ operation: "layout", profile, viewPage: page }),
+      s.execute({ operation: "layout", viewPage: page }),
     );
+    if (isFontPendingResult(layoutRes)) return layoutRes;
     mergeOutlines((layoutRes as { outlines?: unknown }).outlines, cache);
   } else if (entry.format === "xlsx") {
     const s = entry.session as XlsxSession;
@@ -424,9 +420,9 @@ async function resolveMissingOutlines(
           width: refetchWidth,
           height: 45,
           reveal: false,
-          profile,
         }),
       );
+      if (isFontPendingResult(vp)) return vp;
       mergeOutlines((vp as { outlines?: unknown }).outlines, cache);
     }
   } else if (entry.format === "pptx") {
@@ -439,15 +435,16 @@ async function resolveMissingOutlines(
             operation: "previewPptx",
             revision,
             slide: part,
-            profile,
           })
-        : s.execute({ operation: "layoutPptx", profile }),
+        : s.execute({ operation: "layoutPptx" }),
     );
+    if (isFontPendingResult(res)) return res;
     mergeOutlines((res as { outlines?: unknown }).outlines, cache);
   }
   for (const [k, v] of cache) {
     if (!outlinesMap.has(k)) outlinesMap.set(k, v);
   }
+  return undefined;
 }
 
 function buildTargetLabel(
@@ -469,7 +466,7 @@ export async function renderTargetInWorker(
   signal: AbortSignal,
   host: WorkerRasterHost,
   cancelFlag?: Int32Array,
-): Promise<RenderRasterReply> {
+): Promise<RenderRasterReply | FontPendingResult> {
   checkRenderCancelled(signal, cancelFlag);
   if (request.output !== "png" && request.output !== "rgba") {
     throw new DocumentError(
@@ -497,21 +494,35 @@ export async function renderTargetInWorker(
     0x7fffffff,
   );
 
-  const profile = await host.ensureFonts(entry, true);
-  checkRenderCancelled(signal, cancelFlag);
-
   const transparent = request.background === "transparent";
   let xlsxInitSheetId: string | undefined;
   if (entry.format === "xlsx") {
-    xlsxInitSheetId = await ensureXlsxFontContext(
-      entry,
-      request,
-      profile,
-      signal,
-      host,
-    );
+    const initRes = await ensureXlsxFontContext(entry, request, signal, host);
+    if (isFontPendingResult(initRes)) return initRes;
+    xlsxInitSheetId = initRes;
     checkRenderCancelled(signal, cancelFlag);
   }
+
+  const callRenderTarget = (
+    session: {
+      callWithPending(request: Record<string, unknown>): unknown;
+      takeOutputBytes(slot: number): Uint8Array<ArrayBuffer>;
+    },
+    command: Record<string, unknown>,
+  ):
+    | { readonly scene: Uint8Array; readonly meta: unknown }
+    | FontPendingResult => {
+    const raw = session.callWithPending(command);
+    if (isFontPendingResult(raw)) return raw;
+    const obj = asRecord(raw, "render target result");
+    const scene =
+      obj.flatScene instanceof ArrayBuffer
+        ? new Uint8Array(obj.flatScene)
+        : typeof obj.sceneSlot === "number" && obj.sceneSlot >= 0
+          ? session.takeOutputBytes(obj.sceneSlot)
+          : new Uint8Array();
+    return { scene, meta: obj.meta };
+  };
 
   const rawResult = await host.runWithRanges(entry, signal, () => {
     switch (entry.format) {
@@ -526,10 +537,9 @@ export async function renderTargetInWorker(
           );
         }
         const s = entry.session as FoundationSession;
-        return s.execute({
+        return callRenderTarget(s, {
           operation: "renderDocxTarget",
           page: request.target.page,
-          profile,
           ...(request.target.rect !== undefined
             ? { rect: request.target.rect }
             : {}),
@@ -541,7 +551,7 @@ export async function renderTargetInWorker(
         const s = entry.session as XlsxSession;
         if (request.target.kind === "sheet") {
           const sheetId = request.target.sheetId ?? xlsxInitSheetId;
-          return s.execute({
+          return callRenderTarget(s, {
             operation: "renderXlsxTarget",
             ...(sheetId !== undefined ? { sheetId } : {}),
             ...(request.target.range !== undefined
@@ -559,7 +569,7 @@ export async function renderTargetInWorker(
           });
         }
         if (request.target.kind === "sheetPage") {
-          return s.execute({
+          return callRenderTarget(s, {
             operation: "renderXlsxTarget",
             sheetId: request.target.sheetId,
             page: request.target.page,
@@ -590,7 +600,7 @@ export async function renderTargetInWorker(
           );
         }
         const s = entry.session as PptxSession;
-        return s.execute({
+        return callRenderTarget(s, {
           operation: "renderPptxTarget",
           ...(request.target.slide !== undefined
             ? { slide: request.target.slide }
@@ -601,7 +611,6 @@ export async function renderTargetInWorker(
           allowHidden: request.allowHidden,
           transparent,
           strictFonts: request.strictFonts,
-          profile,
         });
       }
       case "pdf": {
@@ -615,7 +624,7 @@ export async function renderTargetInWorker(
           );
         }
         const s = entry.session as PdfSession;
-        return s.execute({
+        return callRenderTarget(s, {
           operation: "renderPdfTarget",
           page: request.target.page,
           ...(request.target.rect !== undefined
@@ -623,7 +632,6 @@ export async function renderTargetInWorker(
             : {}),
           transparent,
           strictFonts: request.strictFonts,
-          profile,
           maxImageBytes: pdfLimitCap,
           maxSceneBytes: pdfLimitCap,
           deferFlateDecode: true,
@@ -631,6 +639,7 @@ export async function renderTargetInWorker(
       }
     }
   });
+  if (isFontPendingResult(rawResult)) return rawResult;
   const rawMeta =
     entry.format === "pdf" &&
     typeof rawResult.meta === "object" &&
@@ -783,17 +792,20 @@ export async function renderTargetInWorker(
       checkRenderCancelled(signal, cancelFlag);
       const outlinesMap = new Map<string, string>(entry.cachedOutlines);
       mergeOutlines(meta.outlines, outlinesMap);
-      await resolveMissingOutlines(
+      const pendingOutlines = await resolveMissingOutlines(
         entry,
         request,
         metaTarget,
         revision,
-        profile,
         scene,
         outlinesMap,
         signal,
         host,
       );
+      if (pendingOutlines !== undefined) {
+        releasePdfLayout();
+        return pendingOutlines;
+      }
       checkRenderCancelled(signal, cancelFlag);
 
       const images = await decodeTargetImages(
@@ -801,7 +813,6 @@ export async function renderTargetInWorker(
         imageEntries,
         metaTarget,
         revision,
-        profile,
         signal,
         host,
         tracker,

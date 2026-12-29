@@ -24,7 +24,6 @@ export function gridFrameViewport(
   query: XlsxQuery,
   previousScrollX: number,
   zoom: number,
-  profile: Record<string, string>,
   reveal: boolean,
   slicerHover?: { object: string; index: number },
   editingShapeText?: string,
@@ -33,7 +32,6 @@ export function gridFrameViewport(
   const splitScroll = splitViewportScroll(viewport, query);
   return {
     ...prepareGridViewport(viewport, query.view.rtl, previousScrollX, scale),
-    profile,
     reveal,
     screenScale: scale * window.devicePixelRatio,
     ...(splitScroll ? { splitScroll } : {}),
@@ -80,7 +78,6 @@ export async function requestGridViewport(
   query: XlsxQuery,
   previousScrollX: number,
   requestedZoom: number,
-  profile: Record<string, string>,
   reveal: boolean,
   slicerHover?: { object: string; index: number },
   editingShapeText?: string,
@@ -95,7 +92,6 @@ export async function requestGridViewport(
       query,
       previousScrollX,
       zoom,
-      profile,
       reveal,
       slicerHover,
       editingShapeText,
@@ -304,7 +300,6 @@ export async function loadGridViewport(
   target: GridRenderTarget,
   state: XlsxQuery,
   scrollX: number,
-  profile: Record<string, string>,
   signal: AbortSignal,
   reveal: boolean,
   slicerHover: { object: string; index: number } | undefined,
@@ -318,7 +313,6 @@ export async function loadGridViewport(
     client,
     state.revision,
     state.hasDrawing ? [state.sheet] : [],
-    profile,
     signal,
     target.surface.sheetZoom(state),
   );
@@ -330,7 +324,6 @@ export async function loadGridViewport(
     state,
     scrollX,
     target.surface.sheetZoom(state),
-    profile,
     reveal,
     slicerHover,
     editingShapeText,
@@ -361,7 +354,6 @@ export async function commitGridDraft(
   text: string,
   acceptWarnings: boolean,
   scrollX: number,
-  profile: Record<string, string>,
   paint: boolean,
   movement: XlsxFrameView["movement"],
   slicerHover?: { object: string; index: number },
@@ -389,7 +381,6 @@ export async function commitGridDraft(
     state,
     scrollX,
     target.surface.sheetZoom(state),
-    profile,
     true,
     slicerHover,
     editingShapeText,
@@ -445,14 +436,12 @@ export function carryGridPictures(
   state: XlsxQuery,
   fromRevision: number,
   toRevision: number,
-  profile: Record<string, string>,
 ): void {
   target.surface.carryForward(
     client,
     fromRevision,
     toRevision,
     state.hasDrawing ? [state.sheet] : [],
-    profile,
   );
 }
 

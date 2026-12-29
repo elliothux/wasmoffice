@@ -11,7 +11,7 @@ import { Command, Group, NativeSlot } from "@wasmoffice/ui/controls";
 import { Icon, type IconName } from "@wasmoffice/ui/icons";
 import { RibbonActions, type RibbonAction } from "@wasmoffice/ui/ribbon";
 import { messages, type MessageKey } from "@wasmoffice/ui/messages";
-import { editorFontProfile, type RibbonTab } from "@wasmoffice/ui/types";
+import { editorFontFamilies, type RibbonTab } from "@wasmoffice/ui/types";
 import { pptxSlideCountLimit } from "@wasmoffice/wasm/engine-source";
 import { PptxDesign } from "./pptx-design.js";
 import { PptxGuides, PptxSnapping } from "./pptx-guides.js";
@@ -441,7 +441,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               <EditorFontControls
                 commands={controller.commands}
                 locale={state.locale}
-                profile={editorFontProfile(controller)}
+                families={editorFontFamilies(controller)}
                 family={query.formatting.font}
                 size={query.formatting.size}
                 minSize={1}

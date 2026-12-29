@@ -103,7 +103,6 @@ export function draftCommand(
   x: number,
   y: number,
   revision: number,
-  profile: Record<string, string>,
   extra: {
     drawing?: PdfDrawingAnnotation | undefined;
     field?: PdfFieldDesign | undefined;
@@ -123,7 +122,6 @@ export function draftCommand(
         page: draft.page,
         object: draft.id,
         crop: extra.crop,
-        profile,
       };
     case "newInk":
       if (!extra.ink || !extra.style) throw new Error("Ink draft is missing");
@@ -162,7 +160,6 @@ export function draftCommand(
         field: draft.id,
         spec: field,
         widgets: extra.widgets,
-        profile,
       };
     case "fieldCopy":
       return {
@@ -187,7 +184,6 @@ export function draftCommand(
         revision,
         page: draft.page,
         spec: field,
-        profile,
       };
     case "pageGeometry":
       return draft.pageAction === "crop"
@@ -224,7 +220,6 @@ export function draftCommand(
         revision,
         pages: draft.pages ?? [draft.page],
         spec,
-        profile,
       };
     case "textObject":
       return {
@@ -233,12 +228,10 @@ export function draftCommand(
         page: draft.page,
         object: draft.id,
         spec,
-        profile,
       };
     case "objectGeometry":
       return {
         operation: "movePdfObject",
-        profile,
         revision,
         page: draft.page,
         object: draft.id,
@@ -251,7 +244,7 @@ export function draftCommand(
         fields: { [draft.id]: String(value) },
       };
     case "field":
-      return pdfFieldValueCommand(revision, draft.id, value, profile);
+      return pdfFieldValueCommand(revision, draft.id, value);
     case "annotation":
       return {
         operation: "updatePdfAnnotation",
@@ -276,7 +269,6 @@ export function pdfFieldValueCommand(
   revision: number,
   field: string,
   value: string | boolean | string[],
-  profile: Record<string, string>,
 ): Extract<EditCommand, { operation: "setPdfFieldValue" }> {
-  return { operation: "setPdfFieldValue", revision, field, value, profile };
+  return { operation: "setPdfFieldValue", revision, field, value };
 }

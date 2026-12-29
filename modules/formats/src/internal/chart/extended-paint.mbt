@@ -1,7 +1,6 @@
 ///|
 fn extended_label(
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   text : String,
   box : @layout.Border,
   size : Double,
@@ -13,7 +12,6 @@ fn extended_label(
   let block = probe.text_block(
     text,
     @layout.TextStyle::new("Arial", size, color),
-    profile,
     box.width,
     false,
   )
@@ -42,7 +40,6 @@ fn ExtendedChart::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   guard width >= 80 && height >= 70 else {
     @failure.reject("layout-overflow", "Extended chart frame is too small")
@@ -54,7 +51,6 @@ fn ExtendedChart::paint(
   result.append(
     extended_label(
       probe,
-      profile,
       data.title,
       { x: 8, y: 4, width: width - 16, height: title_height, },
       16,
@@ -81,7 +77,6 @@ fn ExtendedChart::paint(
     result.append(
       extended_label(
         probe,
-        profile,
         item.0,
         { x: x + 9, y, width: cell - 9, height: 13, },
         9,
@@ -105,9 +100,9 @@ fn ExtendedChart::paint(
     @failure.reject("layout-overflow", "Extended chart plot is too small")
   }
   if self.kind == "waterfall" {
-    self.paint_waterfall(data, box, probe, profile, result)
+    self.paint_waterfall(data, box, probe, result)
   } else {
-    self.paint_funnel(data, box, probe, profile, result)
+    self.paint_funnel(data, box, probe, result)
   }
   result
 }
@@ -145,7 +140,6 @@ fn ExtendedChart::paint_waterfall(
   data : @layout.ChartData,
   box : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   output : Array[@layout.PositionedPrimitive],
 ) -> Unit raise @failure.Failure {
   let points = data.series[0].values
@@ -174,7 +168,6 @@ fn ExtendedChart::paint_waterfall(
     output.append(
       extended_label(
         probe,
-        profile,
         line_tick(value).to_string(),
         { x: 0, y: at - 5, width: box.x - 3, height: 12, },
         8,
@@ -190,7 +183,6 @@ fn ExtendedChart::paint_waterfall(
     output.append(
       extended_label(
         probe,
-        profile,
         data.categories[i],
         { x, y: box.y + box.height + 2, width: cell, height: 17, },
         8,
@@ -225,7 +217,6 @@ fn ExtendedChart::paint_waterfall(
       output.append(
         extended_label(
           probe,
-          profile,
           value.to_string(),
           {
             x,
@@ -250,7 +241,6 @@ fn ExtendedChart::paint_funnel(
   data : @layout.ChartData,
   box : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   output : Array[@layout.PositionedPrimitive],
 ) -> Unit raise @failure.Failure {
   let points = data.series[0].values
@@ -264,7 +254,6 @@ fn ExtendedChart::paint_funnel(
     output.append(
       extended_label(
         probe,
-        profile,
         data.categories[i],
         { x: 2, y: y - 6, width: box.x - 4, height: 13, },
         9,
@@ -286,7 +275,6 @@ fn ExtendedChart::paint_funnel(
       output.append(
         extended_label(
           probe,
-          profile,
           value.to_string(),
           { x, y: y - 6, width, height: 13, },
           9,

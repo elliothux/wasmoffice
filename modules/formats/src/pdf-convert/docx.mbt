@@ -25,7 +25,6 @@ fn write_docx(
   pages : Array[Page],
   budget : @archive.Budget,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   warnings : Array[String],
 ) -> (Bytes, Array[PageMap]) raise @failure.Failure {
   let blocks : Array[@docx.ContentBlock] = []
@@ -223,7 +222,6 @@ fn write_docx(
     },
     budget,
     probe,
-    profile,
   )
   defer target.close()
   guard mapping.length() == pages.length() else {

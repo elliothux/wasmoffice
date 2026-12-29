@@ -480,6 +480,7 @@ fn Session::paragraph(
         spacing: 0,
         kerning: run_style.kerning_mode(),
         fontLeading: true,
+        language: run_style.language,
       }
       try self.read_inline_math(tree, run, style) catch {
         @failure.Failure(code="limit-exceeded", ..) as error => raise error
@@ -569,12 +570,45 @@ fn Session::paragraph(
       } else {
         None
       }
+      let sym_style = if item.name == "sym" {
+        let sym_font = item.attribute("font", uri=word_uri).unwrap_or("")
+        let sym_char = item.attribute("char", uri=word_uri).unwrap_or("")
+        let valid_hex = !sym_char.is_empty() &&
+          sym_char.length() <= 6 &&
+          sym_char.iter().all(ch => ch.is_ascii_hexdigit())
+        let code = if valid_hex {
+          @string.parse_int(sym_char[:], radix=16) catch {
+            _ => 0
+          }
+        } else {
+          0
+        }
+        if !sym_font.is_empty() &&
+          sym_font.length() <= 200 &&
+          code > 0 &&
+          code <= 0x10ffff &&
+          !(code >= 0xd800 && code <= 0xdfff) {
+          Some((sym_font, code.unsafe_to_char().to_string()))
+        } else {
+          None
+        }
+      } else {
+        None
+      }
       let text = match item.name {
         "t" => cache.get(content).unwrap_or(item.text)
         "delText" if review.uri == word_uri && review.name == "del" => item.text
         "br" => inline_text(item).replace_all(old="\u2028", new="\n")
         "cr" => "\n"
         "tab" => "\t"
+        "sym" =>
+          match sym_style {
+            Some((_, sym_text)) => sym_text
+            None => {
+              diagnostics.push("unsupported-layout:" + item.qualified)
+              continue
+            }
+          }
         "drawing" | "object" | "pict" => "\ufffc"
         "footnoteReference"
         | "endnoteReference"
@@ -602,10 +636,24 @@ fn Session::paragraph(
       if has_language_rules && style.fonts.breakLanguage != language {
         run_languages.push((content, style.fonts.breakLanguage))
       }
-      let runs = if field.is_empty() {
-        style.font_runs(text, styles.themes)
-      } else {
-        style.font_runs("0", styles.themes).map(pair => (pair.0, text))
+      let runs = match sym_style {
+        Some((sym_font, sym_text)) =>
+          [
+            (
+              {
+                ..style,
+                family: sym_font,
+                language: style.fonts.slot_language("ascii"),
+              },
+              sym_text,
+            ),
+          ]
+        None =>
+          if field.is_empty() {
+            style.font_runs(text, styles.themes)
+          } else {
+            style.font_runs("0", styles.themes).map(pair => (pair.0, text))
+          }
       }
       for (style, text) in runs {
         spans.push({
@@ -623,6 +671,7 @@ fn Session::paragraph(
             spacing: style.spacing,
             kerning: style.kerning_mode(),
             fontLeading: true,
+            language: style.language,
           },
           drawing: image,
           field,
@@ -654,6 +703,7 @@ fn Session::paragraph(
         spacing: run_style.spacing,
         kerning: run_style.kerning_mode(),
         fontLeading: true,
+        language: run_style.language,
       },
       drawing: None,
       field: "",

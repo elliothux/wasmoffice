@@ -153,7 +153,6 @@ fn font_resource(
   name : @pdfcore.PdfName,
   probe : @layout.TextProbe,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   diagnostics : Array[String],
 ) -> SourceFont raise {
   let fonts = get(document, resources, "Font")
@@ -337,7 +336,7 @@ fn font_resource(
         probe.add_source_font(bytes, identity)
       },
     )
-  } else if @layout.font_profile_identity(profile, base) is Some(identity) {
+  } else if supplied.resolve_font_identity(base) is Some(identity) {
     substituted = true
     diagnostics.push("Explicit font substitution: " + base)
     let key = "pdf-substitute-" + identity

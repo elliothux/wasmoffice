@@ -73,12 +73,10 @@ export const docxFieldsCommands = {
       revision,
       selection,
       field,
-      profile,
     }: {
       revision: number;
       selection: DocxSelection;
       field: DocxBodyField;
-      profile: Record<string, string>;
     },
   ) {
     checkBodyField(field);
@@ -87,7 +85,6 @@ export const docxFieldsCommands = {
       revision,
       selection,
       field,
-      profile,
     });
   },
   insertBodyPageField(
@@ -95,11 +92,9 @@ export const docxFieldsCommands = {
     {
       revision,
       field,
-      profile,
     }: {
       revision: number;
       field: DocxBodyField;
-      profile: Record<string, string>;
     },
   ) {
     checkBodyField(field);
@@ -107,7 +102,6 @@ export const docxFieldsCommands = {
       operation: "insertBodyPageField",
       revision,
       field,
-      profile,
     });
   },
   insertSectionBreak(
@@ -115,11 +109,9 @@ export const docxFieldsCommands = {
     {
       revision,
       kind,
-      profile,
     }: {
       revision: number;
       kind: DocxSectionBreak;
-      profile: Record<string, string>;
     },
   ) {
     checkSectionBreak(kind);
@@ -127,7 +119,6 @@ export const docxFieldsCommands = {
       operation: "insertSectionBreak",
       revision,
       kind,
-      profile,
     });
   },
   insertCaption(
@@ -135,11 +126,9 @@ export const docxFieldsCommands = {
     {
       revision,
       caption,
-      profile,
     }: {
       revision: number;
       caption: DocxCaption;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxCaption(caption);
@@ -147,7 +136,6 @@ export const docxFieldsCommands = {
       operation: "insertDocxCaption",
       revision,
       caption,
-      profile,
     });
   },
   tableOfContents(session: DocxRuntime, { revision }: { revision: number }) {
@@ -164,11 +152,9 @@ export const docxFieldsCommands = {
     {
       revision,
       change,
-      profile,
     }: {
       revision: number;
       change: DocxBibliographyEdit;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxBibliographyEdit(change);
@@ -176,7 +162,6 @@ export const docxFieldsCommands = {
       operation: "editDocxBibliography",
       revision,
       change,
-      profile,
     });
   },
   editCitation(
@@ -184,11 +169,9 @@ export const docxFieldsCommands = {
     {
       revision,
       change,
-      profile,
     }: {
       revision: number;
       change: DocxCitationEdit;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxCitationEdit(change);
@@ -196,7 +179,6 @@ export const docxFieldsCommands = {
       operation: "editDocxCitation",
       revision,
       change,
-      profile,
     });
   },
   editSource(
@@ -218,11 +200,9 @@ export const docxFieldsCommands = {
     {
       revision,
       change,
-      profile,
     }: {
       revision: number;
       change: DocxIndexEdit;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxIndexEdit(change);
@@ -230,7 +210,6 @@ export const docxFieldsCommands = {
       operation: "editDocxIndex",
       revision,
       change,
-      profile,
     });
   },
   editTableOfContents(
@@ -238,11 +217,9 @@ export const docxFieldsCommands = {
     {
       revision,
       change,
-      profile,
     }: {
       revision: number;
       change: DocxTocEdit;
-      profile: Record<string, string>;
     },
   ) {
     checkDocxTocEdit(change);
@@ -250,7 +227,6 @@ export const docxFieldsCommands = {
       operation: "editDocxTableOfContents",
       revision,
       change,
-      profile,
     });
   },
 };

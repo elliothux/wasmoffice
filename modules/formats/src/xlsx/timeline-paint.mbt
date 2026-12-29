@@ -61,7 +61,6 @@ fn TimelineDrawing::paint_text(
   rect : @layout.Border,
   bold : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   if rect.width <= 0 || rect.height <= 0 || text.is_empty() {
     return
@@ -73,7 +72,6 @@ fn TimelineDrawing::paint_text(
       self.size,
       self.text,
     ),
-    profile,
     rect.width,
     false,
   )
@@ -234,7 +232,6 @@ fn TimelineDrawing::paint(
   primitives : Array[@layout.PositionedPrimitive],
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   let view = self.control
   let bounds = view.cache.state.bounds
@@ -277,7 +274,6 @@ fn TimelineDrawing::paint(
       },
       true,
       probe,
-      profile,
     )
   }
   if view.time_level {
@@ -292,7 +288,6 @@ fn TimelineDrawing::paint(
       },
       false,
       probe,
-      profile,
     )
   }
   if view.selection_label {
@@ -303,7 +298,6 @@ fn TimelineDrawing::paint(
       { x: 7.2, y: 7.2 + header, width, height: line, },
       false,
       probe,
-      profile,
     )
   }
   for (_, period, cell) in cells {
@@ -317,7 +311,6 @@ fn TimelineDrawing::paint(
       { x, y: label_y, width: cell_width, height: self.size * 1.5, },
       false,
       probe,
-      profile,
     )
     if bar_height <= 0 || cell_width <= 0 {
       continue

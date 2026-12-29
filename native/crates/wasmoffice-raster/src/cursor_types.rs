@@ -281,6 +281,14 @@ pub enum DrawCommand {
         preserve_pixels: bool,
         crop: Option<ImageCrop>,
     },
+    BitmapGlyph {
+        rect: SceneRect,
+        key: String,
+        interpolate: Option<bool>,
+        ppem_x: i32,
+        ppem_y: i32,
+        opacity: f64,
+    },
     ImageRow {
         key: String,
         interpolate: Option<bool>,

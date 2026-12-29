@@ -133,10 +133,7 @@ export class Pdf {
     command: C,
     options?: NodeCallOptions,
   ): Promise<PdfResult<C>> {
-    return this.handle.executeCommand<PdfResult<C>>(command, {
-      ...options,
-      ensureBundledFonts: command.operation === "renderPdfPage",
-    });
+    return this.handle.executeCommand<PdfResult<C>>(command, options);
   }
 
   async pages(options?: NodeCallOptions): Promise<readonly PdfPageInfo[]> {
@@ -161,7 +158,7 @@ export class Pdf {
           revision: tx.revision,
           ...(options?.page !== undefined ? { page: options.page } : {}),
         },
-        { ...options, ensureBundledFonts: true },
+        { ...options },
       );
       return res.text;
     }, options);
@@ -182,7 +179,7 @@ export class Pdf {
             ? { matchCase: options.matchCase }
             : {}),
         },
-        { ...options, ensureBundledFonts: true },
+        { ...options },
       );
       return res.hits;
     }, options);

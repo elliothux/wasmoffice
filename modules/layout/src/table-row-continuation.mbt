@@ -6,7 +6,6 @@ fn Pagination::split_table_row(
   table : Table,
   row : Int32,
   cells : Array[(Int32, Int32, Array[(Line, Double, Line)], Double)],
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
@@ -36,7 +35,7 @@ fn Pagination::split_table_row(
       row, cells, indices, origins, minimum, full, whole,
     )
     self.repeat_table_header(
-      cache, probe, table, row, required, profile, images, additive,
+      cache, probe, table, row, required, images, additive,
     )
     let available = limit - self.y - bottom
     let ends = indices.copy()

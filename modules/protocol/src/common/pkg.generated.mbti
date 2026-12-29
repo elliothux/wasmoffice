@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/protocol/common"
 
 import {
@@ -8,11 +8,9 @@ import {
 }
 
 // Values
-pub const AbiVersion : Int32 = 19
+pub const AbiVersion : Int32 = 20
 
 pub fn abi_version() -> Int32
-
-pub fn font_profile(@json.Json) -> Map[String, String] raise @failure.Failure
 
 pub fn op(Format, String, String, String, wire_operation? : String, visibility? : OperationVisibility, access? : OperationAccess, revision? : RevisionPolicy, batchable? : Bool, attachments? : Array[AttachmentField], decode? : DecodeStrategy) -> OperationSpec
 
@@ -111,6 +109,13 @@ pub(all) struct BytesRequest {
   bytes : RequestInt
 }
 pub fn BytesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CancelFontOperationResult {
+  cancelled : Bool
+  operationId : Int32
+}
+pub fn CancelFontOperationResult::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct CollaborationAckReceipt {
@@ -382,6 +387,50 @@ pub(all) struct EmptyRequest {
   placeholder : Unit?
 }
 pub fn EmptyRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct FontBudgetRequest {
+  maxActiveFacesPerDoc : RequestInt?
+  maxResidentBytes : RequestInt?
+  maxSingleFileBytes : RequestInt?
+  maxDecompressedWoff2Bytes : RequestInt?
+  maxInFlightDecodeBytes : RequestInt?
+  maxCatalogFaces : RequestInt?
+  maxBitmapPixels : RequestInt?
+  maxBitmapBatchBytes : RequestInt?
+  maxConcurrentFetches : RequestInt?
+  maxFetchRoundsPerStage : RequestInt?
+}
+pub fn FontBudgetRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn FontBudgetRequest::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct FontOperationRequest {
+  operationId : RequestInt
+}
+pub fn FontOperationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct FontSnapshotFace {
+  identity : String
+  face : Int32
+  variation : String
+  sha256 : String
+}
+pub fn FontSnapshotFace::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct FontSnapshotResult {
+  snapshotId : String
+  catalogEpoch : Int32
+  fontEpoch : Int32
+  residentFaces : Int32
+  residentBytes : Int32
+  catalogFaces : Int32
+  pendingRequests : Int32
+  loadedFaces : Array[FontSnapshotFace]
+}
+pub fn FontSnapshotResult::to_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Format {
@@ -657,13 +706,6 @@ pub fn RequestNumber::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub impl @json.FromJson for RequestNumber
 pub impl @json.ToJson for RequestNumber
 
-pub(all) struct RequestProfile {
-  value : Map[String, String]
-}
-pub fn RequestProfile::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub impl @json.FromJson for RequestProfile
-pub impl @json.ToJson for RequestProfile
-
 pub(all) struct RequiredNullable[T] {
   value : T?
 }
@@ -735,6 +777,34 @@ pub fn ScopeStyleSource::from_json(@json.Json, @json.DecodeContext) -> Self rais
 pub fn ScopeStyleSource::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson)
+pub(all) struct SetFontCatalogRequest {
+  sourceKey : String
+  kind : String
+  trust : String?
+  manifestJson : String
+}
+pub fn SetFontCatalogRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct SetFontCatalogResult {
+  sourceKey : String
+  catalogEpoch : Int32
+  fileCount : Int32
+  faceCount : Int32
+}
+pub fn SetFontCatalogResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct SetFontPolicyRequest {
+  mode : String?
+  allowSyntheticBold : Bool?
+  allowFallback : Bool?
+  allowedAliases : Array[String]?
+  budget : FontBudgetRequest?
+}
+pub fn SetFontPolicyRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct StartReaderRequest {
   size : RequestInt64
   budget : ArchiveBudget
@@ -757,6 +827,25 @@ pub(all) struct StreamChunkResult {
   host_at : DecimalOffset64
   host_bytes : Int32
 }
+
+#derive(@json.FromJson)
+pub(all) struct SupplyFontResourceRequest {
+  operationId : RequestInt
+  requestId : RequestInt
+  status : String
+  bytes : AttachmentSlot?
+  reason : String?
+}
+pub fn SupplyFontResourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct SupplyFontResourceResult {
+  acknowledged : Bool
+  operationId : Int32
+  requestId : Int32
+  pendingRequests : Int32
+}
+pub fn SupplyFontResourceResult::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson)
 pub(all) struct SupplyRangeRequest {
@@ -828,5 +917,6 @@ pub impl @json.FromJson for Utf16Offset
 pub impl @json.ToJson for Utf16Offset
 
 // Type aliases
+pub using @json {type Json as FontResumeResult}
 
 // Traits

@@ -2,8 +2,8 @@ import CWasmOffice
 import Foundation
 
 public enum WasmOfficeConstants {
-    public static let expectedABIVersion: Int32 = 19
-    public static let expectedSDKVersion: String = "0.0.5"
+    public static let expectedABIVersion: Int32 = 20
+    public static let expectedSDKVersion: String = "0.0.6"
     public static let inputByteBudget: Int = 268_435_456
 }
 
@@ -254,6 +254,93 @@ public final class WasmOfficeSession {
             throw WasmOfficeError.invalidUTF8("Native runtime returned non-UTF-8 JSON response")
         }
         return text
+    }
+
+    /// Returns true when a raw bridge response JSON represents an ABI 20 Pull pending envelope.
+    public static func isPendingEnvelope(_ responseJSON: String) -> Bool {
+        guard let data = responseJSON.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let ok = obj["ok"] as? Bool,
+              !ok,
+              obj["pending"] is [String: Any]
+        else {
+            return false
+        }
+        return true
+    }
+
+    private func callJSONObject(_ payload: [String: Any], attachments: [Data] = []) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw WasmOfficeError.invalidUTF8("Failed to encode JSON request as UTF-8")
+        }
+        return try callJSON(text, attachments: attachments)
+    }
+
+    public func setFontCatalog(
+        sourceKey: String,
+        kind: String,
+        manifestJSON: String,
+        trust: String? = nil
+    ) throws -> String {
+        var payload: [String: Any] = [
+            "operation": "setFontCatalog",
+            "sourceKey": sourceKey,
+            "kind": kind,
+            "manifestJson": manifestJSON,
+        ]
+        if let trust, !trust.isEmpty {
+            payload["trust"] = trust
+        }
+        return try callJSONObject(payload)
+    }
+
+    public func setFontPolicy(_ policy: [String: Any]) throws -> String {
+        var payload = policy
+        payload["operation"] = "setFontPolicy"
+        return try callJSONObject(payload)
+    }
+
+    public func getFontSnapshot() throws -> String {
+        try callJSON(#"{"operation":"getFontSnapshot"}"#)
+    }
+
+    public func supplyFontResource(
+        operationId: Int32,
+        requestId: Int32,
+        status: String,
+        fontData: Data? = nil,
+        reason: String? = nil
+    ) throws -> String {
+        var payload: [String: Any] = [
+            "operation": "supplyFontResource",
+            "operationId": Int(operationId),
+            "requestId": Int(requestId),
+            "status": status,
+        ]
+        var attachments: [Data] = []
+        if let fontData {
+            payload["bytes"] = 0
+            attachments.append(fontData)
+        }
+        if let reason, !reason.isEmpty {
+            payload["reason"] = reason
+        }
+        return try callJSONObject(payload, attachments: attachments)
+    }
+
+    public func resumeFontOperation(operationId: Int32) throws -> String {
+        try callJSONObject([
+            "operation": "resumeFontOperation",
+            "operationId": Int(operationId),
+        ])
+    }
+
+    public func cancelFontOperation(operationId: Int32) throws -> String {
+        try callJSONObject([
+            "operation": "cancelFontOperation",
+            "operationId": Int(operationId),
+        ])
     }
 
     public func takeOutput(slot: Int32) throws -> Data? {

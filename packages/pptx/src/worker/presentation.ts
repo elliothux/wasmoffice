@@ -1,4 +1,8 @@
-import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  isFontPendingResult,
+  type FontPendingResult,
+} from "@wasmoffice/wasm/abi/session";
 import { rasterThumbnail } from "@wasmoffice/web-core/thumbnail";
 import {
   closeSurfaceBitmaps,
@@ -111,12 +115,11 @@ export async function preparePptxBitmaps(
 
 export async function presentPptx(
   dispatch: Dispatch,
-  { profile, knownImages, gridScale, imageScale = 96 / 72 }: PptxViewRequest,
+  { knownImages, gridScale, imageScale = 96 / 72 }: PptxViewRequest,
   signal: AbortSignal,
-): Promise<PptxPresentation> {
+): Promise<PptxPresentation | FontPendingResult> {
   const layoutCommand = {
     operation: "layoutPptx",
-    profile,
     encodedImages: true,
   } as const;
   let layout = await dispatch(layoutCommand).catch((error: unknown) => {
@@ -124,6 +127,7 @@ export async function presentPptx(
       throw error;
     return undefined;
   });
+  if (layout && isFontPendingResult(layout)) return layout;
   let resources: PptxBitmaps = { bitmaps: [], identities: [] };
   try {
     if (!layout || layout.images.some((key) => !knownImages.includes(key))) {
@@ -146,8 +150,32 @@ export async function presentPptx(
         resources.identities.some(([key]) =>
           layout?.images.includes(`unavailable:${key}`),
         )
-      )
+      ) {
         layout = await dispatch(layoutCommand);
+        if (isFontPendingResult(layout)) {
+          closeSurfaceBitmaps(resources.bitmaps);
+          return layout;
+        }
+      }
+    }
+    const have = new Set([
+      ...knownImages,
+      ...resources.identities.map(([, id]) => id),
+    ]);
+    const missingBmp = layout.images.filter(
+      (key) => key.startsWith("bmp:") && !have.has(key),
+    );
+    if (missingBmp.length) {
+      const bmpResources = await preparePptxBitmaps(
+        dispatch,
+        missingBmp,
+        [...have],
+        signal,
+      );
+      resources.bitmaps.push(...bmpResources.bitmaps);
+      resources.identities.push(...bmpResources.identities);
+      if (bmpResources.diagnostics)
+        (resources.diagnostics ??= []).push(...bmpResources.diagnostics);
     }
     const selection = await dispatch({
       operation: "selectionPptx",
@@ -168,12 +196,14 @@ export async function exportPptxPdf(
   dispatch: Dispatch,
   request: Extract<PptxCommand, { operation: "exportPptxPdf" }>,
   signal: AbortSignal,
-): Promise<Uint8Array> {
+): Promise<Uint8Array | FontPendingResult> {
   const prepared = new Set<string>();
   for (;;) {
     signal.throwIfAborted();
     try {
-      return await dispatch(request);
+      const output = await dispatch(request);
+      if (isFontPendingResult(output)) return output;
+      return output;
     } catch (error) {
       if (
         !(error instanceof DocumentError) ||
@@ -204,9 +234,9 @@ export async function exportPptxPdf(
 
 export async function previewPptx(
   dispatch: Dispatch,
-  { slide, revision, profile }: PptxPreviewRequest,
+  { slide, revision }: PptxPreviewRequest,
   signal: AbortSignal,
-): Promise<ImageBitmap> {
+): Promise<ImageBitmap | FontPendingResult> {
   const keys = await dispatch({
     operation: "previewKeysPptx",
     slide,
@@ -216,17 +246,34 @@ export async function previewPptx(
   const layout = await (async () => {
     try {
       signal.throwIfAborted();
-      return await dispatch({
+      const next = await dispatch({
         operation: "previewPptx",
         slide,
         revision,
-        profile,
       });
+      if (isFontPendingResult(next)) {
+        closeSurfaceBitmaps(resources.bitmaps);
+        return next;
+      }
+      const missingBmp = next.images.filter(
+        (key) => key.startsWith("bmp:") && !keys.includes(key),
+      );
+      if (missingBmp.length) {
+        const bmpResources = await preparePptxBitmaps(
+          dispatch,
+          missingBmp,
+          keys,
+          signal,
+        );
+        resources.bitmaps.push(...bmpResources.bitmaps);
+      }
+      return next;
     } catch (error) {
       closeSurfaceBitmaps(resources.bitmaps);
       throw error;
     }
   })();
+  if (isFontPendingResult(layout)) return layout;
   return rasterThumbnail(layout, resources.bitmaps, signal, {
     smoothing: "medium",
     proportionalStrokes: true,

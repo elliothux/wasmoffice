@@ -40,19 +40,13 @@ const assetBase = `/wasmoffice/${sdkVersion}`;
   <Fragment slot="head">
     <link
       rel="preload"
-      href={`${assetBase}/asset-manifest.json`}
+      href={`${assetBase}/assets.manifest.json`}
       as="fetch"
       crossorigin="anonymous"
     />
     <link
       rel="preload"
       href={`${assetBase}/xlsx-worker.js`}
-      as="fetch"
-      crossorigin="anonymous"
-    />
-    <link
-      rel="preload"
-      href={`${assetBase}/fonts/LiberationSans-Regular.ttf`}
       as="fetch"
       crossorigin="anonymous"
     />
@@ -170,7 +164,6 @@ const assetBase = `/wasmoffice/${sdkVersion}`;
         "xlsx",
         staticAssets({
           directory: `/wasmoffice/${sdkVersion}/`,
-          fontIdentities: ["preview-sans"],
         }),
       ).catch(() => {});
     }

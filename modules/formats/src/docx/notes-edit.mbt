@@ -25,7 +25,6 @@ pub fn Session::edit_note(
   key : String,
   text : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -56,7 +55,7 @@ pub fn Session::edit_note(
   parts[source.part] = candidate
   let flow = { ..self, parts, }.flow()
   if !flow.notes.is_empty() {
-    ignore(@layout.paginate(probe, flow, profile, images))
+    ignore(@layout.paginate(probe, flow, images))
   }
   let edits = Map([(source.part, steps)])
   let bytes = xml_part_edit_bytes(edits, Map([]))

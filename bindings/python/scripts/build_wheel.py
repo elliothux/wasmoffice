@@ -36,7 +36,7 @@ def metadata_text(version: str) -> str:
         "Metadata-Version: 2.3\n"
         "Name: wasmoffice\n"
         f"Version: {version}\n"
-        "Summary: Python ctypes SDK bindings for the WasmOffice native C ABI (ABI 19).\n"
+        "Summary: Python ctypes SDK bindings for the WasmOffice native C ABI (ABI 20).\n"
         "Home-page: https://wasmoffice.dev\n"
         "Author: WasmOffice contributors\n"
         "License: Apache-2.0\n"

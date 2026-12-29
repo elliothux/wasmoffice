@@ -25,17 +25,31 @@ pub fn TextProbe::prepare_screen_outlines(
       None => {
         let prepared = self.fonts
           .get(glyph.font)
-          .bind(font => @moon_skrifa.FontRef::from_bytes(font.bytes))
           .bind(font => {
-            let outlines = @outline.OutlineGlyphCollection::from_font(font)
-            screen_hints(
-              outlines,
-              ppem,
-              @outline.HintingOptions(
-                @outline.Auto(None),
-                @outline.Target::Smooth(@outline.Light, true, false),
-              ),
-            )
+            let outlines = match font.skrifa_outlines {
+              Some(outlines) => Some(outlines)
+              None =>
+                @moon_skrifa.FontRef::from_index(
+                  font.bytes,
+                  font.face_index.reinterpret_as_uint(),
+                ).map(@outline.OutlineGlyphCollection::from_font)
+            }
+            let location = if font.normalized_coords.is_empty() {
+              @moon_skrifa.LocationRef::default()
+            } else {
+              @moon_skrifa.LocationRef(font.normalized_coords[:])
+            }
+            outlines.bind(outlines => {
+              screen_hints(
+                outlines,
+                ppem,
+                location,
+                @outline.HintingOptions(
+                  @outline.Auto(None),
+                  @outline.Target::Smooth(@outline.Light, true, false),
+                ),
+              )
+            })
           })
         fonts[glyph.font] = prepared
         prepared
@@ -49,13 +63,14 @@ pub fn TextProbe::prepare_screen_outlines(
 fn screen_hints(
   outlines : @outline.OutlineGlyphCollection,
   ppem : Double,
+  location : @moon_skrifa.LocationRef,
   options : @outline.HintingOptions,
 ) -> (@outline.OutlineGlyphCollection, @outline.HintingInstance)? {
   try
     @outline.HintingInstance::create(
       outlines,
       @moon_skrifa.Size(ppem),
-      @moon_skrifa.LocationRef::default(),
+      location,
       options,
     )
   catch {
@@ -121,12 +136,23 @@ pub fn TextProbe::fit_screen_text(
         // Leave room for the document's source outlines across repeated zooms.
         if !self.outlines.contains(key) && self.outline_bytes < 1048576 {
           let prepared = fonts.get_or_init((glyph.font, size), () => {
-            @moon_skrifa.FontRef::from_bytes(font.bytes).bind(font => {
-              let outlines = @outline.OutlineGlyphCollection::from_font(font)
+            @moon_skrifa.FontRef::from_index(
+              font.bytes,
+              font.face_index.reinterpret_as_uint(),
+            ).bind(skrifa_font => {
+              let outlines = @outline.OutlineGlyphCollection::from_font(
+                skrifa_font,
+              )
               guard outlines.format() is Some(Glyf) else { return None }
+              let location = if font.normalized_coords.is_empty() {
+                @moon_skrifa.LocationRef::default()
+              } else {
+                @moon_skrifa.LocationRef(font.normalized_coords[:])
+              }
               screen_hints(
                 outlines,
                 size.to_double() / 64,
+                location,
                 @outline.Engine::Interpreter.into(),
               )
             })

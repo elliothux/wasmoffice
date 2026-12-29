@@ -220,30 +220,25 @@ fn BodyBlock::place(
   pagination : Pagination,
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
   match self {
     FramedBlocks(frame, blocks) =>
-      pagination.paragraph_frame(
-        frame, blocks, cache, probe, profile, images, additive,
-      )
+      pagination.paragraph_frame(frame, blocks, cache, probe, images, additive)
     KeptParagraphs(paragraphs, table) =>
       pagination.kept_paragraphs(
-        cache, probe, paragraphs, table, profile, images, additive,
+        cache, probe, paragraphs, table, images, additive,
       )
     FloatingTable(table, position) =>
-      pagination.floating_table(
-        table, position, cache, probe, profile, images, additive,
-      )
+      pagination.floating_table(table, position, cache, probe, images, additive)
     BodyParagraph(paragraph) =>
-      pagination.paragraph(cache, probe, paragraph, profile, images, additive)
+      pagination.paragraph(cache, probe, paragraph, images, additive)
     TableStart(table) => {
       pagination.y += pagination.after + pagination.gap
       pagination.after = 0
       pagination.gap = 0
-      pagination.prepare_table(table, cache, probe, profile, additive)
+      pagination.prepare_table(table, cache, probe, additive)
     }
     TableRows(table, row, end) =>
       pagination.table_rows(
@@ -252,7 +247,6 @@ fn BodyBlock::place(
         pagination.tables.get(table.id).unwrap_or(table),
         row,
         end,
-        profile,
         images,
         additive,
       )

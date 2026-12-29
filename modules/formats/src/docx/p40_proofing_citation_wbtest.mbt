@@ -460,10 +460,6 @@ test "p40 provider citation atomic undo/redo, sourceId dedup, roundtrip, and sta
   let session = p33_build_docx(body, doc_rels_extra=rels)
   defer session.close()
   let probe = p27_load_probe()
-  let profile : Map[String, String] = Map::from_array([
-    ("Times New Roman", "preview-sans"),
-    ("*", "preview-sans"),
-  ])
   let images = @layout.Images::new()
   let p_ids = p40_body_paragraph_ids(session)
   let p0 = p_ids[0]
@@ -485,13 +481,7 @@ test "p40 provider citation atomic undo/redo, sourceId dedup, roundtrip, and sta
     title="",
     display_text="[Ref 1]",
   )
-  let warn_res = session.insert_provider_citation(
-    0,
-    no_title,
-    probe~,
-    profile~,
-    images~,
-  )
+  let warn_res = session.insert_provider_citation(0, no_title, probe~, images~)
   guard warn_res
     is {
       "inserted": False,
@@ -509,7 +499,6 @@ test "p40 provider citation atomic undo/redo, sourceId dedup, roundtrip, and sta
     0,
     { ..no_title, allowStaticFallback: true, },
     probe~,
-    profile~,
     images~,
   )
   guard fallback_res
@@ -550,7 +539,6 @@ test "p40 provider citation atomic undo/redo, sourceId dedup, roundtrip, and sta
     r2,
     p40_default_citation("zotero:link-test"),
     probe~,
-    profile~,
     images~,
   )
   guard link_res
@@ -568,13 +556,7 @@ test "p40 provider citation atomic undo/redo, sourceId dedup, roundtrip, and sta
   // Insert updatable CITATION field + bibliography source atomically (single undo step!).
   ignore(session.select(r2, { anchor: pos, focus: pos, }))
   let entry = p40_default_citation("zotero:item:KNUTH1997")
-  let first = session.insert_provider_citation(
-    r2,
-    entry,
-    probe~,
-    profile~,
-    images~,
-  )
+  let first = session.insert_provider_citation(r2, entry, probe~, images~)
   guard first
     is {
       "inserted": True,
@@ -627,7 +609,6 @@ test "p40 provider citation atomic undo/redo, sourceId dedup, roundtrip, and sta
     0,
     p40_default_citation("zotero:item:KNUTH1997", tag=Some("DifferentHint")),
     probe~,
-    profile~,
     images~,
   )
   guard second
@@ -679,7 +660,6 @@ test "p40 document protection, sdtContentLocked, and deleted-text gap rejection"
         0,
         p40_default_citation("zotero:ro", allow_fallback=true),
         probe=@layout.TextProbe::new(),
-        profile=Map([]),
         images=@layout.Images::new(),
       ),
     )

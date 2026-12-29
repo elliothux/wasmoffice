@@ -141,7 +141,6 @@ export interface GridViewport {
   scrollY: number;
   width: number;
   height: number;
-  profile: Record<string, string>;
   reveal?: boolean;
   /** Device pixels per point for screen-only chart text. */
   screenScale?: number;

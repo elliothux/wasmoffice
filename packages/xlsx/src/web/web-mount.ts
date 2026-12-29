@@ -3,7 +3,7 @@ import {
   resolveBrowserResources,
   type EditorResourceInput,
 } from "@wasmoffice/wasm/assets";
-import { registerFonts } from "@wasmoffice/web-core/connection";
+import { initializeFontPull } from "@wasmoffice/web-core/connection";
 import {
   mountWebHost,
   type MountedWebEditor,
@@ -71,9 +71,26 @@ export function mountWebEditor(
         } else {
           await client.execute({ operation: "openXlsx", bytes, budget });
         }
-        await registerFonts(client, resources.fonts, signal);
-        const profile = { ...resources.profile };
-        const editor = await SpreadsheetEditor.mount(surface, client, profile);
+        await initializeFontPull(
+          client,
+          {
+            ...(resources.fontSources !== undefined
+              ? { fontSources: resources.fontSources }
+              : {}),
+            ...(resources.fontsManifestUrl !== undefined
+              ? { fontsManifestUrl: resources.fontsManifestUrl }
+              : {}),
+            ...(resources.bundledFontsManifestSha256 !== undefined
+              ? {
+                  bundledFontsManifestSha256:
+                    resources.bundledFontsManifestSha256,
+                }
+              : {}),
+          },
+          resources.fonts,
+          signal,
+        );
+        const editor = await SpreadsheetEditor.mount(surface, client);
         return {
           editor,
           getSnapshot: () => editor.getSnapshot(),

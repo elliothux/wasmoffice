@@ -18,7 +18,6 @@ priv struct NestedTableFragment {
 priv struct TableContinuationInput {
   cache : ParagraphCache
   probe : TextProbe
-  profile : Map[String, String]
   images : Images
   additive : Bool
 }
@@ -60,7 +59,7 @@ fn NestedTableMeasure::paginate(
     )
   }
   let child = Pagination::new(first, pageSetups=setups)
-  let table = self.table.fit_widths(input.probe, input.profile, self.width)
+  let table = self.table.fit_widths(input.probe, self.width)
   table.check_grid()
   let mut row = 0
   while row < table.rows.length() {
@@ -71,7 +70,6 @@ fn NestedTableMeasure::paginate(
       table,
       row,
       end,
-      input.profile,
       input.images,
       input.additive,
     )

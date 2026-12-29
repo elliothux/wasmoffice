@@ -1,6 +1,6 @@
 # wasmoffice (Elixir)
 
-Elixir bindings for the WasmOffice native C ABI (ABI 19) using a thin dirty-CPU C NIF (`ERL_NIF_DIRTY_CPU_BOUND`) and garbage-collected native context resources.
+Elixir bindings for the WasmOffice native C ABI (ABI 20) using a thin dirty-CPU C NIF (`ERL_NIF_DIRTY_CPU_BOUND`) and garbage-collected native context resources.
 
 Requires Elixir `>= 1.16` and Erlang/OTP `26+` (CI uses OTP `27+`).
 

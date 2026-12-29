@@ -116,7 +116,6 @@ export class PresentationEditor {
   readonly exportPageImages = this.output.exportPageImages;
   private readonly search = createPresentationSearch({
     client: () => this.client,
-    profile: () => this.profile,
     snapshot: () => this.getSnapshot(),
     run: (action) => this.enqueue(action),
     read: (action) => this.enqueue(action, "input"),
@@ -129,7 +128,6 @@ export class PresentationEditor {
   private constructor(
     root: HTMLElement,
     private readonly client: PptxClient,
-    private readonly profile: Record<string, string>,
     state: PptxQuery,
   ) {
     const elements = createPresentationElements(this.surface);
@@ -149,33 +147,25 @@ export class PresentationEditor {
     this.inputLimits = client.inputLimits();
     client.configurePresentation(() =>
       this.surface.viewRequest(
-        this.profile,
         this.viewport,
         this.state,
         this.gridVisibleValue,
       ),
     );
-    const objectEdits = createPresentationObjectEdits(
-      client,
-      this.surface,
-      profile,
-      {
-        state: () => this.state,
-        enqueue: (write, kind) => this.enqueue(write, kind),
-        changed: (next) => this.changed(next),
-      },
-    );
+    const objectEdits = createPresentationObjectEdits(client, this.surface, {
+      state: () => this.state,
+      enqueue: (write, kind) => this.enqueue(write, kind),
+      changed: (next) => this.changed(next),
+    });
     this.editObjects = objectEdits.edit;
     this.appearancePreview = new PresentationAppearancePreview(
       client,
-      profile,
       this.queue,
       () => (this.available && !client.readOnly ? this.state : undefined),
       (drawing) => this.surface.paintAppearancePreview(client, drawing),
     );
     this.slideshow = new PresentationShow(
       client,
-      profile,
       (operation) => this.enqueue(operation, false, false, true),
       () => this.state,
       async () => {
@@ -189,7 +179,7 @@ export class PresentationEditor {
       root,
     );
     this.observable = new EditorState("pptx", presentationSnapshot(state));
-    this.notes = new PresentationNotes(client, profile, {
+    this.notes = new PresentationNotes(client, {
       state: () => this.state,
       editable: () => this.available && !client.readOnly,
       publish: () =>
@@ -201,7 +191,7 @@ export class PresentationEditor {
       editSlides: this.editSlides,
       inspectSlides: this.inspectSlides,
       importSlides: this.importSlides,
-    } = createPresentationSlideEdits(client, profile, this.notes, {
+    } = createPresentationSlideEdits(client, this.notes, {
       state: () => this.state,
       changed: (next) => this.changed(next),
       enqueue: (operation) => this.enqueue(operation),
@@ -224,9 +214,8 @@ export class PresentationEditor {
         stop: (error) => this.fail(error),
       },
       () => this.layout.id,
-      profile,
     );
-    const transforms = createPresentationTransforms(client, profile, {
+    const transforms = createPresentationTransforms(client, {
       state: () => this.state,
       enqueue: (operation, kind) => this.enqueue(operation, kind),
       display: (next) =>
@@ -268,7 +257,7 @@ export class PresentationEditor {
         () => false,
         () => this.handle(() => this.pasteClipboard()),
       );
-    this.gestures = new PresentationGestures(client, profile, {
+    this.gestures = new PresentationGestures(client, {
       state: () => this.state,
       geometry: () => this.surface.geometry,
       layoutId: () => this.layout.id,
@@ -330,12 +319,11 @@ export class PresentationEditor {
   static async create(
     root: HTMLElement,
     client: PptxClient,
-    profile: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<PresentationEditor> {
     signal?.throwIfAborted();
     const state = await client.execute({ operation: "queryPptx" });
-    const editor = new PresentationEditor(root, client, { ...profile }, state);
+    const editor = new PresentationEditor(root, client, state);
     try {
       await editor.queue.barrier(() => editor.present(true));
       signal?.throwIfAborted();
@@ -363,7 +351,7 @@ export class PresentationEditor {
     this.assertOpen();
     if (this.state.revision !== request.revision)
       return Promise.reject(new Error("Slide preview is stale"));
-    return this.surface.preview(this.client, this.profile, request, signal);
+    return this.surface.preview(this.client, request, signal);
   }
   get geometryIndexCache() {
     return this.gestures.geometryIndexCache;
@@ -434,7 +422,6 @@ export class PresentationEditor {
       revealPolicy: () => this.revealPolicy,
       dirty: () => this.notes.pending || this.inputEvents.active,
       scale: () => this.surface.scale,
-      profile: () => this.profile,
       viewport: this.viewport,
       canvas: this.surface.canvas,
       overlay: () => {
@@ -609,7 +596,6 @@ export class PresentationEditor {
     try {
       const presentation = await this.client.presentPptx(
         this.surface.viewRequest(
-          this.profile,
           this.viewport,
           this.state,
           this.gridVisibleValue,
@@ -807,7 +793,6 @@ export class PresentationEditor {
           this.surface,
           this.state,
           this.drawing,
-          this.profile,
           format,
           all,
           hidden,
@@ -855,7 +840,6 @@ export class PresentationEditor {
           operation: "dateTimePptx",
           revision: this.state.revision,
           ...(dateTime === undefined ? {} : { dateTime }),
-          profile: this.profile,
         }),
         true,
       ),
@@ -895,28 +879,22 @@ export class PresentationEditor {
   }
   copy(cut = false): Promise<void> {
     return this.enqueue(async () => {
-      const state = await copyPptxSelection(
-        this.client,
-        this.state,
-        cut,
-        this.profile,
-        () => this.assertOpen(),
+      const state = await copyPptxSelection(this.client, this.state, cut, () =>
+        this.assertOpen(),
       );
       if (state) await this.changed(state);
     });
   }
   paste(text: string): Promise<void> {
     return this.enqueue(async () =>
-      this.changed(
-        await pastePptxText(this.client, this.state, this.profile, text),
-      ),
+      this.changed(await pastePptxText(this.client, this.state, text)),
     );
   }
   /** Pastes native presentation formatting from the system clipboard. */
   pasteClipboard(): Promise<void> {
     return this.enqueue(async () =>
       this.changed(
-        await pastePptxSelection(this.client, this.state, this.profile, () =>
+        await pastePptxSelection(this.client, this.state, () =>
           this.assertOpen(),
         ),
       ),

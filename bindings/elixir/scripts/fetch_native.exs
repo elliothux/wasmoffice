@@ -1,5 +1,5 @@
 # Downloads and SHA-256 verifies libwasmoffice_native for the current host into priv/.
-version = System.get_env("WASMOFFICE_VERSION") || "0.0.5"
+version = System.get_env("WASMOFFICE_VERSION") || "0.0.6"
 priv_dir = Path.expand(List.first(System.argv()) || "priv")
 File.mkdir_p!(priv_dir)
 

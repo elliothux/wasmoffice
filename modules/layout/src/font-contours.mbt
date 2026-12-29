@@ -44,23 +44,20 @@ pub fn TextProbe::source_glyph_contours(
     @failure.reject("missing-font", "Unknown source font")
   }
   let pen : ContourPen = { contours: [], invalid: false, }
-  let funcs = @draw.DrawFuncs::new()
-  funcs.set_move_to(
-    Some((pen : ContourPen, _, x, y) => {
+  let callbacks : OutlinePenCallbacks = {
+    move_to: (x, y) => {
       pen.contours.push([])
       pen.point(x, y, true)
-    }),
-  )
-  funcs.set_line_to(Some((pen, _, x, y) => pen.point(x, y, true)))
-  funcs.set_quadratic_to(
-    Some((pen, _, a, b, x, y) => {
+    },
+    line_to: (x, y) => pen.point(x, y, true),
+    quad_to: (a, b, x, y) => {
       pen.point(a, b, false)
       pen.point(x, y, true)
-    }),
-  )
-  funcs.set_cubic_to(Some((pen, _, _, _, _, _, _, _) => pen.invalid = true))
-  funcs.set_close_path(Some((_, _) => ()))
-  match self.fonts[index].font.draw_glyph_or_fail(glyph, funcs, pen) {
+    },
+    curve_to: (_, _, _, _, _, _) => pen.invalid = true,
+    close: () => (),
+  }
+  match draw_font_glyph_outline(self.fonts[index], glyph, callbacks) {
     Ok(true) => ()
     _ =>
       @failure.reject(

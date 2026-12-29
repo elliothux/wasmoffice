@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/xlsx",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "XLSX spreadsheet engine, formula calculator, framework-agnostic Web editor, and headless Worker SDK powered by wasmoffice WasmGC.",
   "keywords": [
     "wasmoffice",
@@ -25,6 +25,7 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "files": [
     "src",
     "dist",
@@ -51,8 +52,8 @@
     "./worker": "./dist/worker/index.js"
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/web-core": "0.0.5"
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

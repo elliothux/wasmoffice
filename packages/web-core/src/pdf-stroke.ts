@@ -1,4 +1,4 @@
-import type { Canvas2D } from "./canvas-context.js";
+import { tryCreateCanvas2D, type Canvas2D } from "./canvas-context.js";
 import {
   buildStrokeMask,
   type PathMaskSource,
@@ -773,16 +773,21 @@ export function strokeCoverage(
     if (!data) return false;
     if (key !== undefined) cache?.store(key, data, pathMask !== undefined);
   }
-  const raster = new OffscreenCanvas(1, 1);
+  const doc =
+    "ownerDocument" in context.canvas
+      ? context.canvas.ownerDocument
+      : undefined;
+  const created = tryCreateCanvas2D(1, 1, undefined, { doc });
+  if (!created) return false;
+  const { canvas: raster, context: output } = created;
   raster.width = width;
   raster.height = height;
   try {
-    const output = raster.getContext("2d");
-    if (!output) return false;
-    output.putImageData(data, 0, 0);
-    output.globalCompositeOperation = "source-in";
-    output.fillStyle = context.strokeStyle;
-    output.fillRect(0, 0, width, height);
+    const active = raster.getContext("2d") ?? output;
+    active.putImageData(data, 0, 0);
+    active.globalCompositeOperation = "source-in";
+    active.fillStyle = context.strokeStyle;
+    active.fillRect(0, 0, width, height);
     context.save();
     try {
       context.resetTransform();

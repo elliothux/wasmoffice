@@ -11,6 +11,9 @@ import type {
   PptxQuery,
 } from "../core/pptx.js";
 import { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
+import { isCanvasUnavailableError } from "@wasmoffice/web-core/connection";
+import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
+import { rasterThumbnail } from "@wasmoffice/web-core/thumbnail";
 import { needsEditorRecovery } from "@wasmoffice/web-core/frame";
 import {
   GestureOverlay,
@@ -97,7 +100,6 @@ export class PresentationCanvas extends CanvasSurface {
   async exportPageImages(
     client: PptxClient,
     state: PptxQuery,
-    profile: Record<string, string>,
     scale: number,
     outputBytes: number,
     hidden: boolean,
@@ -134,7 +136,6 @@ export class PresentationCanvas extends CanvasSurface {
               operation: "previewPptx",
               revision,
               slide,
-              profile,
               currentImages: true,
             });
           } catch (error) {
@@ -242,16 +243,10 @@ export class PresentationCanvas extends CanvasSurface {
       if (!this.images.has(identity)) this.imageKeys.delete(key);
     return layout;
   }
-  viewRequest(
-    profile: Record<string, string>,
-    viewport: HTMLElement,
-    state: PptxQuery,
-    grid: boolean,
-  ) {
+  viewRequest(viewport: HTMLElement, state: PptxQuery, grid: boolean) {
     const zoom = this.explicitZoom ?? this.fitZoom(viewport, state);
     const imageScale = (zoom * 96 * window.devicePixelRatio) / 72;
     return {
-      profile,
       knownImages: this.knownImagesForScale(imageScale),
       imageScale,
       ...(grid ? { gridScale: (zoom * 96) / 72 } : {}),
@@ -265,11 +260,42 @@ export class PresentationCanvas extends CanvasSurface {
   }
   async preview(
     client: PptxClient,
-    profile: Record<string, string>,
     { slide, revision, signal: requestSignal }: PreviewTarget,
     signal = requestSignal,
   ): Promise<ImageBitmap> {
-    return client.previewPptxBackground({ slide, revision, profile }, signal);
+    try {
+      return await client.previewPptxBackground({ slide, revision }, signal);
+    } catch (error) {
+      if (!isCanvasUnavailableError(error)) throw error;
+      signal?.throwIfAborted();
+      const keys = await client.execute({
+        operation: "previewKeysPptx",
+        slide,
+        revision,
+      });
+      const resources = await client.preparePptxBitmaps({
+        keys,
+        knownImages: [],
+      });
+      let layout: PptxPrintLayout;
+      try {
+        signal?.throwIfAborted();
+        layout = await client.execute({
+          operation: "previewPptx",
+          slide,
+          revision,
+        });
+      } catch (layoutError) {
+        closeSurfaceBitmaps(resources.bitmaps);
+        throw layoutError;
+      }
+      return rasterThumbnail(
+        layout,
+        resources.bitmaps,
+        signal ?? new AbortController().signal,
+        { smoothing: "medium", proportionalStrokes: true },
+      );
+    }
   }
   private async prepareKeys(
     client: PptxClient,
@@ -661,7 +687,6 @@ export class PresentationCanvas extends CanvasSurface {
   async exportPdf(
     client: PptxClient,
     revision: number,
-    profile: Record<string, string>,
     all: boolean,
     hidden: boolean,
     outputBytes: number,
@@ -673,7 +698,6 @@ export class PresentationCanvas extends CanvasSurface {
       all,
       hidden,
       outputBytes,
-      profile,
       ...(paper === undefined ? {} : { paper }),
     });
   }

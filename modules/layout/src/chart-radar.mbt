@@ -16,9 +16,8 @@ pub fn ChartData::paint_radar(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
-  self.paint_radar_colors(width, height, probe, profile, [])
+  self.paint_radar_colors(width, height, probe, [])
 }
 
 ///|
@@ -27,7 +26,6 @@ fn ChartData::paint_radar_colors(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
   colors : Array[String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   let (low, high, step) = self.axis()
@@ -72,7 +70,6 @@ fn ChartData::paint_radar_colors(
         9,
         false,
         probe,
-        profile,
       ),
     )
   }
@@ -90,7 +87,6 @@ fn ChartData::paint_radar_colors(
         9,
         true,
         probe,
-        profile,
       ),
     )
   }
@@ -117,17 +113,7 @@ fn ChartData::paint_radar_colors(
     }
   }
   out.append(
-    chart_label(
-      self.label,
-      8,
-      height - 48,
-      width - 16,
-      16,
-      10,
-      true,
-      probe,
-      profile,
-    ),
+    chart_label(self.label, 8, height - 48, width - 16, 16, 10, true, probe),
   )
   out
 }

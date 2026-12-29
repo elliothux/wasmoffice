@@ -1,0 +1,6 @@
+{
+  "file": "sfnt/sfnt.mbt",
+  "originalSha256": "09a997cd077858cc86f0155be5a56a8d0b24230cc9cae326023709e2d4eb5af0",
+  "patchedSha256": "4f35995c8b4a5c17b8638fa8466bfead621f95f5e5cb3daa7fd1338a24e4eab1",
+  "lineEdits": [[146, 1, ["                  offset: table_offset,"]]]
+}

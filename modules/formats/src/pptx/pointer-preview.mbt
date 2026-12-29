@@ -11,7 +11,6 @@ pub fn Session::commit_pointer_drag(
   center : Bool,
   start : (Double, Double)?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard kind is ("transform" | "connector" | "adjustment") else {
     @failure.reject("invalid-operation", "Unknown drag gesture kind")
@@ -32,7 +31,7 @@ pub fn Session::commit_pointer_drag(
     is Some((lines, spacing, size)) {
     self.record_drag_snap(lines, spacing, size)
   }
-  self.finish(revision, id, probe, profile)
+  self.finish(revision, id, probe)
 }
 
 ///|
@@ -49,7 +48,6 @@ pub fn Session::preview_pointer_drag(
   shift : Bool,
   center : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   start? : (Double, Double),
   save_scene? : (Bytes) -> Int32,
@@ -87,7 +85,6 @@ pub fn Session::preview_pointer_drag(
         slide,
         revision,
         probe,
-        profile,
         images,
         save_scene?,
       )

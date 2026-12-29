@@ -88,7 +88,6 @@ fn Pagination::floating_table(
   position : TablePosition,
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
@@ -114,7 +113,6 @@ fn Pagination::floating_table(
   let sheet = self.sheet_setup(physical)
   let table = { ..source, align: "left", indent: 0.0, }.fit_widths(
     probe,
-    profile,
     self.page.width - self.page.left - self.page.right,
   )
   let inset = if table.legacyCellAlignment {
@@ -136,7 +134,6 @@ fn Pagination::floating_table(
       cache,
       probe,
       { width, height: 14400, top: 0, right: 0, bottom: 0, left: 0, },
-      profile,
       additive,
     )
     height.min(sheet.height - sheet.top - sheet.bottom)
@@ -167,7 +164,6 @@ fn Pagination::floating_table(
       bottom: sheet.bottom,
       left: 0,
     },
-    profile,
     additive,
   )
   let obstacle : Border = { x, y, width, height: first_height.max(height), }
@@ -202,7 +198,7 @@ fn Pagination::floating_table(
   area.y = y + dy
   for row = 0; row < table.rows.length(); {
     let end = table.row_group_end(row)
-    area.table_rows(cache, probe, table, row, end, profile, images, additive)
+    area.table_rows(cache, probe, table, row, end, images, additive)
     continue end + 1
   }
   for index, content in area.pages {

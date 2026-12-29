@@ -3,7 +3,6 @@
 priv struct BodyPageFieldCommandRequest {
   revision : @common.RequestInt
   field : BodyPageFieldRequest
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -146,7 +145,6 @@ fn Context::edit_page_field(
       field_selection(request),
       code,
       probe=self.probe,
-      profile=command.profile.value,
       images=self.images,
     )
   } else {
@@ -154,7 +152,6 @@ fn Context::edit_page_field(
       revision,
       code,
       probe=self.probe,
-      profile=command.profile.value,
       images=self.images,
     )
   }

@@ -4,15 +4,14 @@ fn measure_math_equation_array(
   rows : ReadOnlyArray[ReadOnlyArray[MathExpression?]],
   style : TextStyle,
   probe : TextProbe,
-  profile : Map[String, String],
   paths : Ref[Int32],
   display~ : Bool,
 ) -> MathBox raise @failure.Failure {
-  let empty = MathExpression::Text(" ").measure(style, probe, profile, paths)
+  let empty = MathExpression::Text(" ").measure(style, probe, paths)
   let placeholder = if rows
     .iter()
     .any(row => row.iter().all(value => value is None)) {
-    Some(MathExpression::Text("⬚").measure(style, probe, profile, paths))
+    Some(MathExpression::Text("⬚").measure(style, probe, paths))
   } else {
     None
   }
@@ -20,7 +19,7 @@ fn measure_math_equation_array(
     let blank = row.iter().all(value => value is None)
     row.mapi((index, value) => {
       value
-      .map(value => value.measure(style, probe, profile, paths, display~))
+      .map(value => value.measure(style, probe, paths, display~))
       .unwrap_or(
         if blank && index == 0 {
           placeholder.unwrap()
@@ -94,7 +93,7 @@ fn measure_math_equation_array(
       )
     }
   }
-  let index = probe.math_font_index(style, profile)
+  let index = probe.math_font_index(style)
   let ascent = if base == "top" || boxes.length() == 1 {
     ascents[0]
   } else if base == "bottom" {

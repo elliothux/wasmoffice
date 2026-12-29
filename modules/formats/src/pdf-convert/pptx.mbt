@@ -77,7 +77,6 @@ fn write_pptx(
   pages : Array[Page],
   budget : @archive.Budget,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Bytes, Array[PageMap]) raise @failure.Failure {
   let slides : Array[@pptx.ContentSlide] = []
   let width = pages[0].width
@@ -180,7 +179,7 @@ fn write_pptx(
     })
   }
   let target = @pptx.Session::create_content(
-    slides, width, height, budget, probe, profile,
+    slides, width, height, budget, probe,
   )
   defer target.close()
   guard target.query() is { "revision": Number(revision, ..), .. } else {

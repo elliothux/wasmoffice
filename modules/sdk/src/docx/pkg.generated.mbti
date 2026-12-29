@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/sdk/docx"
 
 import {
@@ -16,7 +16,7 @@ type DocxSession
 pub fn DocxSession::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn DocxSession::close(Self) -> Unit
 pub fn DocxSession::create(budget? : @common.ArchiveBudget) -> Self raise @failure.Failure
-pub fn DocxSession::export_pdf(Self, profile? : Map[String, String], output_bytes? : Int32) -> Bytes raise @failure.Failure
+pub fn DocxSession::export_pdf(Self, output_bytes? : Int32) -> Bytes raise @failure.Failure
 pub fn DocxSession::extract_text(Self) -> String raise @failure.Failure
 pub fn DocxSession::fill_template(Self, Array[(String, String)]) -> (Int32, @json.Json) raise @failure.Failure
 pub fn DocxSession::open(Bytes, budget? : @common.ArchiveBudget, password? : String) -> Self raise @failure.Failure

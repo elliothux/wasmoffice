@@ -5,7 +5,6 @@ import type { DocxTableEdit } from "../core/foundation.js";
 /** Table commands retain the editor's existing source transaction and queue. */
 export function createDocumentTables(
   client: FoundationClient,
-  profile: Record<string, string>,
   host: DocumentHost,
 ) {
   return {
@@ -40,7 +39,6 @@ export function createDocumentTables(
           selection: host.selection(),
           rows: rows,
           columns: cols,
-          profile: profile,
         });
       });
     },
@@ -52,7 +50,6 @@ export function createDocumentTables(
           revision: host.snapshot().revision,
           selection: host.selection(),
           change,
-          profile: profile,
         });
       });
     },

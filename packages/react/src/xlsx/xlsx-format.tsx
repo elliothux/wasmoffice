@@ -1,6 +1,6 @@
 import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { xlsxMessage } from "./xlsx-message.js";
-import { editorFontProfile } from "@wasmoffice/ui/types";
+import { editorFontFamilies } from "@wasmoffice/ui/types";
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import type { SpreadsheetEditor } from "@wasmoffice/xlsx/web";
 import {
@@ -63,9 +63,7 @@ export function XlsxFormat({
     [editor, mergeArea, state.document?.revision],
   );
   useEffect(() => setPatch({}), [editor]);
-  const families = Object.keys(editorFontProfile(controller)).filter(
-    (key) => !key.includes("|"),
-  );
+  const families = editorFontFamilies(controller);
   if (section === "objects") {
     return (
       <section aria-label={t.objects} onMouseDown={preserveGridDraft}>

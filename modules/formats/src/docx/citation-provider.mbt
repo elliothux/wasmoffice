@@ -125,7 +125,6 @@ pub fn Session::insert_provider_citation(
   revision : Int32,
   entry : ProviderCitationInput,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -256,7 +255,6 @@ pub fn Session::insert_provider_citation(
       self.prepare_body_page_field(
         "CITATION:" + effective_tag,
         probe~,
-        profile~,
         images~,
         parts~,
         part_edits~,

@@ -149,7 +149,7 @@ pub fn run(engine: &Engine, args: &RenderArgs) -> Result<(Value, i32), CliError>
         engine,
         &args.file,
         args.password.as_deref(),
-        args.font_dir.as_deref(),
+        args.font_pack.as_deref(),
     )?;
     let (target_spec, target_label) = build_target_spec(format, args)?;
 
@@ -166,13 +166,12 @@ pub fn run(engine: &Engine, args: &RenderArgs) -> Result<(Value, i32), CliError>
     limits.validate().map_err(CliError::from)?;
 
     let session = engine.open_session(format).map_err(CliError::from)?;
-    if let Some(dir) = &args.font_dir {
-        session.load_font_dir(dir).map_err(CliError::from)?;
+    if let Some(dir) = &args.font_pack {
+        session.load_font_pack(dir).map_err(CliError::from)?;
     }
     let open_opts = OpenSessionOptions {
         password: args.password.clone(),
         filename: args.file.file_name().and_then(|s| s.to_str()).map(ToOwned::to_owned),
-        profile: session.profile(),
         cancel: None,
     };
     session.open_file(&args.file, &open_opts).map_err(CliError::from)?;

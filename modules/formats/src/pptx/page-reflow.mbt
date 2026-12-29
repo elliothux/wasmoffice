@@ -39,7 +39,6 @@ fn check_changed_source_fonts(
   before : Slide,
   after : Slide,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   let previous = slide_font_keys([before])
   for key in slide_font_keys([after]) {
@@ -47,7 +46,7 @@ fn check_changed_source_fonts(
       continue
     }
     guard probe is Some(probe) &&
-      @layout.font_profile_identity(profile, key) is Some(identity) else {
+      probe.resolve_font_identity(key) is Some(identity) else {
       @failure.reject("missing-font", "Missing source font profile: " + key)
     }
     ignore(probe.font_index(identity))
@@ -61,7 +60,6 @@ fn Session::reflow_source(
   parts : Map[String, @xml.Document],
   edits : Array[(String, @xml.Edit)],
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   original~ : Array[Slide] = self.slides,
 ) -> Array[Slide] raise @failure.Failure {
   let candidates = slides.mapi((index, slide) => {
@@ -83,7 +81,7 @@ fn Session::reflow_source(
   let updates : Map[String, (Tree, Array[@xml.SourceChange])] = Map([])
   for i, slide in candidates {
     let before = original[i]
-    check_changed_source_fonts(before, slide, probe, profile)
+    check_changed_source_fonts(before, slide, probe)
     guard slide.diagnostics.all(message => before.diagnostics.contains(message)) &&
       slide.objects.all(object => {
         (object.geometry is Some(_) && !object.default_placeholder_bounds) ||
@@ -121,12 +119,12 @@ fn Session::reflow_source(
         )
       }
       for key in slide_font_keys([{ ..slide, objects: [object], }]) {
-        guard @layout.font_profile_identity(profile, key) is Some(identity) else {
+        guard probe.resolve_font_identity(key) is Some(identity) else {
           @failure.reject("missing-font", "Missing source font profile: " + key)
         }
         ignore(probe.font_index(identity))
       }
-      let changes = derived_frame_changes(object, probe, profile)
+      let changes = derived_frame_changes(object, probe)
       if changes.is_empty() {
         continue
       }

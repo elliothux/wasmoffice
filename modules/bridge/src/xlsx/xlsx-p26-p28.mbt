@@ -46,6 +46,18 @@ let p26_p28_handlers : Map[
     if max_bytes is Some(limit) && limit < 0 {
       @failure.reject("invalid-operation", "maxBytes must be non-negative")
     }
+    if command.key.has_prefix("bmp:") {
+      let (width, height, rgba) = @model.decode_bitmap_glyph_rgba(
+        context.probe,
+        command.key,
+        max_bytes?,
+      )
+      return {
+        "width": width,
+        "height": height,
+        "bytes": context.output.add(rgba),
+      }
+    }
     if context.images.has_pixels(command.key) {
       let image = context.images.get(command.key)
       if max_bytes is Some(limit) &&

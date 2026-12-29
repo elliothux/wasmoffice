@@ -118,11 +118,7 @@ let view_handlers : Map[
         }
       }
     }
-    let (layout, scene) = session.layout(
-      context.probe,
-      command.profile.value,
-      context.images,
-    )
+    let (layout, scene) = session.layout(context.probe, context.images)
     if layout is Object(fields) {
       let response = fields.copy()
       response["sceneSlot"] = Json(context.output.add(scene))
@@ -138,7 +134,6 @@ let view_handlers : Map[
       command.all,
       command.hidden,
       context.probe,
-      command.profile.value,
       context.images,
       paper?=print_paper_value(command.paper),
       save_scene=bytes => context.output.add(bytes),
@@ -203,6 +198,13 @@ let view_handlers : Map[
   },
   "prepareImagePptx": (context, session, input) => {
     let command : @proto.PrepareImagePptxRequest = @common.request(input)
+    if command.key.has_prefix("bmp:") {
+      return @common.bitmap_glyph_response(
+        context.output,
+        context.probe,
+        command.key,
+      )
+    }
     let preview = command.preview
     let (images, batch) = match preview {
       Some(_) => (context.preview_images, None)
@@ -280,7 +282,6 @@ let view_handlers : Map[
         command.revision.value,
         command.slide,
         context.probe,
-        command.profile.value,
         context.images,
         save_scene=bytes => context.output.add(bytes),
       )
@@ -292,7 +293,6 @@ let view_handlers : Map[
       command.revision.value,
       command.slide,
       context.probe,
-      command.profile.value,
       context.preview_images,
       save_scene=bytes => context.output.add(bytes),
     ) catch {
@@ -313,7 +313,6 @@ let view_handlers : Map[
       command.action,
       command.opacity.value,
       context.probe,
-      command.profile.value,
       context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -328,7 +327,6 @@ let view_handlers : Map[
       command.name,
       command.value.value.map(value => value.value),
       context.probe,
-      command.profile.value,
       context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -340,7 +338,6 @@ let view_handlers : Map[
       command.slide,
       command.crop.map(value => value.value),
       context.probe,
-      command.profile.value,
       context.images,
       resize_frame=command.resizeFrame.unwrap_or(false),
       save_scene=bytes => context.output.add(bytes),

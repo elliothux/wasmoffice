@@ -187,14 +187,6 @@ priv struct PictureCommandRequest {
   revision : @common.RequestInt
   picture : Json?
   change : Json?
-  profile : Json?
-}
-
-///|
-fn drawing_profile(
-  profile : Json?,
-) -> Map[String, String] raise @failure.Failure {
-  font_profile(profile.unwrap_or(Json::null()))
 }
 
 ///|
@@ -221,7 +213,6 @@ fn Context::edit_picture_command(
           command.drawing.value,
           command.handle.value,
           probe=self.probe,
-          profile=drawing_profile(input.profile),
           images=self.images,
         )
       }
@@ -294,12 +285,10 @@ fn Context::edit_picture_command(
         command.height.value,
         command.crop.map(value => value.value),
         probe=self.probe,
-        profile=drawing_profile(input.profile),
         images=self.images,
       )
     }
-    "position" =>
-      self.position_drawing(session, revision, picture, input.profile)
+    "position" => self.position_drawing(session, revision, picture)
     _ => @failure.reject("invalid-operation", "Invalid picture action")
   }
   self.clear_edit_layout(result, previous=revision)
@@ -332,7 +321,6 @@ fn Context::position_drawing(
   session : @model.Session,
   revision : Int32,
   change : Json,
-  profile : Json?,
 ) -> Json raise @failure.Failure {
   let drawing : DrawingPositionRequest = @common.request(change)
   let anchor = drawing.anchor.value.map(anchor => anchor.anchor())
@@ -345,7 +333,6 @@ fn Context::position_drawing(
     anchor,
     target?=drawing.target.map(position_value),
     probe=self.probe,
-    profile=drawing_profile(profile),
     images=self.images,
   )
 }

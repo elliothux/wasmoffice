@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/ui",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Shared Shadow DOM editor shell, controls, localization, and theming primitives for @wasmoffice/react.",
   "keywords": [
     "wasmoffice",
@@ -22,6 +22,10 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": [
+    "./dist/singleton.js",
+    "./src/singleton.ts"
+  ],
   "files": [
     "src",
     "dist",
@@ -77,6 +81,14 @@
       "types": "./dist/types/icons.d.ts",
       "default": "./dist/icons.js"
     },
+    "./import-notice": {
+      "types": "./dist/types/import-notice.d.ts",
+      "default": "./dist/import-notice.js"
+    },
+    "./import-notice-model": {
+      "types": "./dist/types/import-notice-model.d.ts",
+      "default": "./dist/import-notice-model.js"
+    },
     "./messages": {
       "types": "./dist/types/messages.d.ts",
       "default": "./dist/messages.js"
@@ -131,8 +143,8 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/web-core": "0.0.5",
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6",
     "@base-ui/react": "^1.9.0"
   },
   "scripts": {

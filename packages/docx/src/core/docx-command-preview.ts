@@ -36,7 +36,6 @@ export const docxPreviewCommands = {
   layout(
     session: DocxRuntime,
     {
-      profile,
       prepareImages = false,
       encodedImages = false,
       unavailableImages,
@@ -45,7 +44,6 @@ export const docxPreviewCommands = {
       reuseLayoutId,
       includeGeometryIndex,
     }: {
-      profile: Record<string, string>;
       prepareImages?: boolean | undefined;
       encodedImages?: boolean;
       unavailableImages?: string[];
@@ -57,7 +55,6 @@ export const docxPreviewCommands = {
   ): LayoutPreparation {
     return session.call<LayoutPreparation>({
       operation: "layout",
-      profile,
       prepareImages,
       encodedImages,
       unavailableImages,

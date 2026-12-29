@@ -43,6 +43,184 @@ export interface InputLimits {
   readonly fontBytes: number;
 }
 
+export type FontCommitPhase = "pre-commit" | "post-commit-view";
+
+export interface FontPendingRequestItem {
+  readonly requestId: number;
+  readonly operationId: number;
+  readonly sourceKey: string;
+  readonly fileId: string;
+  readonly sfntKey: string | null;
+  readonly offset: number | null;
+  readonly length: number | null;
+  readonly stage: string;
+}
+
+export interface FontPendingEnvelope {
+  readonly operationId: number;
+  readonly commitPhase: FontCommitPhase;
+  readonly catalogEpoch: number;
+  readonly requests: readonly FontPendingRequestItem[];
+}
+
+export interface FontPendingResult {
+  readonly pending: FontPendingEnvelope;
+}
+
+export interface FontCatalogControlRequest {
+  readonly sourceKey: string;
+  readonly kind: string;
+  readonly trust?: string | undefined;
+  readonly manifestJson: string;
+}
+
+export interface FontCatalogControlResult {
+  readonly sourceKey: string;
+  readonly catalogEpoch: number;
+  readonly fileCount: number;
+  readonly faceCount: number;
+}
+
+export interface FontPolicyBudgetOverrides {
+  readonly maxActiveFacesPerDoc?: number | undefined;
+  readonly maxResidentBytes?: number | undefined;
+  readonly maxSingleFileBytes?: number | undefined;
+  readonly maxDecompressedWoff2Bytes?: number | undefined;
+  readonly maxInFlightDecodeBytes?: number | undefined;
+  readonly maxCatalogFaces?: number | undefined;
+  readonly maxBitmapPixels?: number | undefined;
+  readonly maxBitmapBatchBytes?: number | undefined;
+  readonly maxConcurrentFetches?: number | undefined;
+  readonly maxFetchRoundsPerStage?: number | undefined;
+}
+
+export interface FontPolicyControlRequest {
+  readonly mode?: string | undefined;
+  readonly allowSyntheticBold?: boolean | undefined;
+  readonly allowFallback?: boolean | undefined;
+  readonly aliases?: Readonly<Record<string, readonly string[]>> | undefined;
+  readonly allowedAliases?: readonly string[] | undefined;
+  readonly budget?: FontPolicyBudgetOverrides | undefined;
+}
+
+export interface FontSnapshotFaceRecord {
+  readonly identity: string;
+  readonly face: number;
+  readonly variation: string;
+  readonly sha256: string;
+}
+
+export interface FontSnapshotControlResult {
+  readonly snapshotId: string;
+  readonly catalogEpoch: number;
+  readonly fontEpoch: number;
+  readonly residentFaces: number;
+  readonly residentBytes: number;
+  readonly catalogFaces: number;
+  readonly pendingRequests: number;
+  readonly loadedFaces: readonly FontSnapshotFaceRecord[];
+}
+
+export interface SupplyFontResourceControlRequest {
+  readonly operationId: number;
+  readonly requestId: number;
+  readonly status: "supplied" | "unavailable" | "cancelled";
+  readonly bytes?: Uint8Array | undefined;
+  readonly reason?: string | undefined;
+}
+
+export interface SupplyFontResourceControlResult {
+  readonly acknowledged: boolean;
+  readonly operationId: number;
+  readonly requestId: number;
+  readonly pendingRequests: number;
+}
+
+export interface CancelFontOperationControlResult {
+  readonly cancelled: boolean;
+  readonly operationId: number;
+}
+
+function isSafeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+
+function parsePendingEnvelope(raw: unknown): FontPendingEnvelope {
+  const obj = record(raw);
+  if (
+    !isSafeInt(obj.operationId) ||
+    (obj.commitPhase !== "pre-commit" &&
+      obj.commitPhase !== "post-commit-view") ||
+    !isSafeInt(obj.catalogEpoch) ||
+    !Array.isArray(obj.requests)
+  ) {
+    throw new Error("Invalid Wasm font pending envelope");
+  }
+  const requests: FontPendingRequestItem[] = [];
+  for (const item of obj.requests) {
+    const req = record(item);
+    if (
+      !isSafeInt(req.requestId) ||
+      !isSafeInt(req.operationId) ||
+      typeof req.sourceKey !== "string" ||
+      typeof req.fileId !== "string" ||
+      (req.sfntKey !== null &&
+        req.sfntKey !== undefined &&
+        typeof req.sfntKey !== "string") ||
+      (req.offset !== null &&
+        req.offset !== undefined &&
+        !isSafeInt(req.offset)) ||
+      (req.length !== null &&
+        req.length !== undefined &&
+        !isSafeInt(req.length)) ||
+      typeof req.stage !== "string"
+    ) {
+      throw new Error("Invalid Wasm font pending request item");
+    }
+    requests.push({
+      requestId: req.requestId,
+      operationId: req.operationId,
+      sourceKey: req.sourceKey,
+      fileId: req.fileId,
+      sfntKey: typeof req.sfntKey === "string" ? req.sfntKey : null,
+      offset: typeof req.offset === "number" ? req.offset : null,
+      length: typeof req.length === "number" ? req.length : null,
+      stage: req.stage,
+    });
+  }
+  return {
+    operationId: obj.operationId,
+    commitPhase: obj.commitPhase,
+    catalogEpoch: obj.catalogEpoch,
+    requests,
+  };
+}
+
+export function isFontPendingResult(
+  value: unknown,
+): value is FontPendingResult {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || keys[0] !== "pending") return false;
+  const pending = (value as { pending?: unknown }).pending;
+  if (
+    pending === null ||
+    typeof pending !== "object" ||
+    Array.isArray(pending)
+  ) {
+    return false;
+  }
+  const p = pending as Record<string, unknown>;
+  return (
+    isSafeInt(p.operationId) &&
+    (p.commitPhase === "pre-commit" || p.commitPhase === "post-commit-view") &&
+    isSafeInt(p.catalogEpoch) &&
+    Array.isArray(p.requests)
+  );
+}
+
 /** Reject host input before encoding or structured cloning. */
 export function checkByteInput(
   bytes: unknown,
@@ -128,10 +306,19 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
   }
 
   protected invoke(name: string, ...args: unknown[]): unknown {
+    return this.invokeInternal(name, false, ...args);
+  }
+
+  private invokeInternal(
+    name: string,
+    skipDeltas: boolean,
+    ...args: unknown[]
+  ): unknown {
     const output = this.invokeRaw(name, ...args);
     if (typeof output !== "string") throw new Error("Invalid Wasm response");
     const result = record(JSON.parse(output));
     if (result.ok === true) {
+      if (skipDeltas) return result.value;
       visitScenes(result.value, (value) => {
         const slot = value.sceneSlot;
         if (typeof slot !== "number")
@@ -153,6 +340,11 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
           });
         });
       return decoded;
+    }
+    if (result.ok === false && Object.hasOwn(result, "pending")) {
+      return {
+        pending: parsePendingEnvelope(result.pending),
+      } satisfies FontPendingResult;
     }
     const error = record(result.error);
     if (
@@ -176,6 +368,14 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
   }
 
   protected call<T = unknown>(request: object): T {
+    return this.callInternal(request, false);
+  }
+
+  protected control<T = unknown>(request: object): T {
+    return this.callInternal(request, true);
+  }
+
+  private callInternal<T = unknown>(request: object, skipDeltas: boolean): T {
     this.checkOpen();
     const attachments: Uint8Array[] = [];
     let byteLength = 0;
@@ -203,8 +403,9 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
         return index;
       },
     );
-    return this.invoke(
+    return this.invokeInternal(
       `${this.format}_call`,
+      skipDeltas,
       input,
       this.transport.attachments(attachments),
     ) as T;
@@ -224,6 +425,72 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
       this.transport.input(bytes),
       identity,
     );
+  }
+
+  setFontCatalog(request: FontCatalogControlRequest): FontCatalogControlResult {
+    return this.control<FontCatalogControlResult>({
+      operation: "setFontCatalog",
+      sourceKey: request.sourceKey,
+      kind: request.kind,
+      ...(request.trust !== undefined ? { trust: request.trust } : {}),
+      manifestJson: request.manifestJson,
+    });
+  }
+
+  setFontPolicy(request: FontPolicyControlRequest): FontSnapshotControlResult {
+    return this.control<FontSnapshotControlResult>({
+      operation: "setFontPolicy",
+      ...(request.mode !== undefined ? { mode: request.mode } : {}),
+      ...(request.allowSyntheticBold !== undefined
+        ? { allowSyntheticBold: request.allowSyntheticBold }
+        : {}),
+      ...(request.allowFallback !== undefined
+        ? { allowFallback: request.allowFallback }
+        : {}),
+      ...(request.aliases !== undefined ? { aliases: request.aliases } : {}),
+      ...(request.allowedAliases !== undefined
+        ? { allowedAliases: request.allowedAliases }
+        : {}),
+      ...(request.budget !== undefined ? { budget: request.budget } : {}),
+    });
+  }
+
+  getFontSnapshot(): FontSnapshotControlResult {
+    return this.control<FontSnapshotControlResult>({
+      operation: "getFontSnapshot",
+    });
+  }
+
+  supplyFontResource(
+    request: SupplyFontResourceControlRequest,
+  ): SupplyFontResourceControlResult {
+    return this.control<SupplyFontResourceControlResult>({
+      operation: "supplyFontResource",
+      operationId: request.operationId,
+      requestId: request.requestId,
+      status: request.status,
+      ...(request.bytes !== undefined ? { bytes: request.bytes } : {}),
+      ...(request.reason !== undefined ? { reason: request.reason } : {}),
+    });
+  }
+
+  resumeFontOperation(operationId: number): unknown {
+    return this.call({ operation: "resumeFontOperation", operationId });
+  }
+
+  cancelFontOperation(operationId: number): CancelFontOperationControlResult {
+    return this.control<CancelFontOperationControlResult>({
+      operation: "cancelFontOperation",
+      operationId,
+    });
+  }
+
+  callWithPending(request: Record<string, unknown>): unknown {
+    return this.call<unknown>(request);
+  }
+
+  takeOutputBytes(slot: number): Uint8Array<ArrayBuffer> {
+    return this.outputBytes(slot);
   }
 
   protected bytes(request: Record<string, unknown>): Uint8Array {

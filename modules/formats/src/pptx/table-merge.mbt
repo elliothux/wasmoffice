@@ -36,7 +36,6 @@ fn Session::merge_table_cells(
   range : TableRange,
   unmerge : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let (original, edits) = self.table_structure_source(object)
   let object = original.object(object.id)
@@ -114,7 +113,6 @@ fn Session::merge_table_cells(
     changes,
     object.id,
     probe,
-    profile,
   )
   let next = candidate.object(object.id)
   let offset = next.table.unwrap().cell_offset(range.top, range.left)
@@ -132,7 +130,6 @@ fn Session::merge_table_cells(
     edits,
     { ..self.selection, mode: "text", anchor: offset, focus: offset + length, },
     probe~,
-    profile~,
   )
   self.query()
 }

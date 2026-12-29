@@ -59,6 +59,56 @@ module WasmOffice
       end
     end
 
+    def self.pending_envelope?(response_json)
+      parsed = response_json.is_a?(String) ? JSON.parse(response_json) : response_json
+      parsed.is_a?(Hash) && parsed["ok"] == false && parsed["pending"].is_a?(Hash)
+    rescue JSON::ParserError
+      false
+    end
+
+    def set_font_catalog(source_key:, kind:, manifest_json:, trust: nil)
+      payload = {
+        operation: "setFontCatalog",
+        sourceKey: source_key,
+        kind: kind,
+        manifestJson: manifest_json
+      }
+      payload[:trust] = trust unless trust.nil? || trust.empty?
+      call_json(payload)
+    end
+
+    def set_font_policy(policy = {})
+      call_json(policy.merge(operation: "setFontPolicy"))
+    end
+
+    def get_font_snapshot
+      call_json({ operation: "getFontSnapshot" })
+    end
+
+    def supply_font_resource(operation_id:, request_id:, status:, bytes: nil, reason: nil)
+      payload = {
+        operation: "supplyFontResource",
+        operationId: operation_id,
+        requestId: request_id,
+        status: status
+      }
+      attachments = []
+      unless bytes.nil?
+        payload[:bytes] = 0
+        attachments << bytes
+      end
+      payload[:reason] = reason unless reason.nil? || reason.empty?
+      call_json(payload, attachments)
+    end
+
+    def resume_font_operation(operation_id)
+      call_json({ operation: "resumeFontOperation", operationId: operation_id })
+    end
+
+    def cancel_font_operation(operation_id)
+      call_json({ operation: "cancelFontOperation", operationId: operation_id })
+    end
+
     def take_output(slot)
       @mutex.synchronize do
         @native.take_output(require_open_locked, slot)

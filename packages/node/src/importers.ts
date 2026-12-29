@@ -10,7 +10,7 @@ import {
   type InspectHint,
   type InspectReport,
 } from "@wasmoffice/wasm";
-import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
+import { assetsManifest } from "@wasmoffice/wasm/assets.manifest";
 import {
   importerBuildIds,
   sdkAbi,
@@ -88,7 +88,7 @@ export async function loadNodeImporterBytes(
       "engine",
     );
   }
-  if (assetManifest.version !== sdkVersion || assetManifest.abi !== sdkAbi) {
+  if (assetsManifest.version !== sdkVersion || assetsManifest.abi !== sdkAbi) {
     throw new DocumentError(
       "engine-load",
       `Incompatible @wasmoffice/wasm asset manifest for ${family} importer (expected version ${sdkVersion}, ABI ${sdkAbi}).`,
@@ -97,7 +97,7 @@ export async function loadNodeImporterBytes(
       "engine",
     );
   }
-  const manifestEntry = assetManifest.importers[family];
+  const manifestEntry = assetsManifest.importers[family];
   const expectedBuild = importerBuildIds[family];
   if (
     !manifestEntry ||

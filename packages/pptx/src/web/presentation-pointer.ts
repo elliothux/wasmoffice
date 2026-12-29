@@ -107,7 +107,6 @@ export class PresentationGestures {
   private geometryGeneration = 0;
   constructor(
     private readonly client: PptxClient,
-    private readonly profile: Record<string, string>,
     private readonly host: GestureHost,
   ) {
     this.nativePreview = new PresentationDragPreview(
@@ -735,7 +734,6 @@ export class PresentationGestures {
             tolerance: snap ? Math.min(64, 6 / this.host.scale()) : 0,
             shift,
             center,
-            profile: this.profile,
           });
         } else if (gesture.canSnap) {
           this.nativePreview.reset();
@@ -855,7 +853,6 @@ export class PresentationGestures {
               candidateId: token.id,
               dx,
               dy,
-              profile: this.profile,
             })
           : await this.client.execute({
               operation: "commitPptxDrag",
@@ -880,7 +877,6 @@ export class PresentationGestures {
               tolerance: snap ? Math.min(64, 6 / this.host.scale()) : 0,
               shift,
               center,
-              profile: this.profile,
             });
       this.reset(false);
       await this.host.changed(next, true);

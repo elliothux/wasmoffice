@@ -86,6 +86,33 @@ export function IconDocument(props: IconProps): ReactElement {
   );
 }
 
+export function IconAlertCircle(props: IconProps): ReactElement {
+  return (
+    <Svg size={props.size ?? 20}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 5V8.5" />
+      <circle cx="8" cy="11" r="0.6" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
+export function IconCopy(props: IconProps): ReactElement {
+  return (
+    <Svg size={props.size}>
+      <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.2" />
+      <path d="M10.5 5.5V4.2A1.2 1.2 0 0 0 9.3 3H4.2A1.2 1.2 0 0 0 3 4.2V9.3A1.2 1.2 0 0 0 4.2 10.5H5.5" />
+    </Svg>
+  );
+}
+
+export function IconCheck(props: IconProps): ReactElement {
+  return (
+    <Svg size={props.size}>
+      <path d="M3.2 8.3L6.4 11.5L12.8 4.8" />
+    </Svg>
+  );
+}
+
 /** WasmOffice brand mark scaled for compact DSH tab chips. */
 export function IconBrandMark(props: IconProps): ReactElement {
   const size = props.size ?? 14;

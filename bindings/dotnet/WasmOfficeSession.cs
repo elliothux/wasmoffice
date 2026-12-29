@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace WasmOffice;
 
@@ -242,6 +244,84 @@ public sealed class WasmOfficeSession : IDisposable
             return found != 0 ? data : null;
         }
     }
+
+    public static bool IsPendingEnvelope(string responseJson)
+    {
+        if (string.IsNullOrWhiteSpace(responseJson))
+        {
+            return false;
+        }
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(responseJson);
+            JsonElement root = doc.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("ok", out JsonElement okProp)
+                && okProp.ValueKind == JsonValueKind.False
+                && root.TryGetProperty("pending", out JsonElement pendingProp)
+                && pendingProp.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public string SetFontCatalog(string sourceKey, string kind, string manifestJson, string? trust = null)
+    {
+        var req = new JsonObject
+        {
+            ["operation"] = "setFontCatalog",
+            ["sourceKey"] = sourceKey,
+            ["kind"] = kind,
+            ["manifestJson"] = manifestJson,
+        };
+        if (!string.IsNullOrEmpty(trust))
+        {
+            req["trust"] = trust;
+        }
+        return CallJson(req.ToJsonString());
+    }
+
+    public string SetFontPolicy(string policyJson)
+    {
+        JsonNode? parsed = string.IsNullOrWhiteSpace(policyJson) ? new JsonObject() : JsonNode.Parse(policyJson);
+        if (parsed is not JsonObject obj)
+        {
+            throw new WasmOfficeException("invalid-arg", "invalid-arg", "policyJson must be a JSON object");
+        }
+        obj["operation"] = "setFontPolicy";
+        return CallJson(obj.ToJsonString());
+    }
+
+    public string GetFontSnapshot() => CallJson("{\"operation\":\"getFontSnapshot\"}");
+
+    public string SupplyFontResource(
+        int operationId, int requestId, string status, byte[]? fontBytes = null, string? reason = null)
+    {
+        var req = new JsonObject
+        {
+            ["operation"] = "supplyFontResource",
+            ["operationId"] = operationId,
+            ["requestId"] = requestId,
+            ["status"] = status,
+        };
+        if (fontBytes is not null)
+        {
+            req["bytes"] = 0;
+        }
+        if (!string.IsNullOrEmpty(reason))
+        {
+            req["reason"] = reason;
+        }
+        return fontBytes is not null ? CallJson(req.ToJsonString(), fontBytes) : CallJson(req.ToJsonString());
+    }
+
+    public string ResumeFontOperation(int operationId) =>
+        CallJson($"{{\"operation\":\"resumeFontOperation\",\"operationId\":{operationId}}}");
+
+    public string CancelFontOperation(int operationId) =>
+        CallJson($"{{\"operation\":\"cancelFontOperation\",\"operationId\":{operationId}}}");
 
     public void Dispose()
     {

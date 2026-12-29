@@ -51,29 +51,51 @@ async fn compile_pic_object(
 }
 
 ///|
-async fn write_pkg_config(out_dir : String, os : HostOs) -> Unit {
+enum PcLayout {
+  InTree
+  Archive
+}
+
+///|
+fn parent_dir(path : String) -> String {
+  match path.rev_find("/") {
+    Some(idx) if idx > 0 => path[:idx].to_owned()
+    _ => "."
+  }
+}
+
+///|
+async fn write_pkg_config(
+  pc_path : String,
+  os : HostOs,
+  layout : PcLayout,
+) -> Unit {
   let version = match @fs.read_file("sdk-release.json").json() {
     { "version": String(v), .. } => v
     _ => fail("sdk-release.json missing version")
-  }
-  let pwd = @shell.Cmd("pwd", []).output()
-  let repo_root = if pwd.exit_code() == 0 {
-    pwd.stdout().trim().to_owned()
-  } else {
-    match @env.get_env_var("PWD") {
-      Some(p) => p
-      None => "."
-    }
   }
   let extra_libs = match os {
     Linux => "-lpthread -lm -ldl"
     MacOS => "-lpthread -lm"
     Windows => "-lws2_32 -lbcrypt -ladvapi32 -luserenv -lntdll -ldbghelp"
   }
+  // In-tree lives at modules/ffi-native/_build/native/release/wasmoffice_native.pc;
+  // archive lives at <prefix>/lib/pkgconfig/wasmoffice_native.pc.
+  let (prefix_line, libdir_line, includedir_line) = match layout {
+    InTree =>
+      (
+        "prefix=${pcfiledir}/../../..", "libdir=${prefix}/_build/native/release",
+        "includedir=${prefix}/include",
+      )
+    Archive =>
+      (
+        "prefix=${pcfiledir}/../..", "libdir=${prefix}/lib", "includedir=${prefix}/include",
+      )
+  }
   let pc =
-    #|prefix=@PREFIX@
-    #|libdir=${prefix}/modules/ffi-native/_build/native/release
-    #|includedir=${prefix}/modules/ffi-native/include
+    #|@PREFIX_LINE@
+    #|@LIBDIR_LINE@
+    #|@INCLUDEDIR_LINE@
     #|
     #|Name: wasmoffice_native
     #|Description: WasmOffice native C ABI library
@@ -82,10 +104,16 @@ async fn write_pkg_config(out_dir : String, os : HostOs) -> Unit {
     #|Libs: -L${libdir} -lwasmoffice_native @EXTRA_LIBS@
     #|
   let rendered = pc
-    .replace(old="@PREFIX@", new=repo_root)
+    .replace(old="@PREFIX_LINE@", new=prefix_line)
+    .replace(old="@LIBDIR_LINE@", new=libdir_line)
+    .replace(old="@INCLUDEDIR_LINE@", new=includedir_line)
     .replace(old="@VERSION@", new=version)
     .replace(old="@EXTRA_LIBS@", new=extra_libs)
-  @fs.write_file(out_dir + "/wasmoffice_native.pc", rendered)
+  let dir = parent_dir(pc_path)
+  if dir != "." {
+    @fs.mkdir(dir, recursive=true, allow_exist=true)
+  }
+  @fs.write_file(pc_path, rendered)
 }
 
 ///|
@@ -223,6 +251,7 @@ async fn build_macos_shared(out_path : String, dylib_path : String) -> Unit {
   ]
   let link_args : Array[String] = [
     "-dynamiclib",
+    "-mmacosx-version-min=13.0",
     "-Wl,-headerpad_max_install_names",
     "-install_name",
     "@rpath/libwasmoffice_native.dylib",
@@ -294,11 +323,43 @@ async fn main {
   let args = @env.args()
   let so_only = args.any(arg => arg == "--so-only" || arg == "--shared-only")
   let static_only = args.any(arg => arg == "--static-only")
+  let pc_only = args.any(arg => arg == "--pc-only")
+  let mut pc_layout = InTree
+  let mut pc_out : String? = None
+  for arg in args {
+    if arg.has_prefix("--pc-layout=") {
+      let value = arg["--pc-layout=".length():].to_owned()
+      pc_layout = if value == "in-tree" {
+        InTree
+      } else if value == "archive" {
+        Archive
+      } else {
+        fail(
+          "Unknown --pc-layout value: \{value} (expected in-tree or archive)",
+        )
+      }
+    } else if arg.has_prefix("--pc-out=") {
+      let value = arg["--pc-out=".length():].to_owned()
+      if value.is_empty() {
+        fail("--pc-out must not be empty")
+      }
+      pc_out = Some(value)
+    }
+  }
   if so_only && static_only {
     fail("Cannot pass both --so-only/--shared-only and --static-only")
   }
   let os = detect_host_os()
   let out_dir = "modules/ffi-native/_build/native/release"
+  let pc_path = match pc_out {
+    Some(p) => p
+    None => out_dir + "/wasmoffice_native.pc"
+  }
+  if pc_only {
+    write_pkg_config(pc_path, os, pc_layout)
+    println("Wrote relocatable pkg-config file: \{pc_path}")
+    return
+  }
   let out_path = match os {
     Windows => out_dir + "/wasmoffice_native.lib"
     _ => out_dir + "/libwasmoffice_native.a"
@@ -327,7 +388,7 @@ async fn main {
     println(
       "Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}",
     )
-    write_pkg_config(out_dir, os)
+    write_pkg_config(pc_path, os, pc_layout)
     if static_only {
       return
     }
@@ -335,7 +396,7 @@ async fn main {
     guard @fs.exists(out_path) else {
       fail("Missing \{out_path}; run build-native.mbtx without --so-only first")
     }
-    write_pkg_config(out_dir, os)
+    write_pkg_config(pc_path, os, pc_layout)
   }
   match os {
     Linux => build_linux_shared(out_path, shared_path, capi_c)

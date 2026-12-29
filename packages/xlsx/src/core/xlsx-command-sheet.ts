@@ -105,12 +105,10 @@ export const xlsxSheetCommands = {
       revision,
       layout,
       gesture,
-      profile,
     }: {
       revision: number;
       layout: number;
       gesture: XlsxDrawingGesture;
-      profile: Record<string, string>;
     },
   ) {
     checkDrawingGesture(gesture);
@@ -119,7 +117,6 @@ export const xlsxSheetCommands = {
       revision,
       layout,
       ...gesture,
-      profile,
     });
   },
   pivotsXlsx(
@@ -148,12 +145,10 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       settings,
-      profile,
     }: {
       revision: number;
       sheet: string;
       settings: XlsxSlicerSettings;
-      profile: Record<string, string>;
     },
   ) {
     checkXlsxSlicerSettings(settings);
@@ -162,7 +157,6 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       settings,
-      profile,
     });
   },
   frameXlsxSlicer(
@@ -172,13 +166,11 @@ export const xlsxSheetCommands = {
       sheet,
       id,
       frame,
-      profile,
     }: {
       revision: number;
       sheet: string;
       id: string;
       frame: XlsxDrawingFrame;
-      profile: Record<string, string>;
     },
   ) {
     checkXlsxDrawingFrame(frame);
@@ -188,7 +180,6 @@ export const xlsxSheetCommands = {
       sheet,
       objectId: id,
       frame,
-      profile,
     });
   },
   timelinesXlsx(
@@ -207,12 +198,10 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       settings,
-      profile,
     }: {
       revision: number;
       sheet: string;
       settings: XlsxTimelineSettings;
-      profile: Record<string, string>;
     },
   ) {
     checkXlsxTimelineSettings(settings);
@@ -221,7 +210,6 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       settings,
-      profile,
     });
   },
   pivotPreviewXlsx(
@@ -312,14 +300,12 @@ export const xlsxSheetCommands = {
       first,
       last,
       axis,
-      profile,
     }: {
       revision: number;
       sheet: string;
       first: number;
       last: number;
       axis: "rows" | "columns";
-      profile: Record<string, string>;
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -329,7 +315,6 @@ export const xlsxSheetCommands = {
       first,
       last,
       axis,
-      profile,
     });
   },
   captureXlsxFormat(
@@ -801,12 +786,10 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       options,
-      profile,
     }: {
       revision: number;
       sheet: string;
       options: PrintOptions | null;
-      profile: Record<string, string>;
     },
   ): XlsxPrintLayout {
     checkPrintOptions(options);
@@ -815,7 +798,6 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       options,
-      profile,
     });
   },
   exportXlsxPdf(

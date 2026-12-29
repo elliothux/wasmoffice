@@ -59,7 +59,6 @@ export async function readPdfSelection(
     const selection = await view.client.execute({
       operation: "selectedPdfRange",
       revision: view.state.revision,
-      profile: view.profile,
     });
     return selection.text;
   }

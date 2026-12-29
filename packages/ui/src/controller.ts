@@ -13,6 +13,7 @@ import {
   formatDocumentFileName,
   linkAbortSignal,
   mergePresentationConfig,
+  presentationShellChanged,
   projectDocumentSnapshot,
   readOnlyViewError,
   replaceDeclarativeCommands,
@@ -179,7 +180,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
   }
 
   updatePresentation(options: EditorOptions<E>): void {
-    const { onSave, onOpen, commentAuthor, slots } = this.config;
+    const previous = this.config;
     this.config = mergePresentationConfig(
       this.config,
       options,
@@ -204,13 +205,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         (error) => this.report(error),
       );
     }
-    if (
-      onSave !== this.config.onSave ||
-      onOpen !== this.config.onOpen ||
-      commentAuthor !== this.config.commentAuthor ||
-      slots !== this.config.slots
-    )
-      this.publish();
+    if (presentationShellChanged(previous, this.config)) this.publish();
   }
 
   readonly getUiSnapshot = (): UiSnapshot<E> => this.value;
@@ -554,7 +549,14 @@ export class EditorController<E extends EditorHost = EditorHost> {
       kind === "original"
         ? targetName
         : exportedFileName(this.value.name, kind);
-    if (kind === "original") file.armHostSave?.(name);
+    if (kind === "original") {
+      try {
+        file.armHostSave?.(name);
+      } catch (error) {
+        this.report(error);
+        return Promise.reject(error);
+      }
+    }
     const operation = (): Promise<SavedDocument> =>
       runEditorOutput(
         {

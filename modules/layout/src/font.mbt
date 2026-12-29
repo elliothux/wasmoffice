@@ -2,15 +2,28 @@
 pub const FontInputBytes : Int32 = 33554432
 
 ///|
-const FontFaceCount : Int32 = 8
-
-///|
 struct Font {
   font : @font.Font
   identity : String
   upem : Int32
   bytes : Bytes
   sha256 : String
+  face_index : Int32
+  is_cff : Bool
+  is_collection : Bool
+  has_morx : Bool
+  color_kind : @fonts.ColorKind
+  colr : @hb_color.ColrTable?
+  cpal : @hb_color.CpalTable?
+  skrifa_bitmaps : @skrifa_core.BitmapStrikes?
+  design_coords : Array[@fonts.AxisCoord]
+  normalized_coords : Array[Int32]
+  coords_key : String
+  source_scoped : Bool
+  os2_version : Int32?
+  fs_type_raw : Int32?
+  permissions : @fonts.FontPermissions
+  skrifa_outlines : @outline.OutlineGlyphCollection?
   ascent : Int32
   descent : Int32
   line_ascent : Int32
@@ -21,7 +34,6 @@ struct Font {
   cell_ascent : Int32
   cell_descent : Int32
   symbol_cmap : Bool
-  fs_type : Int32
   bbox : Array[Int32]
   cap_height : Int32
   italic_angle : Double
@@ -88,9 +100,25 @@ fn font_line_extents(
 ///|
 pub struct TextProbe {
   fonts : Array[Font]
-  face_limit : Int32
+  mut budget : @fonts.FontBudget
+  mut face_limit : Int32
+  registry : @fonts.FontRegistry
+  mut policy : @fonts.FontPolicy
+  pull : @fonts.PullCoordinator
+  catalog : Array[@fonts.CatalogEntry]
+  catalog_files : Map[(String, String), @fonts.ManifestFile]
+  source_face_identities : Map[@fonts.SourceFace, String]
+  instance_handles : Array[@fonts.InstanceHandle]
+  pending_requests : Array[@fonts.FontResourceRequest]
+  pending_request_keys : Map[String, Bool]
+  session_generation : Int32
+  mut next_pending_req_id : Int32
+  mut source_priority_seq : Int32
   outlines : Map[String, String]
   outline_boxes : Map[String, Array[Double]]
+  bitmap_cache : Map[String, Bytes]
+  mut bitmap_cache_bytes : Int32
+  color_diagnostics : Array[String]
   mut font_bytes : Int32
   mut outline_bytes : Int32
   mut closed : Bool
@@ -105,17 +133,36 @@ pub struct TextProbe {
 }
 
 ///|
-/// Create a text probe. Page-local embedded font sets can use up to 32 faces.
-pub fn TextProbe::new(embedded_faces~ : Bool = false) -> TextProbe {
+/// Create a text probe using an elastic `FontBudget` (defaults to browser budget).
+pub fn TextProbe::new(
+  embedded_faces~ : Bool = false,
+  budget? : @fonts.FontBudget,
+) -> TextProbe {
+  ignore(embedded_faces)
+  let budget = budget.unwrap_or(@fonts.FontBudget::browser_default())
   {
     fonts: [],
-    face_limit: if embedded_faces {
-      32
-    } else {
-      FontFaceCount
-    },
+    budget,
+    face_limit: budget.max_active_faces_per_doc,
+    registry: @fonts.FontRegistry::new(budget),
+    policy: @fonts.FontPolicy::default(),
+    pull: @fonts.PullCoordinator::new(
+      max_fetch_rounds_per_stage=budget.max_fetch_rounds_per_stage,
+    ),
+    catalog: [],
+    catalog_files: Map([]),
+    source_face_identities: Map([]),
+    instance_handles: [],
+    pending_requests: [],
+    pending_request_keys: Map([]),
+    session_generation: 1,
+    next_pending_req_id: 1,
+    source_priority_seq: 0,
     outlines: Map([]),
     outline_boxes: Map([]),
+    bitmap_cache: Map([]),
+    bitmap_cache_bytes: 0,
+    color_diagnostics: [],
     font_bytes: 0,
     outline_bytes: 0,
     closed: false,
@@ -136,8 +183,16 @@ pub fn TextProbe::fork_render_resources(self : TextProbe) -> TextProbe {
   {
     ..self,
     fonts: self.fonts.copy(),
+    catalog: self.catalog.copy(),
+    catalog_files: self.catalog_files.copy(),
+    source_face_identities: self.source_face_identities.copy(),
+    instance_handles: self.instance_handles.copy(),
+    pending_requests: [],
+    pending_request_keys: Map([]),
     outlines: self.outlines.copy(),
     outline_boxes: self.outline_boxes.copy(),
+    bitmap_cache: self.bitmap_cache.copy(),
+    color_diagnostics: [],
     paragraphs: Map([]),
     paragraph_versions: Map([]),
     next_paragraph_version: 0,
@@ -157,23 +212,76 @@ fn TextProbe::check(self : TextProbe) -> Unit raise @failure.Failure {
 }
 
 ///|
+/// Add a font face (TTF, OTF CFF/CFF2, TTC/OTC collection member, or variable instance).
+pub fn TextProbe::add_font_face(
+  self : TextProbe,
+  bytes : Bytes,
+  identity : String,
+  face_index~ : Int32 = 0,
+  design_coords~ : Array[@fonts.AxisCoord] = [],
+  unicode~ : Bool = true,
+  source_scoped~ : Bool = false,
+) -> Int32 raise @failure.Failure {
+  self.admit_font(bytes.length(), identity)
+  let meta = @fonts.inspect_ttc_face(bytes[:], face_index) catch {
+    @failure.Failure(code="sfnt-invalid-magic", ..) =>
+      @failure.reject(
+        "unsupported-font", "Only TTF, OTF CFF/CFF2, and TTC/OTC fonts are supported",
+      )
+    @failure.Failure(code="sfnt-invalid-face-index", message~, ..) =>
+      @failure.reject("unsupported-font", message)
+    @failure.Failure(message~, ..) => @failure.reject("malformed-font", message)
+  }
+  let (effective_coords, coords_key) = canonical_design_coords(
+    meta.axes,
+    design_coords,
+  )
+  let sha256 = @fonts.sha256_hex(bytes[:])
+  let already_resident = self.fonts.iter().any(f => f.sha256 == sha256)
+  let delta_bytes = if already_resident { 0 } else { bytes.length() }
+  guard delta_bytes <= self.budget.max_resident_bytes - self.font_bytes else {
+    @failure.reject("limit-exceeded", "Font budget exceeded")
+  }
+  let parsed = parsed_fonts.load(
+    bytes, sha256, meta, face_index, effective_coords, coords_key, unicode,
+  )
+  self.register_font(parsed, identity, source_scoped, already_resident)
+}
+
+///|
 /// Fonts are tried in supplied order; face 0 and default variation coordinates only.
 pub fn TextProbe::add_font(
   self : TextProbe,
   bytes : Bytes,
   identity : String,
 ) -> Int32 raise @failure.Failure {
-  self.add_font_data(bytes, identity, true)
+  self.add_font_face(
+    bytes,
+    identity,
+    face_index=0,
+    design_coords=[],
+    unicode=true,
+    source_scoped=false,
+  )
 }
 
 ///|
 /// Positioned glyph fonts may omit cmap and OS/2; their source mapping owns Unicode.
+/// Tagged `source_scoped` by default so PDF source fonts do not pollute general fallback pools.
 pub fn TextProbe::add_source_font(
   self : TextProbe,
   bytes : Bytes,
   identity : String,
+  source_scoped~ : Bool = true,
 ) -> Int32 raise @failure.Failure {
-  self.add_font_data(bytes, identity, false)
+  self.add_font_face(
+    bytes,
+    identity,
+    face_index=0,
+    design_coords=[],
+    unicode=false,
+    source_scoped~,
+  )
 }
 
 ///|
@@ -186,7 +294,7 @@ fn TextProbe::admit_font(
   self.measured_shape = None
   self.linked_frames.clear()
   guard self.fonts.length() < self.face_limit &&
-    length <= FontInputBytes - self.font_bytes else {
+    length <= self.budget.max_single_file_bytes else {
     @failure.reject("limit-exceeded", "Font budget exceeded")
   }
   guard !identity.is_empty() &&
@@ -199,31 +307,22 @@ fn TextProbe::admit_font(
 }
 
 ///|
-fn TextProbe::add_font_data(
-  self : TextProbe,
-  bytes : Bytes,
-  identity : String,
-  unicode : Bool,
-) -> Int32 raise @failure.Failure {
-  self.admit_font(bytes.length(), identity)
-  guard bytes.length() >= 12 &&
-    (bytes[0:4] == b"\x00\x01\x00\x00" || bytes[0:4] == b"true") else {
-    @failure.reject(
-      "unsupported-font", "Only standalone TrueType outlines are supported; CFF and collections are unsupported",
-    )
-  }
-  let parsed = parsed_fonts.load(bytes, unicode)
-  self.register_font(parsed, identity)
-}
-
-///|
 fn TextProbe::register_font(
   self : TextProbe,
   parsed : Font,
   identity : String,
+  source_scoped : Bool,
+  already_resident : Bool,
 ) -> Int32 {
-  self.fonts.push({ ..parsed, identity, bbox: parsed.bbox.copy(), })
-  self.font_bytes += parsed.bytes.length()
+  self.fonts.push({
+    ..parsed,
+    identity,
+    source_scoped,
+    bbox: parsed.bbox.copy(),
+  })
+  if !already_resident {
+    self.font_bytes += parsed.bytes.length()
+  }
   self.paragraphs.clear()
   self.text_units = 0
   self.pagination = None
@@ -235,9 +334,13 @@ fn TextProbe::register_font(
 fn parse_font(
   bytes : Bytes,
   sha256 : String,
+  meta : @fonts.SfntFaceMeta,
+  face_index : Int32,
+  effective_coords : Array[@fonts.AxisCoord],
+  coords_key : String,
   unicode : Bool,
 ) -> Font raise @failure.Failure {
-  let face = @face.Face::from_bytes(bytes)
+  let face = @face.Face::from_bytes(bytes, index=face_index)
   match face.ensure_sfnt_tables() {
     Err(_) => @failure.reject("malformed-font", "Invalid font directory")
     Ok(_) => ()
@@ -262,6 +365,77 @@ fn parse_font(
     }
   }
   font.set_scale(upem, upem)
+  if !effective_coords.is_empty() {
+    let hb_coords = effective_coords.map(coord => {
+      @var.AxisCoord::new(@common.Tag::from_string(coord.tag), coord.value)
+    })
+    match font.set_variations(hb_coords) {
+      Ok(_) => ()
+      Err(_) =>
+        @failure.reject(
+          "malformed-font", "Failed to apply font variation coordinates",
+        )
+    }
+  }
+  let normalized_coords = font.variation_coords()
+  let is_collection = meta.kind is @fonts.Collection
+  let (permissions, _) = @fonts.font_permissions_from_os2(
+    meta.os2_version,
+    meta.fs_type_raw,
+    is_collection~,
+  )
+  let colr : @hb_color.ColrTable? = match meta.color_kind {
+    ColrV0 | ColrV1 =>
+      match face.reference_table(@common.Tag::from_string("COLR")) {
+        Ok(blob) =>
+          match @hb_color.ColrTable::parse(blob.as_view()) {
+            Ok(table) => Some(table)
+            Err(_) => None
+          }
+        Err(_) => None
+      }
+    _ => None
+  }
+  let cpal : @hb_color.CpalTable? = match meta.color_kind {
+    ColrV0 | ColrV1 =>
+      // Use HarfBuzz CPAL (Skrifa CPAL v1 has known offset bugs).
+      match face.reference_table(@common.Tag::from_string("CPAL")) {
+        Ok(blob) =>
+          match @hb_color.CpalTable::parse(blob.as_view()) {
+            Ok(table) => Some(table)
+            Err(_) => None
+          }
+        Err(_) => None
+      }
+    _ => None
+  }
+  let skrifa_font_ref : @moon_skrifa.FontRef? = if meta.is_cff ||
+    meta.color_kind is @fonts.Sbix ||
+    meta.color_kind is @fonts.Cbdt {
+    @moon_skrifa.FontRef::from_index(bytes, face_index.reinterpret_as_uint())
+  } else {
+    None
+  }
+  let skrifa_outlines = if meta.is_cff {
+    skrifa_font_ref.map(@outline.OutlineGlyphCollection::from_font)
+  } else {
+    None
+  }
+  let skrifa_bitmaps : @skrifa_core.BitmapStrikes? = match meta.color_kind {
+    Sbix | Cbdt =>
+      match skrifa_font_ref {
+        Some(fref) => {
+          let strikes = @skrifa_core.BitmapStrikes::BitmapStrikes(fref)
+          if strikes.is_empty() {
+            None
+          } else {
+            Some(strikes)
+          }
+        }
+        None => None
+      }
+    _ => None
+  }
   let os2 = match font.os2() {
     Ok(Some(table)) => Some(table)
     Ok(None) if !unicode => None
@@ -341,6 +515,22 @@ fn parse_font(
     upem,
     bytes,
     sha256,
+    face_index,
+    is_cff: meta.is_cff,
+    is_collection,
+    has_morx: meta.has_morx,
+    color_kind: meta.color_kind,
+    colr,
+    cpal,
+    skrifa_bitmaps,
+    design_coords: effective_coords,
+    normalized_coords,
+    coords_key,
+    source_scoped: false,
+    os2_version: meta.os2_version,
+    fs_type_raw: meta.fs_type_raw,
+    permissions,
+    skrifa_outlines,
     ascent,
     descent,
     line_ascent,
@@ -353,7 +543,6 @@ fn parse_font(
     .map(table => table.win_descent)
     .unwrap_or((-bbox[1]).max(0)),
     symbol_cmap: unicode && has_symbol_cmap(face),
-    fs_type: os2.map(table => table.fs_type).unwrap_or(2),
     bbox,
     cap_height: os2
     .map(table => table.cap_height.unwrap_or(table.win_ascent))
@@ -366,6 +555,7 @@ fn parse_font(
 }
 
 ///|
+/// Return font bytes for PDF export embedding after enforcing OS/2 fsType subsetting rules.
 pub fn TextProbe::font_bytes(
   self : TextProbe,
   index : Int32,
@@ -375,12 +565,56 @@ pub fn TextProbe::font_bytes(
     @failure.reject("missing-font", "Unknown font")
   }
   let font = self.fonts[index]
-  guard (font.fs_type & 0x0302) == 0 else {
+  let (permissions, _) = @fonts.font_permissions_from_os2(
+    font.os2_version,
+    font.fs_type_raw,
+    is_collection=font.is_collection,
+  )
+  guard permissions.embed_subset else {
     @failure.reject(
       "unsupported-font-embedding", "Font embedding or subsetting is restricted by OS/2 fsType",
     )
   }
   font.bytes
+}
+
+///|
+/// Return the resolved OS/2 permissions for a loaded font face.
+pub fn TextProbe::font_permissions(
+  self : TextProbe,
+  index : Int32,
+) -> @fonts.FontPermissions raise @failure.Failure {
+  self.check()
+  guard index >= 0 && index < self.fonts.length() else {
+    @failure.reject("missing-font", "Unknown font")
+  }
+  self.fonts[index].permissions
+}
+
+///|
+/// Return the canonical clamped variation design coordinates for a loaded font face.
+pub fn TextProbe::font_design_coords(
+  self : TextProbe,
+  index : Int32,
+) -> Array[@fonts.AxisCoord] raise @failure.Failure {
+  self.check()
+  guard index >= 0 && index < self.fonts.length() else {
+    @failure.reject("missing-font", "Unknown font")
+  }
+  self.fonts[index].design_coords.copy()
+}
+
+///|
+/// Return raw source font bytes strictly for internal screen, layout, or PDF input reading.
+pub fn TextProbe::source_font_bytes(
+  self : TextProbe,
+  index : Int32,
+) -> Bytes raise @failure.Failure {
+  self.check()
+  guard index >= 0 && index < self.fonts.length() else {
+    @failure.reject("missing-font", "Unknown font")
+  }
+  self.fonts[index].bytes
 }
 
 ///|
@@ -469,8 +703,8 @@ pub fn TextProbe::font_info(
   self.check()
   self.fonts.map(font => {
     identity: font.identity,
-    face: 0,
-    variation: "default",
+    face: font.face_index,
+    variation: font.coords_key,
     upem: font.upem,
     sha256: font.sha256,
     ascent: font.ascent,
@@ -608,7 +842,8 @@ fn TextProbe::outline(
   index : Int32,
   glyph : UInt32,
 ) -> (String, String, Bool) raise @failure.Failure {
-  let key = "\{self.fonts[index].sha256}:\{glyph}"
+  let font = self.fonts[index]
+  let key = font_outline_key(font, glyph)
   if self.outlines.get(key) is Some(path) {
     return (key, path, false)
   }
@@ -621,36 +856,29 @@ fn TextProbe::outline(
     bounds: [],
     valid: true,
   }
-  let funcs = @draw.DrawFuncs::new()
-  funcs.set_move_to(
-    Some((pen : GlyphOutlinePen, _, x, y) => {
+  let callbacks : OutlinePenCallbacks = {
+    move_to: (x, y) => {
       pen.point(x, y)
       pen.path <+ "M\{x} \{y}"
-    }),
-  )
-  funcs.set_line_to(
-    Some((pen, _, x, y) => {
+    },
+    line_to: (x, y) => {
       pen.point(x, y)
       pen.path <+ "L\{x} \{y}"
-    }),
-  )
-  funcs.set_quadratic_to(
-    Some((pen, _, x1, y1, x, y) => {
+    },
+    quad_to: (x1, y1, x, y) => {
       pen.point(x1, y1)
       pen.point(x, y)
       pen.path <+ "Q\{x1} \{y1} \{x} \{y}"
-    }),
-  )
-  funcs.set_cubic_to(
-    Some((pen, _, x1, y1, x2, y2, x, y) => {
+    },
+    curve_to: (x1, y1, x2, y2, x, y) => {
       pen.point(x1, y1)
       pen.point(x2, y2)
       pen.point(x, y)
       pen.path <+ "C\{x1} \{y1} \{x2} \{y2} \{x} \{y}"
-    }),
-  )
-  funcs.set_close_path(Some((pen, _) => pen.path.write_char('Z')))
-  match self.fonts[index].font.draw_glyph_or_fail(glyph, funcs, pen) {
+    },
+    close: () => pen.path.write_char('Z'),
+  }
+  match draw_font_glyph_outline(font, glyph, callbacks) {
     Err(_) => @failure.reject("malformed-font", "Glyph outline parsing failed")
     Ok(false) =>
       @failure.reject("unsupported-font", "Glyph has no supported outline")
@@ -685,8 +913,17 @@ pub fn TextProbe::close(self : TextProbe) -> Unit {
   self.closed = true
   self.measured_shape = None
   self.fonts.clear()
+  self.catalog.clear()
+  self.catalog_files.clear()
+  self.source_face_identities.clear()
+  self.instance_handles.clear()
+  self.pending_requests.clear()
+  self.pending_request_keys.clear()
   self.outlines.clear()
   self.outline_boxes.clear()
+  self.bitmap_cache.clear()
+  self.bitmap_cache_bytes = 0
+  self.color_diagnostics.clear()
   self.paragraphs.clear()
   self.paragraph_versions.clear()
   self.text_units = 0

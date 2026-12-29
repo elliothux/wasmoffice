@@ -68,7 +68,6 @@ export class AiReviewController {
   private readonly transport: AiTransport | undefined;
   private readonly defaultTrackingAuthor: string | undefined;
   private readonly defaultTrackingDate: (() => string) | undefined;
-  private readonly profile: Readonly<Record<string, string>> | undefined;
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribeHost: (() => void) | undefined;
 
@@ -93,7 +92,6 @@ export class AiReviewController {
     this.transport = options.transport;
     this.defaultTrackingAuthor = options.defaultTrackingAuthor;
     this.defaultTrackingDate = options.defaultTrackingDate;
-    this.profile = options.profile;
     this.state = {
       busy: false,
       streamText: "",
@@ -324,12 +322,6 @@ export class AiReviewController {
     const raw = await query({
       operation: SCOPE_OPS[this.format],
       revision: target.revision,
-      ...(this.profile &&
-      (this.format === "xlsx" ||
-        this.format === "pptx" ||
-        this.format === "pdf")
-        ? { profile: { ...this.profile } }
-        : {}),
       ...params,
     });
     if (this.disposed || !this.matchesTarget(target)) {
@@ -361,12 +353,6 @@ export class AiReviewController {
       const raw = await query({
         operation: AUDIT_OPS[this.format],
         revision: target.revision,
-        ...(this.profile &&
-        (this.format === "xlsx" ||
-          this.format === "pptx" ||
-          this.format === "pdf")
-          ? { profile: { ...this.profile } }
-          : {}),
         ...params,
       });
       if (this.disposed || !this.matchesTarget(target)) {

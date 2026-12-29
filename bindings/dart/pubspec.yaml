@@ -1,6 +1,6 @@
 name: wasmoffice
-description: Dart FFI bindings for the WasmOffice native C ABI (ABI 19) with Native Assets prebuilt library hooks.
-version: 0.0.5
+description: Dart FFI bindings for the WasmOffice native C ABI (ABI 20) with Native Assets prebuilt library hooks.
+version: 0.0.6
 homepage: https://wasmoffice.dev
 repository: https://github.com/elliothux/wasmoffice/tree/release/bindings/dart
 issue_tracker: https://github.com/elliothux/wasmoffice/issues

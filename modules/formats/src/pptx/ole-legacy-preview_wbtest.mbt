@@ -95,7 +95,7 @@ fn legacy_ole_preview_regression() -> Unit raise {
       assert_eq(object.image, Some(raster))
       assert_eq(object.diagnostic, "")
       assert_eq(object.read_only, "Stored OLE previews are read-only")
-      let print = session.print_layout(0, false, false, probe, Map([]))
+      let print = session.print_layout(0, false, false, probe)
       assert_true(
         print.pages[0].primitives.any(primitive => {
           primitive is Image(image, _) && image.key == raster

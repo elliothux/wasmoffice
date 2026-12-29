@@ -4,16 +4,18 @@
 use std::sync::{Arc, Mutex};
 
 use tiny_skia::{
-    BlendMode as SkiaBlendMode, Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, Pixmap,
+    BlendMode as SkiaBlendMode, Color, FillRule, LineCap, LineJoin, Paint, Path, Pixmap,
     PixmapPaint, PremultipliedColorU8, Rect, Stroke, StrokeDash, Transform,
 };
 
 use crate::budget::WorkingSetTracker;
+pub use crate::color::blend_rgb;
 use crate::color::clamp_byte;
 use crate::cursor::{BlendMode, DrawStyle, GradientClip, SceneMatrix};
 use crate::error::RasterError;
 use crate::opcodes::{MAX_LAYER_DEPTH, MAX_STATE_STACK_DEPTH};
 use crate::path::rect_to_skia_path;
+use crate::surface_mask::TrackedMask;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RenderBackground {
@@ -62,82 +64,6 @@ pub fn to_skia_blend(mode: BlendMode) -> SkiaBlendMode {
         BlendMode::SoftLight => SkiaBlendMode::SoftLight,
         BlendMode::Color => SkiaBlendMode::Color,
     }
-}
-
-#[inline]
-fn lum(r: f64, g: f64, b: f64) -> f64 {
-    0.3 * r + 0.59 * g + 0.11 * b
-}
-
-fn clip_color(mut r: f64, mut g: f64, mut b: f64) -> (f64, f64, f64) {
-    let l = lum(r, g, b);
-    let n = r.min(g).min(b);
-    let x = r.max(g).max(b);
-    if n < 0.0 {
-        let d = l - n;
-        if d > 1e-9 {
-            r = l + ((r - l) * l) / d;
-            g = l + ((g - l) * l) / d;
-            b = l + ((b - l) * l) / d;
-        }
-    }
-    if x > 1.0 {
-        let d = x - l;
-        if d > 1e-9 {
-            r = l + ((r - l) * (1.0 - l)) / d;
-            g = l + ((g - l) * (1.0 - l)) / d;
-            b = l + ((b - l) * (1.0 - l)) / d;
-        }
-    }
-    (r, g, b)
-}
-
-fn blend_ch(mode: BlendMode, cb: f64, cs: f64) -> f64 {
-    match mode {
-        BlendMode::Multiply => cb * cs,
-        BlendMode::Difference => (cb - cs).abs(),
-        BlendMode::Darken => cb.min(cs),
-        BlendMode::Overlay => {
-            if cb <= 0.5 {
-                2.0 * cb * cs
-            } else {
-                1.0 - 2.0 * (1.0 - cb) * (1.0 - cs)
-            }
-        }
-        BlendMode::SoftLight => {
-            if cs <= 0.5 {
-                cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
-            } else {
-                let d = if cb <= 0.25 {
-                    ((16.0 * cb - 12.0) * cb + 4.0) * cb
-                } else {
-                    cb.max(0.0).sqrt()
-                };
-                cb + (2.0 * cs - 1.0) * (d - cb)
-            }
-        }
-        BlendMode::Normal | BlendMode::Color => cs,
-    }
-}
-
-pub fn blend_rgb(
-    mode: BlendMode,
-    dr: f64,
-    dg: f64,
-    db: f64,
-    sr: f64,
-    sg: f64,
-    sb: f64,
-) -> (f64, f64, f64) {
-    if mode == BlendMode::Color {
-        let d = lum(dr, dg, db) - lum(sr, sg, sb);
-        return clip_color(sr + d, sg + d, sb + d);
-    }
-    (
-        blend_ch(mode, dr, sr),
-        blend_ch(mode, dg, sg),
-        blend_ch(mode, db, sb),
-    )
 }
 
 /// Convert premultiplied RGBA8888 pixels to straight-alpha RGBA8888.
@@ -198,7 +124,7 @@ struct SavedState {
     transform: SceneMatrix,
     style: DrawStyle,
     clip_rect: [i32; 4],
-    clip_mask: Option<Arc<Mask>>,
+    clip_mask: Option<Arc<TrackedMask>>,
     gradient_clip: Option<GradientClip>,
     pixel_centers: bool,
     integer_screen_glyphs: bool,
@@ -212,7 +138,7 @@ pub struct RasterSurface {
     pub transform: SceneMatrix,
     pub style: DrawStyle,
     pub clip_rect: [i32; 4],
-    pub clip_mask: Option<Arc<Mask>>,
+    pub clip_mask: Option<Arc<TrackedMask>>,
     pub gradient_clip: Option<GradientClip>,
     pub pixel_centers: bool,
     pub integer_screen_glyphs: bool,
@@ -379,34 +305,53 @@ impl RasterSurface {
         )
     }
 
-    /// Ensure a `Mask` reflecting the intersection of `clip_rect` and `clip_mask`.
-    pub(crate) fn effective_mask(&self) -> Option<Mask> {
+    #[inline]
+    pub(crate) fn tracker_ref(&self) -> Option<&Arc<Mutex<WorkingSetTracker>>> {
+        self.tracker.as_ref()
+    }
+
+    pub(crate) fn has_remaining_budget(&self, bytes: u64) -> bool {
+        match &self.tracker {
+            Some(t) => t
+                .lock()
+                .map(|g| g.remaining_bytes() >= bytes)
+                .unwrap_or(false),
+            None => true,
+        }
+    }
+
+    /// Ensure a `TrackedMask` reflecting the intersection of `clip_rect` and `clip_mask`.
+    pub(crate) fn effective_mask(&self) -> Result<Option<TrackedMask>, RasterError> {
         let full_rect = self.clip_rect == [0, 0, self.width as i32, self.height as i32];
         if full_rect && self.clip_mask.is_none() {
-            return None;
+            return Ok(None);
         }
         let mut mask = if let Some(existing) = &self.clip_mask {
-            (**existing).clone()
+            TrackedMask::clone_from(existing.as_mask(), self.tracker.as_ref(), "effective-mask")?
         } else {
-            let mut m = Mask::new(self.width, self.height)?;
-            m.fill_path(
-                &rect_to_skia_path(
-                    self.clip_rect[0] as f64,
-                    self.clip_rect[1] as f64,
-                    (self.clip_rect[2] - self.clip_rect[0]).max(0) as f64,
-                    (self.clip_rect[3] - self.clip_rect[1]).max(0) as f64,
-                )?,
-                FillRule::Winding,
-                false,
-                Transform::identity(),
-            );
-            return Some(m);
+            let mut m = TrackedMask::new(
+                self.width,
+                self.height,
+                self.tracker.as_ref(),
+                "effective-mask",
+            )?;
+            let Some(rect_path) = rect_to_skia_path(
+                self.clip_rect[0] as f64,
+                self.clip_rect[1] as f64,
+                (self.clip_rect[2] - self.clip_rect[0]).max(0) as f64,
+                (self.clip_rect[3] - self.clip_rect[1]).max(0) as f64,
+            ) else {
+                return Ok(None);
+            };
+            m.mask_mut()
+                .fill_path(&rect_path, FillRule::Winding, false, Transform::identity());
+            return Ok(Some(m));
         };
         if !full_rect {
             let [l, t, r, b] = self.clip_rect;
             let w = self.width as i32;
             let h = self.height as i32;
-            let data = mask.data_mut();
+            let data = mask.mask_mut().data_mut();
             for y in 0..h {
                 if y < t || y >= b {
                     let start = (y as usize) * (w as usize);
@@ -423,7 +368,7 @@ impl RasterSurface {
                 }
             }
         }
-        Some(mask)
+        Ok(Some(mask))
     }
 
     /// Clear `rect` inside this surface to `background` (for incremental dirty-rect redraw).
@@ -506,7 +451,7 @@ impl RasterSurface {
         width: f64,
         height: f64,
         shading: Option<&GradientClip>,
-    ) {
+    ) -> Result<(), RasterError> {
         let m = self.transform;
         if m.b == 0.0 && m.c == 0.0 && shading.is_none() {
             let x0 = m.a * x + m.e;
@@ -524,23 +469,29 @@ impl RasterSurface {
                     self.clip_rect[2].min(rx as i32),
                     self.clip_rect[3].min(by as i32),
                 ];
-                return;
+                return Ok(());
             }
         }
         if let Some(path) = rect_to_skia_path(x, y, width, height) {
-            self.clip_to_path(&path, false, shading);
+            self.clip_to_path(&path, false, shading)?;
         } else {
             self.clip_rect = [0, 0, 0, 0];
         }
+        Ok(())
     }
 
-    pub fn clip_to_path(&mut self, path: &Path, even_odd: bool, shading: Option<&GradientClip>) {
+    pub fn clip_to_path(
+        &mut self,
+        path: &Path,
+        even_odd: bool,
+        shading: Option<&GradientClip>,
+    ) -> Result<(), RasterError> {
         if let Some(sh) = shading {
             self.gradient_clip = Some(sh.clone());
         }
         let [cl, ct, cr, cb] = self.clip_rect;
         if cr <= cl || cb <= ct {
-            return;
+            return Ok(());
         }
         let rule = if even_odd {
             FillRule::EvenOdd
@@ -548,18 +499,16 @@ impl RasterSurface {
             FillRule::Winding
         };
         let mut next = if let Some(existing) = &self.clip_mask {
-            (**existing).clone()
+            TrackedMask::clone_from(existing.as_mask(), self.tracker.as_ref(), "clip-mask")?
         } else {
-            let Some(m) = Mask::new(self.width, self.height) else {
-                self.clip_rect = [0, 0, 0, 0];
-                return;
-            };
-            m
+            TrackedMask::new(self.width, self.height, self.tracker.as_ref(), "clip-mask")?
         };
         if self.clip_mask.is_some() {
-            next.intersect_path(path, rule, true, to_skia_transform(self.transform));
+            next.mask_mut()
+                .intersect_path(path, rule, true, to_skia_transform(self.transform));
         } else {
-            next.fill_path(path, rule, true, to_skia_transform(self.transform));
+            next.mask_mut()
+                .fill_path(path, rule, true, to_skia_transform(self.transform));
         }
 
         let w = self.width as i32;
@@ -569,7 +518,7 @@ impl RasterSurface {
         let mut max_x = 0i32;
         let mut max_y = 0i32;
         {
-            let data = next.data_mut();
+            let data = next.mask_mut().data_mut();
             for y in 0..h {
                 let row = (y as usize) * (w as usize);
                 if y < ct || y >= cb {
@@ -602,7 +551,7 @@ impl RasterSurface {
                 let dy = ey - sy;
                 let len_sq = dx * dx + dy * dy;
                 if len_sq > 1e-12 {
-                    let data = next.data_mut();
+                    let data = next.mask_mut().data_mut();
                     for y in min_y..max_y {
                         let row = (y as usize) * (w as usize);
                         for x in min_x..max_x {
@@ -627,6 +576,7 @@ impl RasterSurface {
         } else {
             [0, 0, 0, 0]
         };
+        Ok(())
     }
 
     pub fn blend_pixel(
@@ -725,9 +675,9 @@ impl RasterSurface {
         height: f64,
         rgba: [u8; 4],
         alpha_scale: f64,
-    ) {
+    ) -> Result<(), RasterError> {
         if width == 0.0 || height == 0.0 || alpha_scale <= 0.0 || rgba[3] == 0 {
-            return;
+            return Ok(());
         }
         let m = self.transform;
         let sa_base = (rgba[3] as f64 / 255.0) * alpha_scale;
@@ -762,7 +712,7 @@ impl RasterSurface {
                         }
                     }
                 }
-                return;
+                return Ok(());
             }
         }
         if let (Some(rect), true) = (
@@ -778,23 +728,30 @@ impl RasterSurface {
             paint.set_color(color_with_alpha(rgba, alpha_scale));
             paint.anti_alias = true;
             paint.blend_mode = to_skia_blend(self.style.blend);
-            let mask = self.effective_mask();
+            let mask = self.effective_mask()?;
             self.pixmap.fill_rect(
                 rect,
                 &paint,
                 to_skia_transform(self.transform),
-                mask.as_ref(),
+                mask.as_ref().map(|m| m.as_mask()),
             );
-            return;
+            return Ok(());
         }
         if let Some(path) = rect_to_skia_path(x, y, width, height) {
-            self.fill_skia_path(&path, rgba, false, alpha_scale);
+            self.fill_skia_path(&path, rgba, false, alpha_scale)?;
         }
+        Ok(())
     }
 
-    pub fn fill_skia_path(&mut self, path: &Path, rgba: [u8; 4], even_odd: bool, alpha_scale: f64) {
+    pub fn fill_skia_path(
+        &mut self,
+        path: &Path,
+        rgba: [u8; 4],
+        even_odd: bool,
+        alpha_scale: f64,
+    ) -> Result<(), RasterError> {
         if alpha_scale <= 0.0 || rgba[3] == 0 {
-            return;
+            return Ok(());
         }
         let rule = if even_odd {
             FillRule::EvenOdd
@@ -803,10 +760,10 @@ impl RasterSurface {
         };
         if self.style.blend == BlendMode::Color {
             // Exact W3C/PDF Color blend via coverage mask + blend_pixel.
-            let Some(mut mask) = Mask::new(self.width, self.height) else {
-                return;
-            };
-            mask.fill_path(path, rule, true, to_skia_transform(self.transform));
+            let mut mask =
+                TrackedMask::new(self.width, self.height, self.tracker.as_ref(), "color-mask")?;
+            mask.mask_mut()
+                .fill_path(path, rule, true, to_skia_transform(self.transform));
             let sa_base = (rgba[3] as f64 / 255.0) * alpha_scale;
             let [l, t, r, b] = self.clip_rect;
             let w = self.width as usize;
@@ -829,20 +786,21 @@ impl RasterSurface {
                     }
                 }
             }
-            return;
+            return Ok(());
         }
         let mut paint = Paint::default();
         paint.set_color(color_with_alpha(rgba, alpha_scale));
         paint.anti_alias = true;
         paint.blend_mode = to_skia_blend(self.style.blend);
-        let mask = self.effective_mask();
+        let mask = self.effective_mask()?;
         self.pixmap.fill_path(
             path,
             &paint,
             rule,
             to_skia_transform(self.transform),
-            mask.as_ref(),
+            mask.as_ref().map(|m| m.as_mask()),
         );
+        Ok(())
     }
 
     pub fn stroke_skia_path(
@@ -853,12 +811,12 @@ impl RasterSurface {
         alpha_scale: f64,
         device_offset_x: f64,
         device_offset_y: f64,
-    ) {
+    ) -> Result<(), RasterError> {
         if alpha_scale <= 0.0 || rgba[3] == 0 {
-            return;
+            return Ok(());
         }
         let Some(stroke) = self.build_stroke(line_width) else {
-            return;
+            return Ok(());
         };
         let mut m = self.transform;
         m.e += device_offset_x;
@@ -867,18 +825,25 @@ impl RasterSurface {
             if let Some(stroked) = path.stroke(&stroke, 1.0) {
                 let saved = self.transform;
                 self.transform = m;
-                self.fill_skia_path(&stroked, rgba, false, alpha_scale);
+                let res = self.fill_skia_path(&stroked, rgba, false, alpha_scale);
                 self.transform = saved;
+                res?;
             }
-            return;
+            return Ok(());
         }
         let mut paint = Paint::default();
         paint.set_color(color_with_alpha(rgba, alpha_scale));
         paint.anti_alias = true;
         paint.blend_mode = to_skia_blend(self.style.blend);
-        let mask = self.effective_mask();
-        self.pixmap
-            .stroke_path(path, &paint, &stroke, to_skia_transform(m), mask.as_ref());
+        let mask = self.effective_mask()?;
+        self.pixmap.stroke_path(
+            path,
+            &paint,
+            &stroke,
+            to_skia_transform(m),
+            mask.as_ref().map(|m| m.as_mask()),
+        );
+        Ok(())
     }
 
     pub fn apply_mask_transfer(&mut self, opts: MaskTransferOptions<'_>) {
@@ -933,7 +898,7 @@ impl RasterSurface {
         opacity: f64,
         composite: CompositeOp,
         blend: BlendMode,
-    ) {
+    ) -> Result<(), RasterError> {
         let op = opacity.clamp(0.0, 1.0);
         if matches!(composite, CompositeOp::SourceOver) && blend != BlendMode::Color {
             let paint = PixmapPaint {
@@ -941,23 +906,23 @@ impl RasterSurface {
                 blend_mode: to_skia_blend(blend),
                 quality: tiny_skia::FilterQuality::Nearest,
             };
-            let mask = self.effective_mask();
+            let mask = self.effective_mask()?;
             self.pixmap.draw_pixmap(
                 0,
                 0,
                 source.pixmap.as_ref(),
                 &paint,
                 Transform::identity(),
-                mask.as_ref(),
+                mask.as_ref().map(|m| m.as_mask()),
             );
-            return;
+            return Ok(());
         }
         let left = self.clip_rect[0].max(0);
         let top = self.clip_rect[1].max(0);
         let right = self.clip_rect[2].min(self.width as i32).min(source.width as i32);
         let bottom = self.clip_rect[3].min(self.height as i32).min(source.height as i32);
         if right <= left || bottom <= top {
-            return;
+            return Ok(());
         }
         let sw = source.width as usize;
         let src = source.pixmap.data();
@@ -985,6 +950,7 @@ impl RasterSurface {
                 self.blend_pixel(x, y, sr, sg, sb, sa, blend, composite);
             }
         }
+        Ok(())
     }
 
     pub fn export_straight_rgba(&self) -> Vec<u8> {

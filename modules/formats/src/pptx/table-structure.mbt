@@ -84,7 +84,6 @@ fn Session::prepare_table(
   changes : Array[@xml.SourceChange],
   identity : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   unsupported_code~ : String = "protected-content",
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let (candidate, edit) = self.prepare(original, changes)
@@ -92,7 +91,7 @@ fn Session::prepare_table(
   guard object.table is Some(_) else {
     @failure.reject(unsupported_code, object.diagnostic)
   }
-  let fit = object.table_fit_changes(probe, profile)
+  let fit = object.table_fit_changes(probe)
   if fit.is_empty() {
     return (candidate, edit)
   }
@@ -145,7 +144,6 @@ fn Session::edit_table_structure(
   self : Session,
   operation : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard [
     "insertRowBefore", "insertRowAfter", "deleteRow", "insertColumnBefore", "insertColumnAfter",
@@ -168,13 +166,7 @@ fn Session::edit_table_structure(
   let range = table.range(self.selection)
   self.check_table_operation(object, range, operation)
   if operation == "merge" || operation == "unmerge" {
-    return self.merge_table_cells(
-      object,
-      range,
-      operation == "unmerge",
-      probe,
-      profile,
-    )
+    return self.merge_table_cells(object, range, operation == "unmerge", probe)
   }
   let (original, edits) = self.table_structure_source(object)
   let object = original.object(object.id)
@@ -207,7 +199,6 @@ fn Session::edit_table_structure(
         focus: 0,
       },
       probe~,
-      profile~,
     )
     return self.query()
   }
@@ -334,7 +325,6 @@ fn Session::edit_table_structure(
     changes,
     object.id,
     probe,
-    profile,
   )
   let table = candidate.object(object.id).table.unwrap()
   let offset = if self.selection.mode == "text" {
@@ -364,7 +354,6 @@ fn Session::edit_table_structure(
     edits,
     { ..self.selection, anchor: offset, focus, },
     probe~,
-    profile~,
   )
   self.query()
 }

@@ -136,7 +136,6 @@ test "P40.2 OCR inverse transforms rotation, CropBox, UserUnit, and image coordS
         ]),
       ],
       probe,
-      Map([]),
     )
     assert_eq(res.acceptedCount, 1)
     assert_eq(res.droppedDuplicates, 0)
@@ -169,7 +168,6 @@ test "P40.2 OCR inverse transforms rotation, CropBox, UserUnit, and image coordS
         ),
       ],
       probe,
-      Map([]),
     )
     assert_eq(res_img.acceptedCount, 1)
     let scaled_item = session.ocrLayers[page.id].items[0]
@@ -199,25 +197,17 @@ test "P40.2 OCR search, selection, copy, structured blocks, HTML/MD export, and 
       p40_make_item(page_id, "First line", 0, [20, 20, 140, 20, 140, 40, 20, 40]),
     ],
     probe,
-    Map([]),
   )
   assert_eq(res.acceptedCount, 2)
   assert_eq(session.revision, 0)
   assert_eq(session.stateId, 0)
   // Search follows reading order.
-  let hits = session.search(
-    0,
-    page_id,
-    "line",
-    probe,
-    Map([]),
-    match_case=false,
-  )
+  let hits = session.search(0, page_id, "line", probe, match_case=false)
   assert_eq(hits.hits.length(), 2)
   assert_true(hits.hits[0].start < hits.hits[1].start)
   // Selection & copy via render display.
   let images = @layout.Images::new()
-  let (display, _) = session.retain_display(0, page_id, probe, Map([]), images)
+  let (display, _) = session.retain_display(0, page_id, probe, images)
   assert_eq(display.text, "First line\nSecond line")
   ignore(session.select_text(display.id, 0, 10))
   assert_eq(session.selected_text(display.id), "First line")
@@ -233,30 +223,18 @@ test "P40.2 OCR search, selection, copy, structured blocks, HTML/MD export, and 
   assert_true(joined_blocks.contains("First line"))
   assert_true(joined_blocks.contains("Second line"))
   // HTML & Markdown export include OCR text.
-  let (html_bytes, _) = session.export_text(
-    0,
-    [page_id],
-    "html",
-    probe,
-    Map([]),
-  )
+  let (html_bytes, _) = session.export_text(0, [page_id], "html", probe)
   let html = @utf8.decode_lossy(html_bytes)
   assert_true(html.contains("First line"))
   assert_true(html.contains("Second line"))
-  let (md_bytes, _) = session.export_text(
-    0,
-    [page_id],
-    "markdown",
-    probe,
-    Map([]),
-  )
+  let (md_bytes, _) = session.export_text(0, [page_id], "markdown", probe)
   let md = @utf8.decode_lossy(md_bytes)
   assert_true(md.contains("First line"))
   assert_true(md.contains("Second line"))
   // Clear removes OCR layer and restores empty text.
   assert_eq(session.clear_ocr_layer(0, page_id=Some(page_id)), 1)
   assert_eq(session.ocr_item_count(page_id), 0)
-  let after_clear = session.search(0, page_id, "First", probe, Map([]))
+  let after_clear = session.search(0, page_id, "First", probe)
   assert_eq(after_clear.hits.length(), 0)
 }
 
@@ -268,7 +246,7 @@ test "P40.2 OCR deduplicates items overlapping existing native spans" {
   let probe = @layout.TextProbe::new()
   defer probe.close()
   let page_id = session.pages[0].id
-  let native_text = session.extract(0, page_id, probe, Map([]))
+  let native_text = session.extract(0, page_id, probe)
   assert_true(native_text.text.contains("Alpha Beta"))
   // Find bounding box of "Alpha Beta" from native spans.
   let mut min_x = 1.0e9
@@ -305,7 +283,6 @@ test "P40.2 OCR deduplicates items overlapping existing native spans" {
       ]),
     ],
     probe,
-    Map([]),
   )
   assert_eq(res.droppedDuplicates, 1)
   assert_eq(res.acceptedCount, 1)
@@ -314,17 +291,10 @@ test "P40.2 OCR deduplicates items overlapping existing native spans" {
     page_id,
     "Alpha Beta",
     probe,
-    Map([]),
     match_case=false,
   )
   assert_eq(hits_alpha.hits.length(), 1)
-  let hits_note = session.search(
-    0,
-    page_id,
-    "Scanned stamp note",
-    probe,
-    Map([]),
-  )
+  let hits_note = session.search(0, page_id, "Scanned stamp note", probe)
   assert_eq(hits_note.hits.length(), 1)
 }
 
@@ -345,7 +315,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
         page_id,
         [p40_make_item(page_id, "bad", 0, [nan, 0, 10, 0, 10, 10, 0, 10])],
         probe,
-        Map([]),
       ),
     )
   })
@@ -356,7 +325,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
         page_id,
         [p40_make_item(page_id, "bad", 0, [0, 0, inf, 0, 10, 10, 0, 10])],
         probe,
-        Map([]),
       ),
     )
   })
@@ -367,7 +335,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
         page_id,
         [p40_make_item(page_id, "bad", 0, [10, 10, 50, 10, 50, 10, 10, 10])],
         probe,
-        Map([]),
       ),
     )
   })
@@ -378,7 +345,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
         page_id,
         [p40_make_item(page_id, "bad", 0, [190, 10, 250, 10, 250, 30, 190, 30])],
         probe,
-        Map([]),
       ),
     )
   })
@@ -399,7 +365,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
           ),
         ],
         probe,
-        Map([]),
       ),
     )
   })
@@ -420,7 +385,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
           ),
         ],
         probe,
-        Map([]),
       ),
     )
   })
@@ -439,12 +403,11 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
           ),
         ],
         probe,
-        Map([]),
       ),
     )
   })
   p40_expect_failure("Stale revision", "stale-revision", () => {
-    ignore(session.apply_ocr_layer(9, page_id, [], probe, Map([])))
+    ignore(session.apply_ocr_layer(9, page_id, [], probe))
   })
   p40_expect_failure("Wrong pageId", "invalid-page", () => {
     ignore(
@@ -453,7 +416,6 @@ test "P40.2 OCR validates coordinates, confidence, budgets, revision, and signed
         page_id,
         [p40_make_item("999:0", "bad", 0, [10, 10, 50, 10, 50, 30, 10, 30])],
         probe,
-        Map([]),
       ),
     )
   })
@@ -494,7 +456,6 @@ test "P40.2 exportSearchablePdf preserves classic and xref-stream structure, Uni
           ]),
         ],
         probe,
-        Map([]),
       ),
     )
     let exported = session.export_searchable_pdf(0)
@@ -513,7 +474,7 @@ test "P40.2 exportSearchablePdf preserves classic and xref-stream structure, Uni
     let reopened = PdfSession::open(exported.bytes, PdfBudget::default())
     defer reopened.close()
     assert_eq(reopened.pages[0].rotate, 90)
-    let extracted = reopened.extract(0, reopened.pages[0].id, probe, Map([]))
+    let extracted = reopened.extract(0, reopened.pages[0].id, probe)
     assert_true(extracted.text.contains("Invoice 42"))
     assert_true(extracted.text.contains("中文测试"))
   }
@@ -532,14 +493,12 @@ test "P40.2 exportSearchablePdf preserves classic and xref-stream structure, Uni
         ]),
       ],
       probe,
-      Map([]),
     ),
   )
   let preview = plain_session.preview_redaction(
     0,
     [{ page: plain_page, x: 10, y: 10, width: 120, height: 30, }],
     probe,
-    Map([]),
   )
   assert_true(
     preview.affected.any(a => a.kind == "ocr-text"),
@@ -549,7 +508,7 @@ test "P40.2 exportSearchablePdf preserves classic and xref-stream structure, Uni
   let reopened_plain = PdfSession::open(searchable.bytes, PdfBudget::default())
   defer reopened_plain.close()
   assert_true(
-    reopened_plain.extract(0, reopened_plain.pages[0].id, probe, Map([])).text.contains(
+    reopened_plain.extract(0, reopened_plain.pages[0].id, probe).text.contains(
       "Secret OCR 99",
     ),
   )
@@ -565,12 +524,11 @@ test "P40.2 exportSearchablePdf preserves classic and xref-stream structure, Uni
       },
     ],
     probe,
-    Map([]),
   )
   let clean = PdfSession::open(redacted_bytes, PdfBudget::default())
   defer clean.close()
-  let clean_text = clean.extract(0, clean.pages[0].id, probe, Map([]))
+  let clean_text = clean.extract(0, clean.pages[0].id, probe)
   assert_true(!clean_text.text.contains("Secret OCR 99"))
-  let clean_hits = clean.search(0, clean.pages[0].id, "Secret", probe, Map([]))
+  let clean_hits = clean.search(0, clean.pages[0].id, "Secret", probe)
   assert_eq(clean_hits.hits.length(), 0)
 }

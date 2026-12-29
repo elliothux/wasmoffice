@@ -92,7 +92,6 @@ export class SpreadsheetSlicerPointer {
         additive: gesture.additive,
         commit,
       },
-      profile: this.host.current().profile,
     });
     if (gesture.cancelled || this.signal.aborted) return;
     if (result.query) this.host.assign(result.query);

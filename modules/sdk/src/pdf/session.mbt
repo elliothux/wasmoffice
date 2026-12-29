@@ -51,9 +51,8 @@ pub fn PdfSession::extract_text(
   self : PdfSession,
   page? : Int32,
   page_id? : String,
-  profile~ : Map[String, String] = Map([]),
 ) -> String raise @failure.Failure {
-  self.inner.extract_text(page?, page_id?, profile~)
+  self.inner.extract_text(page?, page_id?)
 }
 
 ///|
@@ -63,9 +62,8 @@ pub fn PdfSession::search(
   page? : Int32,
   page_id? : String,
   match_case~ : Bool = true,
-  profile~ : Map[String, String] = Map([]),
 ) -> Json raise @failure.Failure {
-  self.inner.search(query, page?, page_id?, match_case~, profile~)
+  self.inner.search(query, page?, page_id?, match_case~)
 }
 
 ///|

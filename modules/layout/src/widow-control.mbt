@@ -46,7 +46,6 @@ fn Pagination::widow_breaks(
   measured : Array[MeasuredLine],
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> Map[Int32, Bool] raise @failure.Failure {
   let breaks : Map[Int32, Bool] = Map([])
   if !paragraph.widowControl || measured.any(item => item.line.y < 0) {
@@ -89,14 +88,13 @@ fn Pagination::widow_breaks(
           self.square_lines(
             probe,
             paragraph,
-            profile,
             offset,
             true,
             startPage=page_index + 1,
             startY=next.top,
           ).lines
         } else {
-          cache.lines(probe, paragraph, profile, next_width, startOffset=offset)
+          cache.lines(probe, paragraph, next_width, startOffset=offset)
         }
         lines
         .filter(item => !item.line.caretOnly)

@@ -103,7 +103,6 @@ fn column_width_for_position(
   flow : @layout.Flow,
   position : Position,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Double raise @failure.Failure {
   let (page, columns) = page_area_for_position(flow, position)
@@ -118,7 +117,6 @@ fn column_width_for_position(
     @layout.paginate(
       probe,
       flow,
-      profile,
       images.unwrap_or_else(() => @layout.Images::new()),
     ),
     position,
@@ -130,14 +128,7 @@ fn table_column_width(
   flow : @layout.Flow,
   table : @layout.Table,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Double raise @failure.Failure {
-  column_width_for_position(
-    flow,
-    table_start_position(table),
-    probe,
-    profile,
-    images,
-  )
+  column_width_for_position(flow, table_start_position(table), probe, images)
 }

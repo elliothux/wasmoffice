@@ -266,7 +266,6 @@ pub fn Session::replace(
   revision : Int32,
   text : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   candidate_id~ : Int32? = None,
   input_group~ : Int32? = None,
 ) -> Json raise @failure.Failure {
@@ -312,7 +311,7 @@ pub fn Session::replace(
   let prepared = if changes.is_empty() {
     None
   } else {
-    Some(self.prepare_fitted(original, changes, [object.id], probe, profile))
+    Some(self.prepare_fitted(original, changes, [object.id], probe))
   }
   if candidate is Some(candidate) {
     self.candidate = Some({
@@ -328,7 +327,6 @@ pub fn Session::replace(
       edit,
       after,
       probe~,
-      profile~,
       input_group=if single_cell { input_group } else { None },
     )
   } else {
@@ -344,7 +342,6 @@ pub fn Session::delete(
   revision : Int32,
   backward : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -374,9 +371,8 @@ pub fn Session::delete(
       changes,
       [object.id],
       probe,
-      profile,
     )
-    self.commit(slide, edit, after, probe~, profile~)
+    self.commit(slide, edit, after, probe~)
   } else {
     self.selection = after
     self.input_group = None

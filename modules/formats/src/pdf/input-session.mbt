@@ -17,7 +17,6 @@ fn PdfSession::build_display(
   self : PdfSession,
   id : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   extract~ : Bool = false,
   search_only~ : Bool = false,
@@ -42,7 +41,6 @@ fn PdfSession::build_display(
         self.interpret_display(
           id,
           supplied,
-          profile,
           images,
           extract~,
           search_only~,
@@ -60,7 +58,6 @@ fn PdfSession::build_display(
   self.interpret_display(
     id,
     supplied,
-    profile,
     images,
     extract~,
     search_only~,
@@ -75,7 +72,6 @@ fn PdfSession::interpret_display(
   self : PdfSession,
   id : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   extract~ : Bool,
   search_only~ : Bool = false,
@@ -92,10 +88,8 @@ fn PdfSession::interpret_display(
     !defer_flate_decode &&
     !self.ocrLayers.contains(id) &&
     !@pdfcore.sdk_active()
-  if cacheable &&
-    self.baseDisplay is Some(base) &&
-    base.matches(page, supplied, profile) {
-    let context = base.context.fork_base(page, supplied, profile)
+  if cacheable && self.baseDisplay is Some(base) && base.matches(page, supplied) {
+    let context = base.context.fork_base(page, supplied)
     let (steps, decodedBytes) = base.headroom
     let budget = { ..self.budget, steps, decodedBytes, }
     let display = Some(
@@ -133,7 +127,7 @@ fn PdfSession::interpret_display(
         page,
         probe,
         supplied,
-        profile,
+        font_epoch: supplied.font_epoch(),
         images,
         commands: [],
         diagnostics: [],
@@ -280,7 +274,7 @@ fn PdfSession::interpret_display(
           response: None,
           extraction: None,
           sources: [],
-          profile: profile.copy(),
+          font_epoch: supplied.font_epoch(),
           supplied_fonts: "",
           resources: images,
           imageBytes: 0,
@@ -311,9 +305,7 @@ fn PdfSession::interpret_display(
         }
       }
       if cacheable && context.displayComplete {
-        next_base.val = Some(
-          (context.fork_base(page, supplied, profile), state),
-        )
+        next_base.val = Some((context.fork_base(page, supplied), state))
       }
       context.finish_page_display(state, check_source)
     },
@@ -390,7 +382,7 @@ fn ContentContext::finish_page_display(
     response: None,
     extraction: context.extraction,
     sources: context.sources,
-    profile: context.profile.copy(),
+    font_epoch: context.font_epoch,
     supplied_fonts: Json(context.supplied.font_info()).stringify(),
     resources: context.images,
     imageBytes,
@@ -428,13 +420,13 @@ fn PdfSession::retain_display(
   revision : Int32,
   page : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   activate~ : Bool = true,
   reuse~ : Bool = false,
 ) -> (PageDisplay, Bool) raise @failure.Failure {
   self.check(revision)
   let fonts = Json(supplied.font_info()).stringify()
+  let font_epoch = supplied.font_epoch()
   let cached = self.views
     .values()
     .find_first(view => {
@@ -442,8 +434,7 @@ fn PdfSession::retain_display(
       view.page == page &&
       view.revision == revision &&
       view.supplied_fonts == fonts &&
-      profile.length() == view.profile.length() &&
-      profile.iter().all(pair => view.profile.get(pair.0) == Some(pair.1))
+      view.font_epoch == font_epoch
     })
   if reuse {
     if cached is Some(view) {
@@ -460,7 +451,7 @@ fn PdfSession::retain_display(
     @failure.reject("limit-exceeded", "PDF drawing identity exhausted")
   }
   let candidate = cached.unwrap_or_else(() => {
-    self.build_display(page, supplied, profile, temporary, retain_base=true)
+    self.build_display(page, supplied, temporary, retain_base=true)
   })
   errdefer (if cached is None { candidate.probe.close() })
   let mut retained : Int64 = candidate.imageBytes.to_int64()
@@ -542,7 +533,6 @@ pub fn PdfSession::render_response(
   revision : Int32,
   page : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
   activate~ : Bool = true,
   reuse~ : Bool = false,
@@ -553,7 +543,6 @@ pub fn PdfSession::render_response(
     revision,
     page,
     supplied,
-    profile,
     images,
     activate~,
     reuse~,
@@ -624,7 +613,6 @@ pub fn PdfSession::extract(
   revision : Int32,
   page : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> PdfText raise @failure.Failure {
   self.check(revision)
   if self.display is Some(display) &&
@@ -632,12 +620,7 @@ pub fn PdfSession::extract(
     display.revision == revision {
     return text_result(display)
   }
-  let display = self.build_display(
-    page,
-    supplied,
-    profile,
-    @layout.Images::new(),
-  )
+  let display = self.build_display(page, supplied, @layout.Images::new())
   let result = text_result(display)
   display.probe.close()
   result

@@ -7,7 +7,6 @@ export async function preparePdfOutputImages(
   client: PdfClient,
   revision: number,
   pages: readonly string[],
-  profile: Record<string, string>,
   requireComplete = true,
 ): Promise<void> {
   if (
@@ -21,7 +20,6 @@ export async function preparePdfOutputImages(
       operation: "renderPdfPage",
       revision,
       page,
-      profile,
       activate: false,
       reuse: true,
     });

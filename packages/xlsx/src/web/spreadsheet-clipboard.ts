@@ -156,14 +156,12 @@ export async function copySpreadsheetDrawing(
   client: XlsxClient,
   state: XlsxQuery,
   objectId: string,
-  profile: Record<string, string>,
 ): Promise<void> {
   const copied = await client.execute({
     operation: "captureDrawingXlsx",
     revision: state.revision,
     sheet: state.sheet,
     objectId: objectId,
-    profile: profile,
   });
   await navigator.clipboard.write([
     new ClipboardItem({
@@ -180,7 +178,6 @@ export async function copySpreadsheetDrawing(
 export async function pasteSpreadsheetDrawing(
   client: XlsxClient,
   state: XlsxQuery,
-  profile: Record<string, string>,
   closed: () => boolean,
   prepare: (fragment: string) => Promise<void>,
 ): Promise<XlsxQuery> {
@@ -202,7 +199,6 @@ export async function pasteSpreadsheetDrawing(
       revision: state.revision,
       sheet: state.sheet,
       fragment: fragment,
-      profile: profile,
     });
   }
   const blob = await item.getType(drawingCutMime);
@@ -240,7 +236,6 @@ export async function pasteSpreadsheetDrawing(
 export async function pasteSpreadsheetCells(
   client: XlsxClient,
   state: XlsxQuery,
-  profile: Record<string, string>,
   mode: XlsxPasteMode,
   transpose: boolean,
   acceptWarnings: boolean,
@@ -300,7 +295,6 @@ export async function pasteSpreadsheetCells(
         merges: cells.merges,
       },
       state.formatting,
-      profile,
     );
   return client.execute({
     operation: "pasteXlsxCells",

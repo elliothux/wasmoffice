@@ -11,7 +11,7 @@ String _defaultLibraryName() {
   return 'libwasmoffice_native.so';
 }
 
-/// Thread/isolate-local native engine handle enforcing ABI 19 and SDK version 0.0.5.
+/// Thread/isolate-local native engine handle enforcing ABI 20 and SDK version 0.0.6.
 class WasmOfficeEngine {
   WasmOfficeEngine._(this._bindings, this.abiVersion, this.sdkVersion);
 
@@ -96,6 +96,112 @@ class WasmOfficeEngine {
       rethrow;
     }
   }
+}
+
+/// Individual resource request entry inside an ABI 20 Pull `pending` envelope.
+class FontPendingRequest {
+  const FontPendingRequest({
+    required this.requestId,
+    required this.operationId,
+    required this.sourceKey,
+    required this.fileId,
+    this.sfntKey,
+    this.offset,
+    this.length,
+    required this.stage,
+  });
+
+  final int requestId;
+  final int operationId;
+  final String sourceKey;
+  final String fileId;
+  final String? sfntKey;
+  final int? offset;
+  final int? length;
+  final String stage;
+
+  factory FontPendingRequest.fromJson(Map<String, Object?> json) {
+    final requestId = json['requestId'];
+    final operationId = json['operationId'];
+    final sourceKey = json['sourceKey'];
+    final fileId = json['fileId'];
+    final sfntKey = json['sfntKey'];
+    final offset = json['offset'];
+    final length = json['length'];
+    final stage = json['stage'];
+    if (requestId is! int ||
+        operationId is! int ||
+        sourceKey is! String ||
+        fileId is! String ||
+        (sfntKey != null && sfntKey is! String) ||
+        (offset != null && (offset is! int || offset < 0)) ||
+        (length != null && (length is! int || length < 0)) ||
+        stage is! String) {
+      throw WasmOfficeException('internal', 'invalid-pending-envelope', 'Invalid pending font request item');
+    }
+    return FontPendingRequest(
+      requestId: requestId,
+      operationId: operationId,
+      sourceKey: sourceKey,
+      fileId: fileId,
+      sfntKey: sfntKey as String?,
+      offset: offset as int?,
+      length: length as int?,
+      stage: stage,
+    );
+  }
+}
+
+/// ABI 20 Pull suspension payload returned as `{"ok":false,"pending":{...}}`.
+class FontPendingEnvelope {
+  const FontPendingEnvelope({
+    required this.operationId,
+    required this.commitPhase,
+    required this.catalogEpoch,
+    required this.requests,
+  });
+
+  final int operationId;
+  final String commitPhase;
+  final int catalogEpoch;
+  final List<FontPendingRequest> requests;
+
+  factory FontPendingEnvelope.fromJson(Map<String, Object?> json) {
+    final operationId = json['operationId'];
+    final commitPhase = json['commitPhase'];
+    final catalogEpoch = json['catalogEpoch'];
+    final rawReqs = json['requests'];
+    if (operationId is! int ||
+        (commitPhase != 'pre-commit' && commitPhase != 'post-commit-view') ||
+        catalogEpoch is! int ||
+        rawReqs is! List<Object?>) {
+      throw WasmOfficeException('internal', 'invalid-pending-envelope', 'Invalid ABI 20 pending envelope');
+    }
+    final requests = <FontPendingRequest>[
+      for (final item in rawReqs)
+        if (item is Map<String, Object?>)
+          FontPendingRequest.fromJson(item)
+        else
+          throw WasmOfficeException('internal', 'invalid-pending-envelope', 'Invalid pending font request entry'),
+    ];
+    return FontPendingEnvelope(
+      operationId: operationId,
+      commitPhase: commitPhase as String,
+      catalogEpoch: catalogEpoch,
+      requests: requests,
+    );
+  }
+}
+
+/// Exception thrown by [WasmOfficeSession.callJson] when the runtime pauses for Pull font resources.
+class FontPendingException implements Exception {
+  const FontPendingException(this.pending);
+
+  final FontPendingEnvelope pending;
+
+  @override
+  String toString() =>
+      '[font:pending] operation ${pending.operationId} paused in ${pending.commitPhase} (${pending.requests.length} requests)';
 }
 
 /// Isolated native document session implementing [Finalizable] with explicit [dispose].
@@ -213,13 +319,17 @@ class WasmOfficeSession implements Finalizable {
     if (decoded['ok'] == true) {
       return _hydrateDomains(decoded['value']);
     }
+    final pending = decoded['pending'];
+    if (decoded['ok'] == false && pending is Map<String, Object?>) {
+      throw FontPendingException(FontPendingEnvelope.fromJson(pending));
+    }
     final err = decoded['error'];
     if (err is Map<String, Object?>) {
       final code = err['code'] is String ? err['code']! as String : 'internal';
       final msg = err['message'] is String ? err['message']! as String : 'Bridge operation failed';
       return throw WasmOfficeException('input', code, msg);
     }
-    throw WasmOfficeException('internal', 'invalid-bridge-envelope', 'Bridge response missing ok/error');
+    throw WasmOfficeException('internal', 'invalid-bridge-envelope', 'Bridge response missing ok/error/pending');
   }
 
   /// Opens an in-memory document into this session using default format budgets.
@@ -355,6 +465,71 @@ class WasmOfficeSession implements Finalizable {
       _bindings.freeNative(owned);
       _bindings.freeNative(found);
     }
+  }
+
+  /// Registers a v1 `fonts.manifest.json` catalog source on this session.
+  Object? setFontCatalog({
+    required String sourceKey,
+    required String kind,
+    required String manifestJson,
+    String? trust,
+  }) {
+    final req = <String, Object?>{
+      'operation': 'setFontCatalog',
+      'sourceKey': sourceKey,
+      'kind': kind,
+      'manifestJson': manifestJson,
+    };
+    if (trust != null && trust.isNotEmpty) req['trust'] = trust;
+    return callJson(req);
+  }
+
+  /// Updates font resolution policy and optional elastic budget overrides.
+  Object? setFontPolicy(Map<String, Object?> policy) {
+    return callJson(<String, Object?>{
+      ...policy,
+      'operation': 'setFontPolicy',
+    });
+  }
+
+  /// Returns the current font catalog and residency snapshot.
+  Object? getFontSnapshot() => callJson(const {'operation': 'getFontSnapshot'});
+
+  /// Supplies fetched bytes or an `"unavailable"` status for a pending Pull request.
+  Object? supplyFontResource({
+    required int operationId,
+    required int requestId,
+    required String status,
+    Uint8List? bytes,
+    String? reason,
+  }) {
+    final req = <String, Object?>{
+      'operation': 'supplyFontResource',
+      'operationId': operationId,
+      'requestId': requestId,
+      'status': status,
+    };
+    final attachments = <Uint8List>[];
+    if (bytes != null) {
+      req['bytes'] = 0;
+      attachments.add(bytes);
+    }
+    if (reason != null && reason.isNotEmpty) req['reason'] = reason;
+    return callJson(req, attachments: attachments);
+  }
+
+  /// Resumes a suspended Pull operation. Returns a [FontPendingEnvelope] when another round is required.
+  Object? resumeFontOperation(int operationId) {
+    try {
+      return callJson({'operation': 'resumeFontOperation', 'operationId': operationId});
+    } on FontPendingException catch (e) {
+      return e.pending;
+    }
+  }
+
+  /// Cancels an active Pull operation on this session.
+  Object? cancelFontOperation(int operationId) {
+    return callJson({'operation': 'cancelFontOperation', 'operationId': operationId});
   }
 
   /// Deterministically closes and frees the native context and detaches its [NativeFinalizer].

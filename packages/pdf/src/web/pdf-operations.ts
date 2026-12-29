@@ -76,11 +76,7 @@ export async function savePdfOutput(
   );
 }
 
-export function createPdfOperations(
-  client: PdfClient,
-  profile: Record<string, string>,
-  host: PdfOperationHost,
-) {
+export function createPdfOperations(client: PdfClient, host: PdfOperationHost) {
   return {
     saveEncryptedPdf(options: PdfEncryptionOptions): Promise<EditorOutput> {
       host.checkDraft();
@@ -129,7 +125,7 @@ export function createPdfOperations(
       host.checkDraft();
       return host.enqueue(async () => {
         const revision = host.state().revision;
-        await preparePdfOutputImages(client, revision, pages, profile);
+        await preparePdfOutputImages(client, revision, pages);
         const limits =
           budget ??
           (await client.execute({ operation: "defaultPdfOfficeBudget" }));
@@ -140,7 +136,6 @@ export function createPdfOperations(
           pages,
           acceptLoss,
           budget: limits,
-          profile: profile,
         });
         return {
           ...result,
@@ -161,13 +156,11 @@ export function createPdfOperations(
           client,
           revision,
           host.state().pages.map((page) => page.id),
-          profile,
         );
         const preview = await client.execute({
           operation: "previewPdfRedaction",
           revision,
           regions,
-          profile: profile,
         });
         const view = host.view();
         if (view.layout)
@@ -191,13 +184,11 @@ export function createPdfOperations(
           client,
           revision,
           host.state().pages.map((page) => page.id),
-          profile,
         );
         const result = await client.execute({
           operation: "exportPdfRedaction",
           revision,
           regions,
-          profile: profile,
         });
         return {
           output: host.output(result.revision, "pdf", result.bytes, false),
@@ -318,7 +309,6 @@ export function createPdfOperations(
           client,
           revision,
           pages,
-          profile,
           format,
           scale,
           outputBytes,
@@ -340,7 +330,6 @@ export function createPdfOperations(
           client,
           host.state().revision,
           pages,
-          profile,
           false,
         );
         const result = await client.execute({
@@ -348,7 +337,6 @@ export function createPdfOperations(
           revision: host.state().revision,
           pages,
           format,
-          profile: profile,
         });
         host.warnings(result.warnings);
         return {
@@ -537,7 +525,6 @@ export function createPdfOperations(
         revision,
         page: host.state().page,
         spec,
-        profile: profile,
       }));
     },
 
@@ -547,7 +534,7 @@ export function createPdfOperations(
     ): Promise<PdfQuery> {
       host.checkDraft();
       return host.commit((revision) =>
-        pdfFieldValueCommand(revision, field, value, profile),
+        pdfFieldValueCommand(revision, field, value),
       );
     },
 

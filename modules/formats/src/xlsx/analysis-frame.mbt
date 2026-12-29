@@ -8,9 +8,8 @@ pub fn Session::set_slicer_frame(
   anchor : String,
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
-  self.set_analysis_frame(revision, sheet, id, anchor, rect, probe, profile)
+  self.set_analysis_frame(revision, sheet, id, anchor, rect, probe)
 }
 
 ///|
@@ -23,7 +22,6 @@ pub fn Session::set_timeline_frame(
   anchor : String,
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.set_analysis_frame(
     revision,
@@ -32,7 +30,6 @@ pub fn Session::set_timeline_frame(
     anchor,
     rect,
     probe,
-    profile,
     timeline=true,
   )
 }
@@ -46,7 +43,6 @@ fn Session::set_analysis_frame(
   anchor : String,
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   timeline~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -57,7 +53,7 @@ fn Session::set_analysis_frame(
       "protected-content", "Analysis control worksheet is protected or hidden",
     )
   }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   check_picture_rect(anchor, rect, dimensions)
   let object = self
     .sheet_objects(current, dimensions)
@@ -136,7 +132,7 @@ fn Session::set_analysis_frame(
     .find_first(object => object.id == id)
     .unwrap()
   let painted : Array[@layout.PositionedPrimitive] = []
-  next.paint(painted, next.rect, probe, profile)
+  next.paint(painted, next.rect, probe)
   self.commit(
     self.sheets,
     self.workbook,
@@ -145,7 +141,7 @@ fn Session::set_analysis_frame(
     self.selection,
     parts~,
     drawing_selection=self.drawing_selection,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }

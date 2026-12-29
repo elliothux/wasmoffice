@@ -32,14 +32,13 @@ fn Session::prepare_fitted(
   changes : Array[@xml.SourceChange],
   ids : Array[String],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let prepared = self.prepare(original, changes)
   let mut refit = false
   for id in ids {
     let target = prepared.0.object(id)
     if target.table is Some(_) {
-      let fit = target.table_fit_changes(probe, profile)
+      let fit = target.table_fit_changes(probe)
       if !fit.is_empty() {
         refit = true
         let (document, _) = prepared.0.tree.document.edit_source(fit)
@@ -67,7 +66,7 @@ fn Session::prepare_fitted(
       continue
     }
     if target.body.fit == "resize" {
-      let geometry = resize_text_frame(target, probe, profile)
+      let geometry = resize_text_frame(target, probe)
       let before = original.object(id)
       let requested = resized_frame_changes(before, target.geometry.unwrap())
       for index = changes.length() - 1; index >= 0; index = index - 1 {
@@ -101,7 +100,6 @@ fn Session::prepare_fitted(
       target,
       target.geometry.unwrap(),
       probe,
-      profile,
       recalculate=true,
     )
     guard diagnostic.is_empty() else {
@@ -177,7 +175,6 @@ fn normal_fit_changes(
 fn derived_frame_changes(
   object : Object,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   if object.body.fit == "none" || object.paragraphs.is_empty() {
     return []
@@ -198,7 +195,6 @@ fn derived_frame_changes(
     let next = resize_text_frame(
       { ..object, read_only: "", parent: "", },
       probe,
-      profile,
     )
     return resized_frame_changes(object, next)
   }
@@ -206,7 +202,6 @@ fn derived_frame_changes(
     object,
     object.geometry.unwrap(),
     probe,
-    profile,
     recalculate=true,
   )
   guard diagnostic.is_empty() else {

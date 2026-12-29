@@ -8,6 +8,10 @@ import type { SceneRasterSource } from "@wasmoffice/wasm/abi/flat-scene";
 import { CanvasRenderer } from "./drawing.js";
 import { intersectsDamage, rasterPatchNodes } from "./drawing-damage.js";
 import { closeSurfaceBitmaps } from "./image.js";
+import {
+  canvasToImageBitmap,
+  canvasUnavailableError,
+} from "./canvas-context.js";
 import type {
   RasterCommand,
   RasterFrame,
@@ -103,7 +107,8 @@ class WorkerRaster {
         if (this.base.width !== width) this.base.width = width;
         if (this.base.height !== height) this.base.height = height;
         const target = this.base.getContext("2d");
-        if (!target) throw new Error("Static canvas is unavailable");
+        if (!target)
+          throw canvasUnavailableError("Static canvas is unavailable");
         target.resetTransform();
         target.clearRect(0, 0, width, height);
         target.setTransform(scale, 0, 0, scale, 0, 0);
@@ -128,7 +133,7 @@ class WorkerRaster {
     if (this.active.width !== width) this.active.width = width;
     if (this.active.height !== height) this.active.height = height;
     const target = this.active.getContext("2d");
-    if (!target) throw new Error("Active canvas is unavailable");
+    if (!target) throw canvasUnavailableError("Active canvas is unavailable");
     target.save();
     try {
       target.resetTransform();
@@ -168,15 +173,23 @@ class WorkerRaster {
     } finally {
       target.restore();
     }
-    return partial
-      ? createImageBitmap(
+    if (partial) {
+      try {
+        return await createImageBitmap(
           this.active,
           damage.x,
           damage.y,
           damage.width,
           damage.height,
-        )
-      : this.active.transferToImageBitmap();
+        );
+      } catch (cause) {
+        throw canvasUnavailableError(
+          "Scene raster bitmap transfer failed",
+          cause,
+        );
+      }
+    }
+    return canvasToImageBitmap(this.active);
   }
 
   dispose(): void {
@@ -222,6 +235,10 @@ export class WorkerRasters {
   execute(command: RasterCommand): Promise<ImageBitmap> | null {
     switch (command.operation) {
       case "attachSceneRaster":
+        if (typeof OffscreenCanvas !== "function")
+          throw canvasUnavailableError(
+            "OffscreenCanvas is unavailable in Worker",
+          );
         this.layers.set(
           command.id,
           new WorkerRaster(command.base, command.active),

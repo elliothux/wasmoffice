@@ -166,7 +166,6 @@ pub fn Session::paste_text_fragment(
   revision : Int32,
   fragment : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -261,13 +260,7 @@ pub fn Session::paste_text_fragment(
       xml: output.to_string(),
     },
   ]
-  let (slide, edit) = self.prepare_fitted(
-    original,
-    changes,
-    [object.id],
-    probe,
-    profile,
-  )
+  let (slide, edit) = self.prepare_fitted(original, changes, [object.id], probe)
   let target = slide.object(object.id)
   for index, expected in expected_tabs {
     guard expected is None ||
@@ -281,9 +274,9 @@ pub fn Session::paste_text_fragment(
     @failure.reject("protected-content", target.text_reason)
   }
   if target.table is Some(_) {
-    ignore(target.paint_table(probe, profile))
+    ignore(target.paint_table(probe))
   } else {
-    ignore(fit_text(target, target.geometry.unwrap(), probe, profile))
+    ignore(fit_text(target, target.geometry.unwrap(), probe))
   }
   let text = slide.object(object.id).text()
   let focus = @layout.grapheme_boundaries(text)
@@ -298,7 +291,6 @@ pub fn Session::paste_text_fragment(
     parts~,
     created_parts=created,
     probe~,
-    profile~,
   )
   self.query()
 }

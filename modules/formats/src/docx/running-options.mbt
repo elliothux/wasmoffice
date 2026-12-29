@@ -7,7 +7,6 @@ pub fn Session::set_running_options(
   first : Bool,
   even : Bool,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -118,7 +117,6 @@ pub fn Session::set_running_options(
     part_edits,
     created,
     probe~,
-    profile~,
     images~,
   )
 }
@@ -132,7 +130,6 @@ fn Session::commit_running(
   part_edits : Map[String, Array[@xml.Edit]],
   created : Map[String, @xml.Document],
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   refresh~ : (String, String, Int32)? = None,
   media~ : Map[String, Bytes] = self.media,
@@ -140,7 +137,7 @@ fn Session::commit_running(
 ) -> Json raise @failure.Failure {
   let view = { ..self, parts, media, document: Some(candidate), }
   let flow = view.flow_from(candidate)
-  let layout = @layout.paginate(probe, flow, profile, images)
+  let layout = @layout.paginate(probe, flow, images)
   ignore(view.page_positioned(layout, probe))
   if refresh is Some((part, variant, section)) {
     refresh_running_fields(

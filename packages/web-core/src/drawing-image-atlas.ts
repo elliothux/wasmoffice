@@ -1,4 +1,4 @@
-import type { Canvas2D } from "./canvas-context.js";
+import { tryCreateCanvas2D, type Canvas2D } from "./canvas-context.js";
 const slotSize = 5;
 const columns = 70;
 const rows = 40;
@@ -148,13 +148,14 @@ export class ImageSampleAtlas {
   }
 
   private createPage(): Page | undefined {
-    const canvas = new OffscreenCanvas(1, 1);
+    const created = tryCreateCanvas2D(1, 1);
+    if (!created) return;
+    const { canvas, context } = created;
     canvas.width = columns * slotSize;
     canvas.height = rows * slotSize;
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.imageSmoothingEnabled = false;
-    return { context, rows: new Map(), used: 0 };
+    const active = canvas.getContext("2d") ?? context;
+    active.imageSmoothingEnabled = false;
+    return { context: active, rows: new Map(), used: 0 };
   }
 }
 

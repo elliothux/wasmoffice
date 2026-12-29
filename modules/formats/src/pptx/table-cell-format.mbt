@@ -180,7 +180,6 @@ fn Session::format_table_cells(
   self : Session,
   change : ObjectEdit,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let original = self.current()
   let object = original.object(self.selection.object)
@@ -457,8 +456,7 @@ fn Session::format_table_cells(
     changes,
     object.id,
     probe,
-    profile,
   )
-  self.commit(candidate, edit, self.selection, probe~, profile~)
+  self.commit(candidate, edit, self.selection, probe~)
   self.query()
 }

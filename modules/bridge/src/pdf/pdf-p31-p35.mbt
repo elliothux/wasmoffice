@@ -525,7 +525,6 @@ fn pdf_page_geometry_index(
       revision,
       page_id,
       context.probe,
-      Map([]),
     ).objects catch {
       @failure.Failure(code~, ..) as err => {
         if is_fatal_geometry_error(code) {

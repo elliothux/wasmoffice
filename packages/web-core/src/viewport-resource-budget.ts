@@ -414,8 +414,20 @@ export class ViewportResourceBudget<TResource> {
   ): Promise<TResource> {
     const controller = new AbortController();
     const state = { page };
-    let tracked: InflightLoad<TResource> | undefined;
-    const promise = (async (): Promise<TResource> => {
+    const { promise, resolve, reject } = Promise.withResolvers<TResource>();
+    const tracked: InflightLoad<TResource> = {
+      key,
+      get page() {
+        return state.page;
+      },
+      set page(value: number) {
+        state.page = value;
+      },
+      controller,
+      promise,
+    };
+    this.inflight.set(key, tracked);
+    void (async () => {
       try {
         const loaded = await load(controller.signal);
         const size = validByteCount(loaded.bytes);
@@ -427,7 +439,7 @@ export class ViewportResourceBudget<TResource> {
           );
         }
         this.put(key, state.page, loaded.resource, size);
-        return loaded.resource;
+        resolve(loaded.resource);
       } catch (error: unknown) {
         if (!this.disposed && !isAbortError(error, controller.signal)) {
           const nextAttempts = (this.attempts.get(key) ?? 0) + 1;
@@ -442,25 +454,13 @@ export class ViewportResourceBudget<TResource> {
             timestamp: Date.now(),
           });
         }
-        throw error;
+        reject(error);
       } finally {
-        if (tracked && this.inflight.get(key) === tracked) {
+        if (this.inflight.get(key) === tracked) {
           this.inflight.delete(key);
         }
       }
     })();
-    tracked = {
-      key,
-      get page() {
-        return state.page;
-      },
-      set page(value: number) {
-        state.page = value;
-      },
-      controller,
-      promise,
-    };
-    this.inflight.set(key, tracked);
     return promise;
   }
 

@@ -39,7 +39,6 @@ export const PdfViewer = {
   async create(
     root: HTMLElement,
     client: PdfClient,
-    profile: Record<string, string> = {},
     signal?: AbortSignal,
   ): Promise<PdfViewer> {
     signal?.throwIfAborted();
@@ -47,7 +46,6 @@ export const PdfViewer = {
       client,
       await client.execute({ operation: "queryPdf" }),
       root,
-      profile,
     );
     try {
       await viewer.refresh(true);

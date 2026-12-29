@@ -1,5 +1,5 @@
 import { parentPort } from "node:worker_threads";
-import { DocumentError } from "@wasmoffice/wasm";
+import { DocumentError, type FontPolicyControlRequest } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import { readDocumentRanges } from "@wasmoffice/wasm/range-session";
 import {
@@ -22,7 +22,13 @@ import {
   type PdfCommand,
   type PdfSession,
 } from "@wasmoffice/pdf/core";
-import { loadBundledFonts, loadNodeModule } from "./assets.js";
+import { loadNodeModule } from "./assets.js";
+import {
+  clearPendingByteOutputs,
+  dispatchFontControl,
+  finalizeResumedByteOutput,
+  tryExecuteByteOutput,
+} from "./font-pull.js";
 import { assertValidByteBudget, maxNodeByteBudget } from "./io.js";
 import {
   renderTargetInWorker,
@@ -44,7 +50,58 @@ interface FontPayload {
   readonly bytes: Uint8Array;
 }
 
+type FontControlBypassMessage =
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
+      readonly action: "setFontCatalog";
+      readonly sessionId: number;
+      readonly sourceKey: string;
+      readonly sourceKind: string;
+      readonly trust?: string;
+      readonly manifestJson: string;
+    }
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
+      readonly action: "setFontPolicy";
+      readonly sessionId: number;
+      readonly policy: FontPolicyControlRequest;
+    }
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
+      readonly action: "getFontSnapshot";
+      readonly sessionId: number;
+    }
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
+      readonly action: "supplyFontResource";
+      readonly sessionId: number;
+      readonly operationId: number;
+      readonly requestId: number;
+      readonly status: "supplied" | "unavailable" | "cancelled";
+      readonly bytes?: Uint8Array;
+      readonly reason?: string;
+    }
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
+      readonly action: "cancelFontOperation";
+      readonly sessionId: number;
+      readonly operationId: number;
+    };
+
 type ParentRpcMessage =
+  | FontControlBypassMessage
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
+      readonly action: "resumeFontOperation";
+      readonly sessionId: number;
+      readonly operationId: number;
+    }
   | {
       readonly kind?: "rpc";
       readonly id: number;
@@ -52,7 +109,6 @@ type ParentRpcMessage =
       readonly sessionId: number;
       readonly format: OfficeFormat;
       readonly fonts?: readonly FontPayload[];
-      readonly profile?: Readonly<Record<string, string>>;
       readonly date?: string;
       readonly width?: number;
       readonly height?: number;
@@ -65,7 +121,6 @@ type ParentRpcMessage =
       readonly format: OfficeFormat;
       readonly bytes: Uint8Array;
       readonly fonts?: readonly FontPayload[];
-      readonly profile?: Readonly<Record<string, string>>;
       readonly password?: string;
       readonly date?: string;
     }
@@ -85,7 +140,6 @@ type ParentRpcMessage =
       readonly maxImages?: number;
       readonly maxImageBytes?: number;
       readonly fonts?: readonly FontPayload[];
-      readonly profile?: Readonly<Record<string, string>>;
     }
   | {
       readonly kind?: "rpc";
@@ -95,7 +149,6 @@ type ParentRpcMessage =
       readonly format: OfficeFormat;
       readonly size: number;
       readonly fonts?: readonly FontPayload[];
-      readonly profile?: Readonly<Record<string, string>>;
       readonly password?: string;
       readonly date?: string;
     }
@@ -105,7 +158,6 @@ type ParentRpcMessage =
       readonly action: "execute";
       readonly sessionId: number;
       readonly command: unknown;
-      readonly ensureBundledFonts?: boolean;
       readonly maxOutputBytes?: number;
     }
   | {
@@ -163,9 +215,6 @@ interface SessionEntry extends WorkerRasterSessionEntry {
   readonly format: OfficeFormat;
   readonly session: AnySession;
   readonly sourceSize: number | undefined;
-  bundledFontsLoaded: boolean;
-  bundledProfile: Readonly<Record<string, string>> | null;
-  customProfile: Record<string, string>;
   xlsxFontContextReady?: boolean;
   cachedOutlines?: Map<string, string>;
   queue: Promise<void>;
@@ -292,32 +341,14 @@ async function instantiateFormat(format: OfficeFormat): Promise<AnySession> {
   }
 }
 
-async function ensureFonts(
+function addInlineFonts(
   entry: SessionEntry,
   customFonts?: readonly FontPayload[],
-  profile?: Readonly<Record<string, string>>,
-  needBundled = false,
-): Promise<Record<string, string>> {
-  if (customFonts) {
-    for (const font of customFonts) {
-      entry.session.addFont(font.bytes, font.identity);
-    }
+): void {
+  if (!customFonts) return;
+  for (const font of customFonts) {
+    entry.session.addFont(font.bytes, font.identity);
   }
-  if (profile) {
-    Object.assign(entry.customProfile, profile);
-  }
-  if (needBundled && !entry.bundledFontsLoaded) {
-    const bundled = await loadBundledFonts();
-    for (const font of bundled.fonts) {
-      entry.session.addFont(font.bytes, font.identity);
-    }
-    entry.bundledFontsLoaded = true;
-    entry.bundledProfile = bundled.profile;
-  }
-  if (entry.bundledProfile) {
-    return { ...entry.bundledProfile, ...entry.customProfile };
-  }
-  return { ...entry.customProfile };
 }
 
 async function runWithRanges<T>(
@@ -399,6 +430,7 @@ function enqueueOnSession<T>(
 }
 
 function executeOnEntry(
+  sessionId: number,
   entry: SessionEntry,
   command: Record<string, unknown> & { readonly operation: string },
 ): unknown {
@@ -430,6 +462,8 @@ function executeOnEntry(
     }
   }
   const raw: unknown = command;
+  const byteAttempt = tryExecuteByteOutput(sessionId, entry.session, command);
+  if (byteAttempt.handled) return byteAttempt.value;
   switch (entry.format) {
     case "docx":
       return (entry.session as FoundationSession).execute(raw as DocxCommand);
@@ -455,6 +489,10 @@ function registerSession(sessionId: number, entry: SessionEntry): void {
   sessions.set(sessionId, entry);
 }
 
+function handleFontControlBypass(msg: FontControlBypassMessage): unknown {
+  return dispatchFontControl(getEntry(msg.sessionId).session, msg);
+}
+
 async function handleRequest(
   msg: ParentRpcMessage,
   signal: AbortSignal,
@@ -463,6 +501,29 @@ async function handleRequest(
     throw abortedError();
   }
   switch (msg.action) {
+    case "setFontCatalog":
+    case "setFontPolicy":
+    case "getFontSnapshot":
+    case "supplyFontResource":
+    case "cancelFontOperation":
+      return handleFontControlBypass(msg);
+    case "resumeFontOperation": {
+      const entry = getEntry(msg.sessionId);
+      return await enqueueOnSession(entry, async () => {
+        if (signal.aborted || cancelledRpcs.has(msg.id)) {
+          throw abortedError();
+        }
+        return await runWithRanges(msg.id, msg.sessionId, entry, signal, () => {
+          const res = entry.session.resumeFontOperation(msg.operationId);
+          return finalizeResumedByteOutput(
+            msg.sessionId,
+            msg.operationId,
+            entry.session,
+            res,
+          );
+        });
+      });
+    }
     case "create": {
       const session = await instantiateFormat(msg.format);
       if (signal.aborted || cancelledRpcs.has(msg.id)) {
@@ -473,15 +534,12 @@ async function handleRequest(
         format: msg.format,
         session,
         sourceSize: undefined,
-        bundledFontsLoaded: false,
-        bundledProfile: null,
-        customProfile: {},
         queue: Promise.resolve(),
         bufferedSaveChunk: null,
       };
       registerSession(msg.sessionId, entry);
       try {
-        await ensureFonts(entry, msg.fonts, msg.profile, false);
+        addInlineFonts(entry, msg.fonts);
         if (signal.aborted || cancelledRpcs.has(msg.id)) {
           throw abortedError();
         }
@@ -532,15 +590,12 @@ async function handleRequest(
         format: msg.format,
         session,
         sourceSize: undefined,
-        bundledFontsLoaded: false,
-        bundledProfile: null,
-        customProfile: {},
         queue: Promise.resolve(),
         bufferedSaveChunk: null,
       };
       registerSession(msg.sessionId, entry);
       try {
-        await ensureFonts(entry, msg.fonts, msg.profile, false);
+        addInlineFonts(entry, msg.fonts);
         if (signal.aborted || cancelledRpcs.has(msg.id)) {
           throw abortedError();
         }
@@ -595,15 +650,12 @@ async function handleRequest(
         format: msg.format,
         session,
         sourceSize: undefined,
-        bundledFontsLoaded: false,
-        bundledProfile: null,
-        customProfile: {},
         queue: Promise.resolve(),
         bufferedSaveChunk: null,
       };
       registerSession(msg.sessionId, entry);
       try {
-        await ensureFonts(entry, msg.fonts, msg.profile, false);
+        addInlineFonts(entry, msg.fonts);
         if (signal.aborted || cancelledRpcs.has(msg.id)) {
           throw abortedError();
         }
@@ -643,15 +695,12 @@ async function handleRequest(
         format: msg.format,
         session,
         sourceSize: msg.size,
-        bundledFontsLoaded: false,
-        bundledProfile: null,
-        customProfile: {},
         queue: Promise.resolve(),
         bufferedSaveChunk: null,
       };
       registerSession(msg.sessionId, entry);
       try {
-        await ensureFonts(entry, msg.fonts, msg.profile, false);
+        addInlineFonts(entry, msg.fonts);
         if (signal.aborted || cancelledRpcs.has(msg.id)) {
           throw abortedError();
         }
@@ -721,29 +770,13 @@ async function handleRequest(
           "input",
         );
       }
-      const initialCommand = msg.command;
+      const command = msg.command;
       return await enqueueOnSession(entry, async () => {
         if (signal.aborted || cancelledRpcs.has(msg.id)) {
           throw abortedError();
         }
-        let command = initialCommand;
-        if (msg.ensureBundledFonts) {
-          const profile = await ensureFonts(entry, undefined, undefined, true);
-          const rawProfile = command.profile;
-          if (
-            rawProfile === undefined ||
-            (typeof rawProfile === "object" &&
-              rawProfile !== null &&
-              Object.keys(rawProfile).length === 0)
-          ) {
-            command = { ...command, profile };
-          }
-        }
-        if (signal.aborted || cancelledRpcs.has(msg.id)) {
-          throw abortedError();
-        }
         return await runWithRanges(msg.id, msg.sessionId, entry, signal, () =>
-          executeOnEntry(entry, command),
+          executeOnEntry(msg.sessionId, entry, command),
         );
       });
     }
@@ -844,13 +877,6 @@ async function handleRequest(
           msg.request,
           signal,
           {
-            ensureFonts: (targetEntry, needBundled) =>
-              ensureFonts(
-                targetEntry as SessionEntry,
-                undefined,
-                undefined,
-                needBundled,
-              ),
             runWithRanges: (targetEntry, runSignal, fn) =>
               runWithRanges(
                 msg.id,
@@ -880,6 +906,7 @@ async function handleRequest(
         await enqueueOnSession(entry, async () => {
           sessions.delete(msg.sessionId);
           entry.session.close();
+          clearPendingByteOutputs(msg.sessionId);
         });
       }
       return { ok: true };

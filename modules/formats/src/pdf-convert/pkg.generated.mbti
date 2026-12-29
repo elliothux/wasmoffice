@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn convert(@pdf.PdfSession, Int32, Array[String], String, Bool, @archive.Budget, @layout.TextProbe, Map[String, String], decoded~ : @layout.Images) -> ConversionResult raise @failure.Failure
+pub fn convert(@pdf.PdfSession, Int32, Array[String], String, Bool, @archive.Budget, @layout.TextProbe, decoded~ : @layout.Images) -> ConversionResult raise @failure.Failure
 
 // Errors
 

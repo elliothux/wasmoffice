@@ -199,7 +199,6 @@ test "P31.3 pinned_image_keys returns shared master/layout and modified media ke
       session.revision,
       InsertImage(added_png, 20, 20, 40, 20),
       probe,
-      Map([]),
     ),
   )
   let pinned1 = session.pinned_image_keys()

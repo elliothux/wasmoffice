@@ -5,7 +5,6 @@ export type XlsxMediaRequest =
       operation: "prepareXlsxPictures";
       revision: number;
       sheets: string[];
-      profile: Record<string, string>;
       known: [string, string][];
       print: boolean;
       imageScale?: number;

@@ -4,7 +4,6 @@ fn Session::markup_area(
   selection : Selection,
   mode : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> (Double, Double) raise @failure.Failure {
   let range = self.paragraph_range(
@@ -21,7 +20,6 @@ fn Session::markup_area(
     flow,
     range.start,
     Some(probe),
-    profile,
     images,
   )
   for table in flow.tables {
@@ -31,7 +29,6 @@ fn Session::markup_area(
           let layout = @layout.paginate(
             probe,
             flow,
-            profile,
             images.unwrap_or_else(() => @layout.Images::new()),
           )
           let cell = layout.pages

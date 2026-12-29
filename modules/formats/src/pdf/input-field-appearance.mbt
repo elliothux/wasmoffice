@@ -210,7 +210,7 @@ fn field_appearance(
   page : SourcePage,
   text : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
+  font_identity~ : String? = None,
 ) -> @syntax.PdfObject raise {
   let document = tx.session.document
   let widget = tx.object(widget_id)
@@ -226,7 +226,6 @@ fn field_appearance(
         text,
         probe,
         supplied,
-        profile,
         strict=true,
       ),
     )
@@ -239,14 +238,18 @@ fn field_appearance(
     @failure.reject("invalid-text", "PDF field has no available text area")
   }
   let (font_name, size, color, alignment) = field_default_appearance(field)
-  let explicit = match @layout.font_profile_identity(profile, "form") {
+  let explicit = match font_identity {
     Some(identity) => Some(identity)
     None =>
-      field.attributes
-      .get("ODFont")
-      .bind(family => {
-        @layout.font_profile_identity(profile, pdf_text_string(family))
-      })
+      match supplied.resolve_font_identity("form") {
+        Some(identity) => Some(identity)
+        None =>
+          field.attributes
+          .get("ODFont")
+          .bind(family => {
+            supplied.resolve_font_identity(pdf_text_string(family))
+          })
+      }
   }
   let probe = if explicit is Some(_) {
     supplied
@@ -262,15 +265,7 @@ fn field_appearance(
       ignore(probe.add_font(supplied.font_bytes(index), info.identity))
     }
     let resources = field_resources(document, page)
-    let font = font_resource(
-      document,
-      resources,
-      font_name,
-      probe,
-      supplied,
-      profile,
-      [],
-    )
+    let font = font_resource(document, resources, font_name, probe, supplied, [])
     guard font.index is Some(index) else {
       @failure.reject(
         "missing-font", "Text field requires an explicit embeddable font",
@@ -278,8 +273,6 @@ fn field_appearance(
     }
     probe.font_info()[index].identity
   }
-  let font_profile = profile.copy()
-  font_profile["form"] = identity
   // A blank variable-text widget still needs an embedded default font.
   let text = if text.is_empty() { " " } else { text }
   let mut chosen : @layout.TextBlock? = None
@@ -291,7 +284,7 @@ fn field_appearance(
     if current < 4 || (size > 0 && attempt > 0) {
       break
     }
-    let style = @layout.TextStyle::new("form", current, color)
+    let style = @layout.TextStyle::new(identity, current, color)
     let text = if field.kind == "list" {
       let selected : Array[String] = match field.value {
         Array(values) =>
@@ -303,13 +296,7 @@ fn field_appearance(
           })
         _ => []
       }
-      rowHeight = probe.text_block(
-          "M",
-          style,
-          font_profile,
-          width - padding * 2,
-          false,
-        ).height
+      rowHeight = probe.text_block("M", style, width - padding * 2, false).height
       let count = ((height - padding * 2) / rowHeight).to_int().max(1)
       let mut start = 0
       for index, option in field.options {
@@ -329,7 +316,6 @@ fn field_appearance(
     let block = probe.text_block(
       text,
       style,
-      font_profile,
       width - padding * 2,
       field.multiline && field.kind != "list",
     )

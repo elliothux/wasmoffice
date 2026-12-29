@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/protocol/docx"
 
 import {
@@ -267,7 +267,6 @@ pub(all) struct DocxDrawingBatch {
 pub(all) struct DocxDrawingGestureRequest {
   revision : @common.RequestInt
   change : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn DocxDrawingGestureRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -539,7 +538,6 @@ pub fn DocxPageNumberingInput::from_json(@json.Json, @json.DecodeContext) -> Sel
 #derive(@json.FromJson)
 pub(all) struct DocxPageProfileRequest {
   revision : @common.RequestInt
-  profile : @common.RequestProfile
 }
 pub fn DocxPageProfileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -716,7 +714,6 @@ pub(all) struct DocxQueryText {
 pub(all) struct DocxReferenceEditRequest {
   revision : @common.RequestInt
   change : @json.Json
-  profile : @common.RequestProfile
 }
 pub fn DocxReferenceEditRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -940,7 +937,6 @@ pub(all) struct EditBodyPageFieldRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   field : @json.Json
-  profile : @common.RequestProfile
 }
 pub fn EditBodyPageFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -948,7 +944,6 @@ pub fn EditBodyPageFieldRequest::from_json(@json.Json, @json.DecodeContext) -> S
 pub(all) struct EditDocxChartRequest {
   revision : @common.RequestInt
   chart : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -956,7 +951,6 @@ pub fn EditDocxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub(all) struct EditDocxMathFractionRequest {
   revision : @common.RequestInt
   fraction : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxMathFractionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -964,7 +958,6 @@ pub fn EditDocxMathFractionRequest::from_json(@json.Json, @json.DecodeContext) -
 pub(all) struct EditDocxMathRequest {
   revision : @common.RequestInt
   math : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxMathRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -972,7 +965,6 @@ pub fn EditDocxMathRequest::from_json(@json.Json, @json.DecodeContext) -> Self r
 pub(all) struct EditDocxMathScriptRequest {
   revision : @common.RequestInt
   script : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxMathScriptRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -980,7 +972,6 @@ pub fn EditDocxMathScriptRequest::from_json(@json.Json, @json.DecodeContext) -> 
 pub(all) struct EditDocxNoteRequest {
   revision : @common.RequestInt
   note : DocxNoteEditInput
-  profile : @common.RequestProfile
 }
 pub fn EditDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -988,7 +979,6 @@ pub fn EditDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self r
 pub(all) struct EditDocxPictureRequest {
   revision : @common.RequestInt
   picture : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxPictureRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1005,7 +995,6 @@ pub fn EditDocxRulerRequest::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub(all) struct EditDocxShapeRequest {
   revision : @common.RequestInt
   shape : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxShapeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1014,7 +1003,6 @@ pub(all) struct EditDocxTableRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   change : @json.Json
-  profile : @common.RequestProfile?
 }
 pub fn EditDocxTableRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1034,7 +1022,6 @@ pub(all) struct ExecuteBatchDocxRequest {
   revision : @common.RequestInt
   label : String
   commands : Array[@json.Json]
-  profile : @common.RequestProfile?
   attachments : @common.AttachmentSlot?
   dryRun : Bool?
   candidateId : String?
@@ -1059,7 +1046,6 @@ pub(all) struct ExecuteBatchDocxResult {
 
 #derive(@json.FromJson)
 pub(all) struct ExportDocxDocumentPdfRequest {
-  profile : @common.RequestProfile?
   outputBytes : @common.RequestInt?
 }
 pub fn ExportDocxDocumentPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1126,7 +1112,6 @@ pub fn FindDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub(all) struct FormatSelectionRequest {
   revision : @common.RequestInt
   selection : DocxSelection
-  profile : @common.RequestProfile
   format : @json.Json?
 }
 pub fn FormatSelectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1214,7 +1199,6 @@ pub(all) struct ImportDocxMarkupResult {
 pub(all) struct InsertBodyPageFieldRequest {
   revision : @common.RequestInt
   field : @json.Json
-  profile : @common.RequestProfile
 }
 pub fn InsertBodyPageFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1222,7 +1206,6 @@ pub fn InsertBodyPageFieldRequest::from_json(@json.Json, @json.DecodeContext) ->
 pub(all) struct InsertDocxCaptionRequest {
   revision : @common.RequestInt
   caption : DocxCaptionInput
-  profile : @common.RequestProfile
 }
 pub fn InsertDocxCaptionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1233,7 +1216,6 @@ pub(all) struct InsertDocxInkRequest {
   layoutId : @common.RequestInt
   page : @common.RequestInt
   stroke : DocxInkStroke
-  profile : @common.RequestProfile?
 }
 pub fn InsertDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1241,7 +1223,6 @@ pub fn InsertDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub(all) struct InsertDocxNoteRequest {
   revision : @common.RequestInt
   note : DocxNoteInsertInput
-  profile : @common.RequestProfile
 }
 pub fn InsertDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1258,7 +1239,6 @@ pub(all) struct InsertDocxProviderCitationRequest {
   url : String
   displayText : String
   allowStaticFallback : Bool?
-  profile : @common.RequestProfile
 }
 pub fn InsertDocxProviderCitationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1279,7 +1259,6 @@ pub(all) struct InsertDocxTableRequest {
   selection : DocxSelection
   rows : @common.RequestInt
   columns : @common.RequestInt
-  profile : @common.RequestProfile
 }
 pub fn InsertDocxTableRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1287,13 +1266,11 @@ pub fn InsertDocxTableRequest::from_json(@json.Json, @json.DecodeContext) -> Sel
 pub(all) struct InsertSectionBreakRequest {
   revision : @common.RequestInt
   kind : String
-  profile : @common.RequestProfile
 }
 pub fn InsertSectionBreakRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct InspectDocxFullRequest {
-  profile : @common.RequestProfile?
   quickOnly : Bool?
   maxMetadataInflateBytes : @common.RequestInt?
   maxReadBytes : @common.RequestInt?
@@ -1302,7 +1279,6 @@ pub fn InspectDocxFullRequest::from_json(@json.Json, @json.DecodeContext) -> Sel
 
 #derive(@json.FromJson)
 pub(all) struct LayoutRequest {
-  profile : @common.RequestProfile
   prepareImages : Bool?
   encodedImages : Bool?
   unavailableImages : Array[String]?
@@ -1353,7 +1329,6 @@ pub(all) struct PasteBodyFragmentRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   fragment : String
-  profile : @common.RequestProfile
 }
 pub fn PasteBodyFragmentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1362,7 +1337,6 @@ pub(all) struct PasteHtmlRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   html : String
-  profile : @common.RequestProfile
   mode : String
 }
 pub fn PasteHtmlRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1372,7 +1346,6 @@ pub(all) struct PasteMarkdownRequest {
   revision : @common.RequestInt
   selection : DocxSelection
   markdown : String
-  profile : @common.RequestProfile
   mode : String
 }
 pub fn PasteMarkdownRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1422,14 +1395,12 @@ pub fn RemoveDocxContentControlRequest::from_json(@json.Json, @json.DecodeContex
 pub(all) struct RemoveDocxNoteRequest {
   revision : @common.RequestInt
   note : DocxNoteRemoveInput
-  profile : @common.RequestProfile
 }
 pub fn RemoveDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct RenderDocxTargetRequest {
   page : @common.RequestInt
-  profile : @common.RequestProfile?
   rect : DocxRenderRect?
   transparent : Bool?
   strictFonts : Bool?
@@ -1519,7 +1490,6 @@ pub fn SelectionGeometryRequest::from_json(@json.Json, @json.DecodeContext) -> S
 pub(all) struct SetCoverPageRequest {
   revision : @common.RequestInt
   cover : @common.RequiredNullable[DocxCoverPageInput]
-  profile : @common.RequestProfile
 }
 pub fn SetCoverPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1573,7 +1543,6 @@ pub fn SetDocxThemeColorRequest::from_json(@json.Json, @json.DecodeContext) -> S
 pub(all) struct SetDocxThemeFontsRequest {
   revision : @common.RequestInt
   fonts : Array[DocxThemeFontEdit]
-  profile : @common.RequestProfile
 }
 pub fn SetDocxThemeFontsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1589,7 +1558,6 @@ pub fn SetDocxTrackingRequest::from_json(@json.Json, @json.DecodeContext) -> Sel
 pub(all) struct SetEndnotePositionRequest {
   revision : @common.RequestInt
   position : String
-  profile : @common.RequestProfile
 }
 pub fn SetEndnotePositionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1608,7 +1576,6 @@ pub(all) struct SetNoteNumberingRequest {
   kind : String
   section : @common.RequestInt
   numbering : DocxNoteNumberingInput
-  profile : @common.RequestProfile
 }
 pub fn SetNoteNumberingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1632,7 +1599,6 @@ pub(all) struct SetPageColumnsRequest {
   revision : @common.RequestInt
   section : @common.RequestInt
   columns : @common.RequiredNullable[DocxPageColumnsInput]
-  profile : @common.RequestProfile
 }
 pub fn SetPageColumnsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1641,7 +1607,6 @@ pub(all) struct SetPageNumberingRequest {
   revision : @common.RequestInt
   section : @common.RequestInt
   numbering : @common.RequiredNullable[DocxPageNumberingInput]
-  profile : @common.RequestProfile
 }
 pub fn SetPageNumberingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1660,7 +1625,6 @@ pub(all) struct SetRunningAreaRequest {
   variant : String
   content : Array[@json.Json]
   distance : @common.RequestNumber
-  profile : @common.RequestProfile
 }
 pub fn SetRunningAreaRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1671,7 +1635,6 @@ pub(all) struct SetRunningLinkRequest {
   kind : String
   variant : String
   linked : Bool
-  profile : @common.RequestProfile
 }
 pub fn SetRunningLinkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1681,7 +1644,6 @@ pub(all) struct SetRunningOptionsRequest {
   section : @common.RequestInt
   first : Bool
   even : Bool
-  profile : @common.RequestProfile
 }
 pub fn SetRunningOptionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1690,7 +1652,6 @@ pub(all) struct SetWatermarkRequest {
   revision : @common.RequestInt
   section : @common.RequestInt
   value : @json.Json
-  profile : @common.RequestProfile
 }
 pub fn SetWatermarkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 

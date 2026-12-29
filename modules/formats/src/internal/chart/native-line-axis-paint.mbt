@@ -3,14 +3,13 @@ fn line_value_label(
   text : String,
   style : @layout.TextStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> @layout.TextBlock raise @failure.Failure {
-  let block = probe.text_block(text, style, profile, 14400, false)
+  let block = probe.text_block(text, style, 14400, false)
   let shaped = probe.shape(
     text,
     style.size,
     "und",
-    primary=line_font(style, probe, profile),
+    primary=line_font(style, probe),
     kerning=style.kerning,
   )
   let unit = 16384.0 * 25.4 / 72
@@ -169,10 +168,9 @@ fn line_caption_place(
   x : Double,
   y : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   frame~ : (Double, Double)? = None,
 ) -> Unit raise @failure.Failure {
-  let block = line_value_label(title.text, title.style, probe, profile)
+  let block = line_value_label(title.text, title.style, probe)
   let width = block.widths[0]
   let inset_x = 2.88 + 0.5 * 72 / 25.4
   let inset_y = 1.44

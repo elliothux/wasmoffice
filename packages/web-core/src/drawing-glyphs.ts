@@ -1,4 +1,8 @@
-import { hasCoarseCanvasCoverage, type Canvas2D } from "./canvas-context.js";
+import {
+  hasCoarseCanvasCoverage,
+  tryCreateCanvas2D,
+  type Canvas2D,
+} from "./canvas-context.js";
 import type {
   DrawGlyphRun,
   DrawMatrix,
@@ -19,7 +23,7 @@ export interface GlyphPath {
 }
 
 export class GlyphFillTile {
-  private sample: OffscreenCanvasRenderingContext2D | undefined;
+  private sample: Canvas2D | undefined;
 
   paint(
     context: Canvas2D,
@@ -58,10 +62,16 @@ export class GlyphFillTile {
     const area = width * height;
     if (!(width > 0 && height > 0 && area <= Math.min(32768, pixelBudget)))
       return 0;
-    const sample = (this.sample ??=
-      new OffscreenCanvas(width, height).getContext("2d", {
-        willReadFrequently: true,
-      }) ?? undefined);
+    const doc =
+      "ownerDocument" in context.canvas
+        ? context.canvas.ownerDocument
+        : undefined;
+    const sample = (this.sample ??= tryCreateCanvas2D(
+      width,
+      height,
+      { willReadFrequently: true },
+      { doc },
+    )?.context);
     if (!sample) return 0;
     const tile = sample.canvas;
     // Shrink before growing so intermediate dimensions stay within the pixel cap.

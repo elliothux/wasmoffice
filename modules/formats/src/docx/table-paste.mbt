@@ -6,7 +6,6 @@ fn Session::paste_grid_changes(
   rows : Int32,
   columns : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images?,
   math~ : Bool = false,
   notes~ : Bool = false,
@@ -20,8 +19,7 @@ fn Session::paste_grid_changes(
   let flow = self.flow()
   let fitted = grid.model.fit_widths(
     probe,
-    profile,
-    table_column_width(flow, grid.model, Some(probe), profile, images),
+    table_column_width(flow, grid.model, Some(probe), images),
   )
   let old = fitted.widths.map(width => (width * 20).round().to_int())
   let widths = old.copy()
@@ -178,7 +176,6 @@ fn Session::paste_table_cells(
   selection : Selection,
   text : String,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -231,7 +228,6 @@ fn Session::paste_table_cells(
     rows,
     columns,
     probe,
-    profile,
     images,
     notes=true,
   )
@@ -323,7 +319,7 @@ fn Session::paste_table_cells(
     .iter()
     .find_first(table => table.id == grid.table)
     .unwrap()
-  check_table_layout(flow, table, Some(probe), profile, images)
+  check_table_layout(flow, table, Some(probe), images)
   affected.append(table.rows.flatten().flatten().map(p => p.id))
   let current = WordTree::new(candidate)
   let focus = {

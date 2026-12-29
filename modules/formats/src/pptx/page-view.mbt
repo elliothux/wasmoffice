@@ -257,7 +257,6 @@ fn Session::commit_page(
   created_media~ : Map[String, Bytes] = Map([]),
   created_external~ : Map[String, ExternalMedia] = Map([]),
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   input_group~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
   let local_page = if physical_equal(parts, self.parts) &&
@@ -297,16 +296,9 @@ fn Session::commit_page(
     }
     parts[slide.tree.part] = slide.tree.document
     if slide.tree.document.nodes()[0].name == "sldMaster" {
-      self.reflow_master_layouts(
-        slide.tree.part,
-        parts,
-        edits,
-        probe,
-        profile,
-        media,
-      )
+      self.reflow_master_layouts(slide.tree.part, parts, edits, probe, media)
     }
-    slides = self.reflow_source(slides, parts, edits, probe, profile)
+    slides = self.reflow_source(slides, parts, edits, probe)
     // The edited source can be unused, so it must also pass object and resource limits.
     let owner = read_slide(
       self.opc,

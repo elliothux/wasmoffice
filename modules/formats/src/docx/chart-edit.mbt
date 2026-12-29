@@ -10,7 +10,6 @@ pub fn Session::edit_chart(
   width : Double,
   height : Double,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   hole_size~ : Int32? = None,
   legend~ : String? = None,
@@ -22,12 +21,7 @@ pub fn Session::edit_chart(
   if action == "resize" {
     let prepared = self.prepare_chart_resize(id, width, height)
     if prepared is Some(prepared) {
-      self.check_picture_layout(
-        prepared.document,
-        Some(probe),
-        profile,
-        Some(images),
-      )
+      self.check_picture_layout(prepared.document, Some(probe), Some(images))
       self.commit_edit(prepared.edit, prepared.document)
     }
     return self.edit_result(
@@ -277,7 +271,7 @@ pub fn Session::edit_chart(
     append(self.opc.names["[content_types].xml"], markup)
   }
   let candidate = { ..self, document: Some(prepared.document), parts, media, }
-  let layout = @layout.paginate(probe, candidate.flow(), profile, images)
+  let layout = @layout.paginate(probe, candidate.flow(), images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Chart requires supported complete document layout",

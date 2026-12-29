@@ -56,7 +56,7 @@ test "P35.4 moved-only shape reports kind geometry with old/new coords and P28 a
       query=false,
     ),
   )
-  ignore(right.finish(right.revision, gid, probe, Map([])))
+  ignore(right.finish(right.revision, gid, probe))
 
   let diff = compare_pptx_session(left, right)
   assert_false(diff.is_truncated())
@@ -108,11 +108,9 @@ test "P35.4 text edit and style edit produce distinct text and style diff items"
   defer probe.close()
 
   ignore(right.select(right.revision, slide_part, obj_id, "text", 0, 5))
-  ignore(right.replace(right.revision, "World", probe, Map([])))
+  ignore(right.replace(right.revision, "World", probe))
   ignore(right.select(right.revision, slide_part, obj_id, "object", 0, 0))
-  ignore(
-    right.edit_objects(right.revision, Fill(Some("ff0000")), probe, Map([])),
-  )
+  ignore(right.edit_objects(right.revision, Fill(Some("ff0000")), probe))
 
   let diff = compare_pptx_session(left, right)
   assert_false(diff.is_truncated())

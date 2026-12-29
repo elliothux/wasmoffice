@@ -172,11 +172,6 @@ fn test_layout_probe() -> TextProbe raise @failure.Failure {
 }
 
 ///|
-fn test_layout_profile() -> Map[String, String] {
-  { "*": "test-sans" }
-}
-
-///|
 fn test_layout_paragraph(
   id : Int32,
   text : String,
@@ -519,16 +514,15 @@ test "Incremental pagination matches cold output and defers tail translations ac
     items
   }
   let probe = test_layout_probe()
-  let profile = test_layout_profile()
   let images = Images::new()
   let base_paras = make_docs(40)
   let flow1 = test_layout_flow(base_paras, revision=1)
-  let cold1 = paginate(probe, flow1, profile, images)
+  let cold1 = paginate(probe, flow1, images)
   assert_eq(cold1.comparedBlocks, 0)
   assert_eq(cold1.translatedPositions, 0)
   assert_eq(cold1.pages.length(), 8)
   // Unchanged rerun hits full reuse with sublinear comparisons.
-  let same = paginate(probe, flow1, profile, images)
+  let same = paginate(probe, flow1, images)
   assert_eq(same.reusedPages, cold1.pages.length())
   assert_true(same.comparedBlocks > 0 && same.comparedBlocks < 40)
   assert_eq(same.translatedPositions, 0)
@@ -541,8 +535,8 @@ test "Incremental pagination matches cold output and defers tail translations ac
     pageBreakBefore=true,
   )
   let flow2 = test_layout_flow(edited1, revision=2)
-  let inc2 = paginate(probe, flow2, profile, images)
-  let cold2 = paginate(test_layout_probe(), flow2, profile, images)
+  let inc2 = paginate(probe, flow2, images)
+  let cold2 = paginate(test_layout_probe(), flow2, images)
   assert_true(inc2.reusedPages > 0)
   assert_true(inc2.comparedBlocks > 0 && inc2.comparedBlocks < 40)
   assert_eq(inc2.translatedPositions, 0)
@@ -551,8 +545,8 @@ test "Incremental pagination matches cold output and defers tail translations ac
   let edited2 = edited1.copy()
   edited2[23] = test_layout_paragraph(24, "Line 23 SECOND edit")
   let flow3 = test_layout_flow(edited2, revision=3)
-  let inc3 = paginate(probe, flow3, profile, images)
-  let cold3 = paginate(test_layout_probe(), flow3, profile, images)
+  let inc3 = paginate(probe, flow3, images)
+  let cold3 = paginate(test_layout_probe(), flow3, images)
   assert_true(inc3.reusedPages > 0)
   assert_true(inc3.comparedBlocks < 40)
   // Prefix [22..=23] materializes (2 entries) plus point lookups; [25..=40] stay deferred.
@@ -562,8 +556,8 @@ test "Incremental pagination matches cold output and defers tail translations ac
   let edited3 = edited2.copy()
   edited3[11] = test_layout_paragraph(12, "Line 11 EARLIER edit")
   let flow4 = test_layout_flow(edited3, revision=4)
-  let inc4 = paginate(probe, flow4, profile, images)
-  let cold4 = paginate(test_layout_probe(), flow4, profile, images)
+  let inc4 = paginate(probe, flow4, images)
+  let cold4 = paginate(test_layout_probe(), flow4, images)
   assert_true(inc4.reusedPages > 0)
   assert_true(inc4.comparedBlocks < 40)
   assert_layout_parity(inc4, cold4)
@@ -574,8 +568,8 @@ test "Incremental pagination matches cold output and defers tail translations ac
   )
   inserted.append(edited3[20:].to_owned())
   let flow5 = test_layout_flow(inserted, revision=5)
-  let inc5 = paginate(probe, flow5, profile, images)
-  let cold5 = paginate(test_layout_probe(), flow5, profile, images)
+  let inc5 = paginate(probe, flow5, images)
+  let cold5 = paginate(test_layout_probe(), flow5, images)
   assert_eq(inc5.pages.length(), 9)
   assert_true(inc5.reusedPages > 0)
   assert_true(inc5.comparedBlocks < inserted.length())
@@ -584,7 +578,6 @@ test "Incremental pagination matches cold output and defers tail translations ac
 
 ///|
 test "Footnotes, odd/even headers, page-number fields, and floating tables propagate faithfully" {
-  let profile = test_layout_profile()
   let images = Images::new()
   let style = TextStyle::new("test-sans", 12.0, "000000")
   // 1. Footnotes disable block cache reuse so reservations always replay.
@@ -621,14 +614,14 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     revision=1,
     notes=[note],
   )
-  let _ = paginate(note_probe, note_flow1, profile, images)
+  let _ = paginate(note_probe, note_flow1, images)
   let note_flow2 = test_layout_flow(
     [note_anchor, test_layout_paragraph(2, "Tail updated")],
     revision=2,
     notes=[note],
   )
-  let note_inc = paginate(note_probe, note_flow2, profile, images)
-  let note_cold = paginate(test_layout_probe(), note_flow2, profile, images)
+  let note_inc = paginate(note_probe, note_flow2, images)
+  let note_cold = paginate(test_layout_probe(), note_flow2, images)
   assert_eq(note_inc.reusedPages, 0)
   assert_eq(note_inc.comparedBlocks, 0)
   assert_layout_parity(note_inc, note_cold)
@@ -663,7 +656,7 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     headers~,
     differentEven=true,
   )
-  let _ = paginate(parity_probe, parity_flow1, profile, images)
+  let _ = paginate(parity_probe, parity_flow1, images)
   let p_shifted = p_base[0:3].to_owned()
   p_shifted.push(test_layout_paragraph(500, "Extra page", pageBreakBefore=true))
   p_shifted.append(p_base[3:].to_owned())
@@ -673,8 +666,8 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     headers~,
     differentEven=true,
   )
-  let parity_inc = paginate(parity_probe, parity_flow2, profile, images)
-  let parity_cold = paginate(test_layout_probe(), parity_flow2, profile, images)
+  let parity_inc = paginate(parity_probe, parity_flow2, images)
+  let parity_cold = paginate(test_layout_probe(), parity_flow2, images)
   assert_eq(parity_inc.pages.length(), 5)
   assert_layout_parity(parity_inc, parity_cold)
   // 3. Body PAGE and NUMPAGES fields update when an earlier edit adds a page.
@@ -694,7 +687,7 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     [test_layout_paragraph(1, "Intro"), field_para],
     revision=1,
   )
-  let field_res1 = paginate(field_probe, field_flow1, profile, images)
+  let field_res1 = paginate(field_probe, field_flow1, images)
   assert_eq(field_res1.pages.length(), 2)
   let field_flow2 = test_layout_flow(
     [
@@ -704,8 +697,8 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     ],
     revision=2,
   )
-  let field_inc = paginate(field_probe, field_flow2, profile, images)
-  let field_cold = paginate(test_layout_probe(), field_flow2, profile, images)
+  let field_inc = paginate(field_probe, field_flow2, images)
+  let field_cold = paginate(test_layout_probe(), field_flow2, images)
   assert_eq(field_inc.pages.length(), 3)
   assert_true(
     field_inc.pages[2].lines.any(line => {
@@ -755,7 +748,7 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     revision=1,
     tables=[floating],
   )
-  let _ = paginate(float_probe, float_flow1, profile, images)
+  let _ = paginate(float_probe, float_flow1, images)
   let float_flow2 = test_layout_flow(
     [
       test_layout_paragraph(1, "Body 1 edited"),
@@ -764,8 +757,8 @@ test "Footnotes, odd/even headers, page-number fields, and floating tables propa
     revision=2,
     tables=[floating],
   )
-  let float_inc = paginate(float_probe, float_flow2, profile, images)
-  let float_cold = paginate(test_layout_probe(), float_flow2, profile, images)
+  let float_inc = paginate(float_probe, float_flow2, images)
+  let float_cold = paginate(test_layout_probe(), float_flow2, images)
   assert_eq(float_inc.reusedPages, 0)
   assert_eq(float_inc.comparedBlocks, 0)
   assert_layout_parity(float_inc, float_cold)

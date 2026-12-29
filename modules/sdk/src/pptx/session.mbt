@@ -60,7 +60,6 @@ pub fn PptxSession::replace_all_text(
   slide? : String,
   match_case~ : Bool = true,
   whole_word~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
 ) -> (Int32, Json) raise @failure.Failure {
   self.inner.replace_all_text(
     text,
@@ -68,7 +67,6 @@ pub fn PptxSession::replace_all_text(
     slide?,
     match_case~,
     whole_word~,
-    profile~,
   )
 }
 
@@ -87,13 +85,11 @@ pub fn PptxSession::export_pdf(
   self : PptxSession,
   all~ : Bool = true,
   hidden~ : Bool = false,
-  profile~ : Map[String, String] = Map([]),
   output_bytes? : Int32,
 ) -> Bytes raise @failure.Failure {
   match output_bytes {
-    Some(limit) =>
-      self.inner.export_pdf(all~, hidden~, profile~, output_bytes=limit)
-    None => self.inner.export_pdf(all~, hidden~, profile~)
+    Some(limit) => self.inner.export_pdf(all~, hidden~, output_bytes=limit)
+    None => self.inner.export_pdf(all~, hidden~)
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/web-core",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Shared browser runtime, Worker protocol, Canvas renderer, and input layer for wasmoffice SDK packages.",
   "keywords": [
     "wasmoffice",
@@ -23,6 +23,7 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "files": [
     "src",
     "dist"
@@ -91,6 +92,10 @@
     "./frame": {
       "types": "./dist/types/frame.d.ts",
       "default": "./dist/frame.js"
+    },
+    "./font-pull": {
+      "types": "./dist/types/font-pull.d.ts",
+      "default": "./dist/font-pull.js"
     },
     "./gesture-overlay": {
       "types": "./dist/types/gesture-overlay.d.ts",
@@ -218,7 +223,8 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5"
+    "@wasmoffice/fonts": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"
