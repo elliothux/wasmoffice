@@ -2329,7 +2329,8 @@ jobs:
           import os, sys, tempfile
           from pathlib import Path
           import wasmoffice
-          from wasmoffice import create_document, open_document, protocol, resolve_library_path
+          from wasmoffice import create_document, open_document, protocol
+          from wasmoffice._native import resolve_library_path
 
           smoke, exp_ver, exp_abi = sys.argv[1], sys.argv[2], int(sys.argv[3])
           assert os.environ.get("WASMOFFICE_NATIVE_URL") is None
