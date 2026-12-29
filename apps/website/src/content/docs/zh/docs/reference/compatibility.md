@@ -15,7 +15,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 | WebView2、WKWebView | **未验证** | 尚无对应宿主验证或支持结论 |
 | Windows / Word 与 VoiceOver | 暂不在范围内 | 当前验收矩阵之外 |
 | 独立 CLI（native） | **已发布（`0.0.6`）** | 4 平台二进制（GitHub Releases `.tar.gz`/`.zip`/`.deb`/`.rpm`）、Homebrew Tap（`elliothux/tap/wasmoffice`）、Scoop（`elliothux/scoop-bucket`）与 Winget（`elliothux.WasmOffice`，已提交 `microsoft/winget-pkgs#520957`） |
-| Rust / Python / Go / Java / .NET / Dart / Ruby / Elixir 绑定 | **已发布（`0.0.6`；`pub.dev` 待补发）** | 在 4 平台 CI（`linux-x64`、`linux-arm64`、`darwin-arm64`、`windows-x64`；JDK 22+ 正式 FFM、`.NET 8+`）构建。crates.io、PyPI、Go Modules（`wasmoffice.dev/sdk@v0.0.6`；早期 `v0.0.5` 位于 `github.com/elliothux/wasmoffice/bindings/go@v0.0.5`）、Maven Central（已上传 Portal bundle）、NuGet、RubyGems 与 Hex.pm 已发布/推送；`pub.dev` `0.0.6` 待补发（Trusted Publishing 拒绝 `workflow_dispatch`） |
+| Rust / Python / Go / Java / .NET / Dart / Ruby / Elixir 绑定 | **已发布（`0.0.6`）** | 在 4 平台 CI（`linux-x64`、`linux-arm64`、`darwin-arm64`、`windows-x64`；JDK 22+ 正式 FFM、`.NET 8+`）构建。全部 8 个渠道（crates.io、PyPI、Go Modules `wasmoffice.dev/sdk@v0.0.6`、Maven Central、NuGet、pub.dev、RubyGems 与 Hex.pm）均已发布并线上就绪（早期 `v0.0.5` Go 模块位于 `github.com/elliothux/wasmoffice/bindings/go@v0.0.5`） |
 | Swift 绑定 | **已发布（`0.0.6`，macOS arm64）** | 在 `macos-15`（`darwin-arm64`）构建 `WasmOffice.xcframework.zip`，面向 SwiftPM（`https://wasmoffice.dev/wasmoffice.git` / `elliothux/wasmoffice-swift`，tag `0.0.6`） |
 | `<wasmoffice-editor>` 自定义元素 | **已发布（`@wasmoffice/web-element@0.0.6`）** | 提供按格式隔离的 `<wasmoffice-{docx,xlsx,pptx,pdf}-editor>` 子路径；GPUI 与 Flutter 原型结论为 `defer` |
 | 前端框架薄封装 | **已发布（`@wasmoffice/{react,vue,svelte,solid}@0.0.6`）** | React、Vue 3、Svelte 5 与 Solid 薄封装，统一暴露 `.`、`./docx`、`./xlsx`、`./pptx`、`./pdf` 与 `./collaboration` 子路径 |
