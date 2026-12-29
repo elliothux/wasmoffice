@@ -1038,45 +1038,58 @@ jobs:
                 WASMOFFICE_NATIVE_URL LD_LIBRARY_PATH DYLD_LIBRARY_PATH PKG_CONFIG_PATH \
                 PYTHONPATH MYPYPATH
 
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            python_bin="$(command -v python || command -v python3)"
-          else
-            python_bin="$(command -v python3 || command -v python)"
-          fi
-
-          port_file="$(mktemp)"
-          log_file="$(mktemp)"
-          "${python_bin}" -u - .temp/verify-artifacts/gh-release "${port_file}" >"${log_file}" 2>&1 <<'PY' &
-          import functools, http.server, sys
-          from pathlib import Path
-
-          directory, port_file = sys.argv[1], Path(sys.argv[2])
-          handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=directory)
-          with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
-              port_file.write_text(str(httpd.server_address[1]), encoding="utf-8")
-              httpd.serve_forever()
-          PY
-          server_pid=$!
-          trap 'kill "${server_pid}" >/dev/null 2>&1 || true; wait "${server_pid}" >/dev/null 2>&1 || true; rm -f "${port_file}" "${log_file}"' EXIT
-
-          for _ in $(seq 1 50); do
-            if [[ -s "${port_file}" ]]; then break; fi
-            sleep 0.1
-          done
-          port="$(tr -d '[:space:]' < "${port_file}")"
-          if [[ ! "${port}" =~ ^[0-9]+$ ]]; then
-            echo "ERROR: local staging HTTP server failed to start:" >&2
-            cat "${log_file}" >&2
-            exit 1
-          fi
-
-          staging_url="http://127.0.0.1:${port}/wasmoffice-native-${{ matrix.platform }}.${{ matrix.native_ext }}"
-          echo "Staging URL: ${staging_url} (WASMOFFICE_NATIVE_SHA256 intentionally unset)"
-          bun internal/test-lab/tools/verify-layer5-artifacts.ts \
-            --artifacts-dir "${PWD}/.temp/verify-artifacts" \
-            --platform "${{ matrix.platform }}" \
-            --staging-url "${staging_url}" \
-            --json-out "${PWD}/.temp/layer5-verify-${{ matrix.platform }}.json"
+          bun -e '
+            import { resolve, sep } from "node:path";
+            const [stageRootArg, verifyDir, platform, archiveName, jsonOut] = process.argv.slice(1);
+            const stageRoot = resolve(stageRootArg);
+            const rootPrefix = stageRoot.endsWith(sep) ? stageRoot : stageRoot + sep;
+            const server = Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              async fetch(req) {
+                let name = "";
+                try {
+                  name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+                } catch {
+                  return new Response("Bad Request", { status: 400 });
+                }
+                const filePath = resolve(stageRoot, name);
+                if (!filePath.startsWith(rootPrefix)) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                const file = Bun.file(filePath);
+                if (!(await file.exists())) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                return new Response(file);
+              },
+            });
+            let exitCode = 0;
+            try {
+              const stagingUrl = `http://127.0.0.1:${server.port}/${archiveName}`;
+              console.log(`Staging URL: ${stagingUrl} (WASMOFFICE_NATIVE_SHA256 intentionally unset)`);
+              const proc = Bun.spawn([
+                "bun",
+                "internal/test-lab/tools/verify-layer5-artifacts.ts",
+                "--artifacts-dir", verifyDir,
+                "--platform", platform,
+                "--staging-url", stagingUrl,
+                "--json-out", jsonOut,
+              ], {
+                stdout: "inherit",
+                stderr: "inherit",
+                stdin: "inherit",
+              });
+              exitCode = await proc.exited;
+            } finally {
+              server.stop(true);
+            }
+            if (exitCode !== 0) process.exit(exitCode);
+          ' "${PWD}/.temp/verify-artifacts/gh-release" \
+            "${PWD}/.temp/verify-artifacts" \
+            "${{ matrix.platform }}" \
+            "wasmoffice-native-${{ matrix.platform }}.${{ matrix.native_ext }}" \
+            "${PWD}/.temp/layer5-verify-${{ matrix.platform }}.json"
 
       - name: Verify Linux manylinux_2_28 wheel, .deb, and .rpm in clean containers
         if: runner.os == 'Linux'
