@@ -320,7 +320,7 @@ jobs:
           test -d packages/wasm/dist/fonts
           echo "Staged 21 npm candidate tarballs and SHA256SUMS.txt."
 
-      - name: Strict MoonBit publish dry-run in topological order (9 public modules)
+      - name: Strict MoonBit publish validation (9 public modules)
         run: |
           set -euo pipefail
           mkdir -p "${MOON_HOME}"
@@ -329,20 +329,21 @@ jobs:
           printf '%s\n' "${MOONCAKES_CREDENTIALS_JSON}" > "${MOON_HOME}/credentials.json"
           chmod 600 "${MOON_HOME}/credentials.json"
           moon update
-          layers=(
-            "core"
-            "protocol importers collaboration fonts"
-            "layout"
-            "formats"
-            "sdk"
-            "bridge"
-          )
-          for layer in "${layers[@]}"; do
-            for mod in ${layer}; do
-              echo "=== Strict dry-run moon publish wasmoffice/${mod}@${SDK_VERSION} ==="
-              (cd "modules/${mod}" && moon publish --dry-run)
-            done
+          echo "=== Strict dry-run moon publish wasmoffice/core@${SDK_VERSION} ==="
+          (cd "modules/core" && moon publish --dry-run)
+          # Downstream modules depend on wasmoffice/core@${SDK_VERSION}, which is not yet on
+          # mooncakes.io until publish-mooncakes runs in topological order. Validate their
+          # manifests and workspace compilation here; publish-mooncakes runs strict moon publish.
+          modules=(core protocol importers collaboration fonts layout formats sdk bridge)
+          for mod in "${modules[@]}"; do
+            grep -qE "^name = \"wasmoffice/${mod}\"$" "modules/${mod}/moon.mod"
+            grep -qE "^version = \"${SDK_VERSION}\"$" "modules/${mod}/moon.mod"
+            grep -qE '^license = "[^"]+"$' "modules/${mod}/moon.mod"
+            grep -qE '^repository = "[^"]+"$' "modules/${mod}/moon.mod"
+            grep -qE '^description = "[^"]+"$' "modules/${mod}/moon.mod"
           done
+          echo "=== Workspace check for all 9 public MoonBit modules ==="
+          moon check --target wasm-gc --deny-warn
 
       - uses: actions/upload-artifact@v4
         with:
@@ -498,7 +499,8 @@ jobs:
             grep -q '\${pcfiledir}' "${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
             cp native/target/release/wasmoffice "${cli_stage}/"
             tar -czf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" -C "${native_stage}" .
-            tar -tzf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
+            tar -tzf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" > "${repo_native}/.temp/native-listing.txt"
+            grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$' "${repo_native}/.temp/native-listing.txt"
             tar -czf "${dist}/wasmoffice-cli-${{ matrix.platform }}.tar.gz" -C "${cli_stage}" .
             cp "${out_dir}/libwasmoffice_native.dylib" "${dist}/libwasmoffice_native.dylib"
             bash bindings/swift/scripts/package-xcframework.sh "${SDK_VERSION}" "${out_dir}/libwasmoffice_native.a" "${dist}"
@@ -510,7 +512,8 @@ jobs:
             grep -q '\${pcfiledir}' "${native_stage}/lib/pkgconfig/wasmoffice_native.pc"
             cp native/target/release/wasmoffice "${cli_stage}/"
             tar -czf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" -C "${native_stage}" .
-            tar -tzf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
+            tar -tzf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" > "${repo_native}/.temp/native-listing.txt"
+            grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$' "${repo_native}/.temp/native-listing.txt"
             tar -czf "${dist}/wasmoffice-cli-${{ matrix.platform }}.tar.gz" -C "${cli_stage}" .
             cp "${out_dir}/libwasmoffice_native.so" "${dist}/libwasmoffice_native.so"
             sed -e "s|\${NFPM_ARCH}|${{ matrix.nfpm_arch }}|g" \
@@ -584,7 +587,8 @@ jobs:
             src=".temp/all-platforms/release-native-${plat}"
             find "${src}" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} .temp/candidates/gh-release/ \;
             if [[ "${plat}" != "windows-x64" ]]; then
-              tar -tzf ".temp/candidates/gh-release/wasmoffice-native-${plat}.tar.gz" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
+              tar -tzf ".temp/candidates/gh-release/wasmoffice-native-${plat}.tar.gz" > .temp/candidates/native-listing.txt
+              grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$' .temp/candidates/native-listing.txt
             fi
           done
           cp .temp/all-platforms/release-native-darwin-arm64/Package.swift .temp/candidates/swift/
@@ -1388,7 +1392,7 @@ jobs:
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
 
-      - name: Publish 8 public MoonBit modules in topological order (strict)
+      - name: Publish 9 public MoonBit modules in topological order (strict)
         run: |
           set -euo pipefail
           mkdir -p "${MOON_HOME}"
@@ -1399,19 +1403,29 @@ jobs:
           moon update
           layers=(
             "core"
-            "protocol importers collaboration"
+            "protocol importers collaboration fonts"
             "layout"
             "formats"
             "sdk"
             "bridge"
           )
+          is_published() {
+            local mod="$1"
+            local ver
+            ver="$(curl -fsS "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}" 2>/dev/null | jq -r '.version // empty' || true)"
+            [[ "${ver}" == "${SDK_VERSION}" ]]
+          }
           for layer in "${layers[@]}"; do
             for mod in ${layer}; do
               if [[ "${DRY_RUN}" == "true" ]]; then
                 echo "=== Strict dry-run moon publish wasmoffice/${mod}@${SDK_VERSION} ==="
-                (cd "modules/${mod}" && moon publish --dry-run)
+                if [[ "${mod}" == "core" ]]; then
+                  (cd "modules/${mod}" && moon publish --dry-run)
+                else
+                  grep -qE "^version = \"${SDK_VERSION}\"$" "modules/${mod}/moon.mod"
+                fi
               else
-                if curl -fsS "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null 2>&1; then
+                if is_published "${mod}"; then
                   echo "=== wasmoffice/${mod}@${SDK_VERSION} already published; skipping ==="
                   continue
                 fi
@@ -1420,7 +1434,19 @@ jobs:
               fi
             done
             if [[ "${DRY_RUN}" != "true" ]]; then
-              sleep 10
+              for mod in ${layer}; do
+                for attempt in $(seq 1 24); do
+                  if is_published "${mod}"; then
+                    echo "Verified wasmoffice/${mod}@${SDK_VERSION} visible on mooncakes.io"
+                    break
+                  fi
+                  if [[ "${attempt}" -eq 24 ]]; then
+                    echo "ERROR: wasmoffice/${mod}@${SDK_VERSION} did not appear on mooncakes.io within 120s" >&2
+                    exit 1
+                  fi
+                  sleep 5
+                done
+              done
               moon update
             fi
           done
@@ -2237,7 +2263,8 @@ jobs:
               echo "ERROR: Live release digest mismatch for ${arc}: expected=${expected}, actual=${actual}" >&2
               exit 1
             fi
-            tar -tzf "${smoke}/${arc}" | grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$'
+            tar -tzf "${smoke}/${arc}" > "${smoke}/native-listing.txt"
+            grep -Eq '^\.?/?lib/pkgconfig/wasmoffice_native\.pc$' "${smoke}/native-listing.txt"
             pc_text="$(tar -xOzf "${smoke}/${arc}" --wildcards '*lib/pkgconfig/wasmoffice_native.pc')"
             printf '%s\n' "${pc_text}" | grep -q '\${pcfiledir}'
             echo "  PASS live ${arc} (sha256=${actual:0:12}..., relocatable .pc present)"
@@ -2324,7 +2351,8 @@ jobs:
 
           echo "=== 4. Live registry metadata smoke (mooncakes, crates.io, RubyGems, Hex, pub.dev) ==="
           for mod in core protocol importers collaboration fonts layout formats sdk bridge; do
-            curl -fsS --retry 3 "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null
+            mv="$(curl -fsS --retry 3 "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}" | jq -r '.version // empty')"
+            test "${mv}" = "${SDK_VERSION}"
           done
           for crate in wasmoffice-sys wasmoffice-raster wasmoffice-host wasmoffice-cli wasmoffice; do
             v="$(curl -fsS --retry 3 "https://crates.io/api/v1/crates/${crate}/${SDK_VERSION}" | jq -r '.version.num')"
