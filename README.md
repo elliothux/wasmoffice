@@ -9,14 +9,14 @@
 <h1 align="center">wasmoffice</h1>
 
 <p align="center">
-  The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
+  A cross-platform, self-contained, high-performance Office engine and embeddable SDK — with zero external sidecar or headless-browser dependencies.
 </p>
 
 > **WIP — Work in progress.** Twenty-one npm packages are available at `0.0.6` (ABI `20`), alongside 9 public MoonBit modules, standalone native CLI binaries, and 9 non-JS language bindings (`wasmoffice.dev/sdk` for Go, `wasmoffice.dev/wasmoffice.git` for Swift). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js >=24 ESM and React/Vue/Svelte/Solid on desktop Chromium, Firefox, and macOS Safari. See the [compatibility guide](apps/website/src/content/docs/en/docs/reference/compatibility.md) for current limits and the [documentation site](https://wasmoffice.dev/en/docs/) for full usage guides.
 
 ## Introduction
 
-wasmoffice provides document preview, editing, formula calculation, reading, writing, and format conversion through a single shared engine. Developers can embed customizable UI components into web applications or run the SDK headless in Node.js — without a headless browser, LibreOffice cluster, or external transcoding service.
+wasmoffice delivers document preview, rendering, interactive editing, formula calculation, structured reading/writing, and format conversion through one self-contained engine across Web browsers, Node.js, native CLI, desktop hosts, and multi-language bindings. Embed customizable UI components in web apps or run headless in-process anywhere — with zero external runtime dependencies (no sidecar rendering/transcoding servers, LibreOffice clusters, or headless browsers).
 
 | Format | Core Scope |
 | --- | --- |
