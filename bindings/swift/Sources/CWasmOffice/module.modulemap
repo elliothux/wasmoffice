@@ -1,5 +1,0 @@
-module CWasmOffice [system] {
-    header "include/wasmoffice_shim.h"
-    link "wasmoffice_native"
-    export *
-}

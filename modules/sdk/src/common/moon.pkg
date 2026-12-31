@@ -1,5 +1,0 @@
-import {
-  "wasmoffice/core/archive",
-  "wasmoffice/core/failure",
-  "wasmoffice/protocol/common" @proto,
-}

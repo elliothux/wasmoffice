@@ -1,8 +1,0 @@
-import {
-  "moonbitlang/core/json",
-  "wasmoffice/collaboration/crdt",
-  "wasmoffice/collaboration/docx",
-  "wasmoffice/collaboration/pptx_pdf",
-  "wasmoffice/collaboration/protocol",
-  "wasmoffice/collaboration/xlsx",
-}

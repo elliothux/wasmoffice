@@ -1,2 +1,0 @@
-# Populated during release publishing from GitHub Release SHA256SUMS.txt.
-# Format: <sha256> <archive-filename>

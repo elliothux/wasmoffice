@@ -1,9 +1,0 @@
-prefix=@PREFIX@
-libdir=${prefix}/lib
-includedir=${prefix}/include
-
-Name: wasmoffice_native
-Description: WasmOffice native C ABI library
-Version: @VERSION@
-Cflags: -I${includedir}
-Libs: -L${libdir} -lwasmoffice_native @EXTRA_LIBS@

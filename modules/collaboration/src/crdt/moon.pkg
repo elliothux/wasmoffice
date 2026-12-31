@@ -1,5 +1,0 @@
-import {
-  "bobzhang/yrs",
-  "moonbitlang/core/encoding/utf8",
-  "wasmoffice/collaboration/protocol",
-}

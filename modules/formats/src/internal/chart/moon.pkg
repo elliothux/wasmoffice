@@ -1,9 +1,0 @@
-import {
-  "wasmoffice/core/opc",
-  "wasmoffice/core/xml",
-  "wasmoffice/core/failure",
-  "wasmoffice/layout",
-  "moonbitlang/core/string",
-  "moonbitlang/core/math",
-  "moonbitlang/core/encoding/utf8",
-}

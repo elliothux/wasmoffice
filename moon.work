@@ -1,13 +1,3 @@
 members = [
   "modules/core",
-  "modules/fonts",
-  "modules/layout",
-  "modules/formats",
-  "modules/importers",
-  "modules/protocol",
-  "modules/sdk",
-  "modules/bridge",
-  "modules/ffi-wasm",
-  "modules/ffi-native",
-  "modules/collaboration",
 ]

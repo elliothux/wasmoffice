@@ -1,4 +1,0 @@
-import {
-  "wasmoffice/protocol/common",
-  "moonbitlang/core/json",
-}

@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "WasmOffice",
-    "description": "本地处理 DOCX、XLSX、PPTX 与 PDF 文档，支持右侧栏实时预览、直接编辑并写回工作区。",
-    "detail": "README.zh.md"
-  }
-}

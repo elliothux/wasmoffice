@@ -1,6 +1,0 @@
-pkgtype(kind: "executable")
-
-import {
-  "moonbitlang/async/fs",
-  "moonbitlang/core/env",
-}

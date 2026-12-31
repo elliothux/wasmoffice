@@ -1,4 +1,0 @@
-# DSH × WasmOffice integration: live preview server, bundled skills, tool host, and standardized right-sidebar tab.
-- insert:
-    - id: wasmoffice
-      name: "@wasmoffice/dsh-wasmoffice"

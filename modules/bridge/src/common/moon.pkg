@@ -1,9 +1,0 @@
-import {
-  "wasmoffice/core/failure",
-  "wasmoffice/core/archive",
-  "wasmoffice/fonts",
-  "wasmoffice/layout",
-  "wasmoffice/protocol/common" @proto,
-  "moonbitlang/core/json",
-  "moonbitlang/core/encoding/utf8",
-}
