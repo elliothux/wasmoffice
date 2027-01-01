@@ -1,0 +1,265 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/core/transaction"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/sequence",
+}
+
+// Values
+pub fn capture_candidate(Session, Array[UserOp]) -> Candidate raise @base.CoreError
+
+pub fn close(Session) -> Unit
+
+pub fn commit_batch(Session, Array[UserOp], permissions~ : @base.PermissionSet, budget~ : @base.Budget, cancel~ : @base.CancellationToken) -> CommitOutcome raise @base.CoreError
+
+pub fn redo(Session) -> Snapshot? raise @base.CoreError
+
+pub fn relocate_anchor(TextAnchor, TextEdit) -> TextAnchor raise @base.CoreError
+
+pub fn replay_from_snapshot(Snapshot, expected_origin_digest~ : String, change_sets~ : Array[ChangeSet], expected_final_version? : @base.VersionId) -> Snapshot raise @base.CoreError
+
+pub fn require_exportable_resource(Snapshot, @base.ResourceId, permissions~ : @base.PermissionSet) -> @base.LogicalResourceRef raise @base.CoreError
+
+pub fn resolve_anchor(Snapshot, TextAnchor) -> (Int32, Int32) raise @base.CoreError
+
+pub fn resolve_ops(Snapshot, Array[UserOp], allocator~ : IdentityAllocator) -> Array[ResolvedIdentityOp] raise @base.CoreError
+
+pub fn semantic_fingerprint(Snapshot) -> String
+
+pub fn snapshot_fingerprint(Snapshot) -> String
+
+pub fn submit_candidate(Session, Candidate, permissions~ : @base.PermissionSet, budget~ : @base.Budget, cancel~ : @base.CancellationToken) -> CommitOutcome raise @base.CoreError
+
+pub fn truncate_history(Session, @base.VersionId) -> Unit raise @base.CoreError
+
+pub fn undo(Session) -> Snapshot? raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum AnchorAffinity {
+  Before
+  After
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BoundaryAnchor {
+  DocStart
+  BeforeNode(@base.NodeId)
+  AfterNode(@base.NodeId)
+  DocEnd
+}
+
+#derive(Eq, @debug.Debug)
+type Candidate
+pub fn Candidate::base_version(Self) -> @base.VersionId
+pub fn Candidate::content_changed(Self) -> Bool
+pub fn Candidate::doc_id(Self) -> @base.DocumentId
+pub fn Candidate::op_at(Self, Int32) -> ResolvedIdentityOp?
+pub fn Candidate::op_count(Self) -> Int32
+pub fn Candidate::origin_digest(Self) -> String
+pub fn Candidate::precondition_at(Self, Int32) -> NodeExpect?
+pub fn Candidate::precondition_count(Self) -> Int32
+pub fn Candidate::read_preconditions(Self) -> Array[NodeExpect]
+pub fn Candidate::resolved_ops(Self) -> Array[ResolvedIdentityOp]
+
+#derive(Eq, @debug.Debug)
+type ChangeSet
+pub fn ChangeSet::attached_resource_at(Self, Int32) -> @base.LogicalResourceRef?
+pub fn ChangeSet::attached_resource_count(Self) -> Int32
+pub fn ChangeSet::attached_resources(Self) -> Array[@base.LogicalResourceRef]
+pub fn ChangeSet::base_state_identity(Self) -> StateIdentity
+pub fn ChangeSet::base_version(Self) -> @base.VersionId
+pub fn ChangeSet::commit_seq(Self) -> @base.Revision
+pub fn ChangeSet::content_changed(Self) -> Bool
+pub fn ChangeSet::content_revision_after(Self) -> @base.ContentRevision
+pub fn ChangeSet::doc_id(Self) -> @base.DocumentId
+pub fn ChangeSet::op_at(Self, Int32) -> ResolvedIdentityOp?
+pub fn ChangeSet::op_count(Self) -> Int32
+pub fn ChangeSet::origin_digest(Self) -> String
+pub fn ChangeSet::resolved_ops(Self) -> Array[ResolvedIdentityOp]
+pub fn ChangeSet::selection_after(Self) -> Selection
+pub fn ChangeSet::target_state_identity(Self) -> StateIdentity
+pub fn ChangeSet::target_version(Self) -> @base.VersionId
+
+#derive(Eq, @debug.Debug)
+type CommitOutcome
+pub fn CommitOutcome::change_set(Self) -> ChangeSet?
+pub fn CommitOutcome::rebased(Self) -> Bool
+pub fn CommitOutcome::snapshot(Self) -> Snapshot
+
+type IdentityAllocator
+pub fn IdentityAllocator::alloc_content_revision(Self) -> @base.ContentRevision raise @base.CoreError
+pub fn IdentityAllocator::alloc_node_id(Self) -> @base.NodeId raise @base.CoreError
+pub fn IdentityAllocator::alloc_node_rev(Self) -> @base.NodeRev raise @base.CoreError
+pub fn IdentityAllocator::alloc_resource_id(Self) -> @base.ResourceId raise @base.CoreError
+pub fn IdentityAllocator::alloc_revision(Self) -> @base.Revision raise @base.CoreError
+pub fn IdentityAllocator::alloc_version_id(Self) -> @base.VersionId raise @base.CoreError
+pub fn IdentityAllocator::floors(Self) -> IdentityFloors
+pub fn IdentityAllocator::from_floors(node_id~ : @base.NodeId, node_rev~ : @base.NodeRev, version_id~ : @base.VersionId, revision~ : @base.Revision, content_revision~ : @base.ContentRevision, resource_id~ : @base.ResourceId) -> Self raise @base.CoreError
+pub fn IdentityAllocator::new() -> Self
+
+#derive(Eq, @debug.Debug)
+type IdentityFloors
+pub fn IdentityFloors::content_revision(Self) -> @base.ContentRevision
+pub fn IdentityFloors::new(node_id~ : @base.NodeId, node_rev~ : @base.NodeRev, version_id~ : @base.VersionId, revision~ : @base.Revision, content_revision~ : @base.ContentRevision, resource_id~ : @base.ResourceId) -> Self
+pub fn IdentityFloors::node_id(Self) -> @base.NodeId
+pub fn IdentityFloors::node_rev(Self) -> @base.NodeRev
+pub fn IdentityFloors::resource_id(Self) -> @base.ResourceId
+pub fn IdentityFloors::revision(Self) -> @base.Revision
+pub fn IdentityFloors::version_id(Self) -> @base.VersionId
+
+#derive(Eq, @debug.Debug)
+type NodeExpect
+pub fn NodeExpect::new(node_id~ : @base.NodeId, rev~ : @base.NodeRev) -> Self
+pub fn NodeExpect::node_id(Self) -> @base.NodeId
+pub fn NodeExpect::rev(Self) -> @base.NodeRev
+
+#derive(Eq, @debug.Debug)
+type NodeExpectList
+#alias("_[_]")
+pub fn NodeExpectList::at(Self, Int32) -> NodeExpect
+pub fn NodeExpectList::empty() -> Self
+pub fn NodeExpectList::from_array(Array[NodeExpect]) -> Self
+pub fn NodeExpectList::get(Self, Int32) -> NodeExpect?
+pub fn NodeExpectList::is_empty(Self) -> Bool
+pub fn NodeExpectList::length(Self) -> Int32
+pub fn NodeExpectList::to_array(Self) -> Array[NodeExpect]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolvedIdentityOp {
+  RInsertText(node_id~ : @base.NodeId, offset~ : Int32, text~ : String, expected_rev~ : @base.NodeRev, new_rev~ : @base.NodeRev)
+  RDeleteText(node_id~ : @base.NodeId, offset~ : Int32, length~ : Int32, expected_rev~ : @base.NodeRev, new_rev~ : @base.NodeRev)
+  RReplaceText(node_id~ : @base.NodeId, offset~ : Int32, length~ : Int32, text~ : String, expected_rev~ : @base.NodeRev, new_rev~ : @base.NodeRev)
+  RInsertBlock(anchor~ : BoundaryAnchor, new_node_id~ : @base.NodeId, new_node_rev~ : @base.NodeRev, text~ : String)
+  RDeleteNodes(targets~ : NodeExpectList)
+  RMoveNodes(targets~ : NodeExpectList, dest~ : BoundaryAnchor)
+  RSplitBlock(node_id~ : @base.NodeId, offset~ : Int32, expected_rev~ : @base.NodeRev, left_new_rev~ : @base.NodeRev, new_node_id~ : @base.NodeId, new_node_rev~ : @base.NodeRev)
+  RMergePair(keep_id~ : @base.NodeId, drop_id~ : @base.NodeId, keep_rev~ : @base.NodeRev, drop_rev~ : @base.NodeRev, merged_rev~ : @base.NodeRev)
+  RCopyBlock(src_id~ : @base.NodeId, src_rev~ : @base.NodeRev, anchor~ : BoundaryAnchor, new_node_id~ : @base.NodeId, new_node_rev~ : @base.NodeRev)
+  RAttachResource(node_id~ : @base.NodeId, expected_rev~ : @base.NodeRev, new_rev~ : @base.NodeRev, resource~ : @base.LogicalResourceRef)
+  RDetachResource(node_id~ : @base.NodeId, expected_rev~ : @base.NodeRev, new_rev~ : @base.NodeRev, resource_id~ : @base.ResourceId)
+  RSetSelection(selection~ : Selection)
+}
+
+#derive(Eq, @debug.Debug)
+type ResourceEntry
+pub fn ResourceEntry::ref_count(Self) -> Int32
+pub fn ResourceEntry::resource(Self) -> @base.LogicalResourceRef
+
+type ResourceTable
+pub fn ResourceTable::active_count(Self) -> Int32
+pub fn ResourceTable::empty() -> Self
+pub fn ResourceTable::get(Self, @base.ResourceId) -> ResourceEntry?
+pub fn ResourceTable::ref_count(Self, @base.ResourceId) -> Int32
+pub fn ResourceTable::same_isolation_domain(Self, @base.ResourceId, @base.ResourceId) -> Bool raise @base.CoreError
+pub fn ResourceTable::to_sorted_entries(Self) -> Array[ResourceEntry]
+pub fn ResourceTable::total_bytes(Self) -> Int32
+pub impl Eq for ResourceTable
+pub impl @debug.Debug for ResourceTable
+
+#derive(Eq, @debug.Debug)
+type Selection
+pub fn Selection::anchor(Self) -> TextAnchor?
+pub fn Selection::caret(TextAnchor) -> Self
+pub fn Selection::empty() -> Self
+pub fn Selection::focus(Self) -> TextAnchor?
+pub fn Selection::is_empty(Self) -> Bool
+pub fn Selection::range(anchor~ : TextAnchor, focus~ : TextAnchor) -> Self
+
+type Session
+pub fn Session::active_resource_bytes(Self) -> Int32
+pub fn Session::active_resource_count(Self) -> Int32
+pub fn Session::can_redo(Self) -> Bool
+pub fn Session::can_undo(Self) -> Bool
+pub fn Session::contains_version(Self, @base.VersionId) -> Bool
+pub fn Session::high_water_marks(Self) -> IdentityFloors
+pub fn Session::history_depth(Self) -> Int32
+pub fn Session::is_closed(Self) -> Bool
+pub fn Session::is_history_truncated(Self) -> Bool
+pub fn Session::is_verified_ancestor(Self, @base.VersionId, @base.VersionId) -> Bool
+pub fn Session::new(doc_id~ : @base.DocumentId, origin_digest~ : String, initial_texts~ : Array[String]) -> Self raise @base.CoreError
+pub fn Session::parent_of(Self, @base.VersionId) -> @base.VersionId?
+pub fn Session::redo_depth(Self) -> Int32
+pub fn Session::reload_from_snapshot(Snapshot, allocator~ : IdentityAllocator) -> Self raise @base.CoreError
+pub fn Session::snapshot(Self) -> Snapshot raise @base.CoreError
+pub fn Session::try_snapshot(Self) -> Snapshot?
+pub fn Session::undo_depth(Self) -> Int32
+
+type Snapshot
+pub fn Snapshot::active_resource_bytes(Self) -> Int32
+pub fn Snapshot::active_resource_count(Self) -> Int32
+pub fn Snapshot::block_count(Self) -> Int32
+pub fn Snapshot::block_texts(Self) -> Array[String]
+pub fn Snapshot::blocks(Self) -> @sequence.PersistentSeq[TextBlock]
+pub fn Snapshot::content_revision(Self) -> @base.ContentRevision
+pub fn Snapshot::doc_id(Self) -> @base.DocumentId
+pub fn Snapshot::get_block(Self, Int32) -> @sequence.SeqEntry[TextBlock]?
+pub fn Snapshot::get_block_by_id(Self, @base.NodeId) -> @sequence.SeqEntry[TextBlock]?
+pub fn Snapshot::locate_block(Self, @base.NodeId) -> Int32?
+pub fn Snapshot::origin_digest(Self) -> String
+pub fn Snapshot::resources(Self) -> ResourceTable
+pub fn Snapshot::revision(Self) -> @base.Revision
+pub fn Snapshot::selection(Self) -> Selection
+pub fn Snapshot::state_identity(Self) -> StateIdentity
+pub fn Snapshot::total_weight(Self) -> Int64
+pub fn Snapshot::version_id(Self) -> @base.VersionId
+pub impl Eq for Snapshot
+pub impl @debug.Debug for Snapshot
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type StateIdentity
+pub fn StateIdentity::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TextAnchor
+pub fn TextAnchor::affinity(Self) -> AnchorAffinity
+pub fn TextAnchor::captured_rev(Self) -> @base.NodeRev
+pub fn TextAnchor::new(node_id~ : @base.NodeId, offset~ : Int32, affinity~ : AnchorAffinity, captured_rev~ : @base.NodeRev) -> Self
+pub fn TextAnchor::node_id(Self) -> @base.NodeId
+pub fn TextAnchor::offset(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+type TextBlock
+pub fn TextBlock::has_resource(Self, @base.ResourceId) -> Bool
+pub fn TextBlock::length(Self) -> Int32
+pub fn TextBlock::new(String, resources? : Array[@base.ResourceId]) -> Self
+pub fn TextBlock::resource_at(Self, Int32) -> @base.ResourceId?
+pub fn TextBlock::resource_count(Self) -> Int32
+pub fn TextBlock::resources(Self) -> Array[@base.ResourceId]
+pub fn TextBlock::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextEdit {
+  Insert(node_id~ : @base.NodeId, offset~ : Int32, length~ : Int32)
+  Delete(node_id~ : @base.NodeId, offset~ : Int32, length~ : Int32)
+  Replace(node_id~ : @base.NodeId, offset~ : Int32, deleted_len~ : Int32, inserted_len~ : Int32)
+  Split(node_id~ : @base.NodeId, offset~ : Int32, new_node_id~ : @base.NodeId)
+  Merge(keep_id~ : @base.NodeId, drop_id~ : @base.NodeId, join_offset~ : Int32)
+  DeleteNode(node_id~ : @base.NodeId)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UserOp {
+  InsertText(node_id~ : @base.NodeId, offset~ : Int32, text~ : String)
+  DeleteText(node_id~ : @base.NodeId, offset~ : Int32, length~ : Int32)
+  ReplaceText(node_id~ : @base.NodeId, offset~ : Int32, length~ : Int32, text~ : String)
+  InsertBlockAt(rank~ : Int32, text~ : String)
+  InsertBlockAfter(after_node_id~ : @base.NodeId?, text~ : String)
+  DeleteBlock(node_id~ : @base.NodeId)
+  DeleteRange(start_rank~ : Int32, count~ : Int32)
+  MoveRange(start_rank~ : Int32, count~ : Int32, dest_rank~ : Int32)
+  SplitBlock(node_id~ : @base.NodeId, offset~ : Int32)
+  MergeWithNext(node_id~ : @base.NodeId)
+  CopyBlock(node_id~ : @base.NodeId, after_node_id~ : @base.NodeId?)
+  AttachResource(node_id~ : @base.NodeId, resource~ : @base.LogicalResourceRef)
+  DetachResource(node_id~ : @base.NodeId, resource_id~ : @base.ResourceId)
+  SetSelection(selection~ : Selection)
+}
+
+// Type aliases
+
+// Traits

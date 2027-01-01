@@ -8,6 +8,8 @@ import {
 // Values
 pub fn check_byte_length(Bytes, Int32) -> Int32 raise ByteLimitError
 
+pub fn same_isolation_domain(LogicalResourceRef, LogicalResourceRef) -> Bool
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror ByteLimitError {
@@ -15,7 +17,192 @@ pub(all) suberror ByteLimitError {
   NegativeLimit(limit~ : Int32)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror CoreError {
+  CandidateConflict(reason~ : String, target~ : NodeId?, expected_rev~ : NodeRev?, actual_rev~ : NodeRev?)
+  InvalidAnchor(reason~ : String, node~ : NodeId)
+  InvalidTarget(reason~ : String)
+  PermissionDenied(permission~ : Permission, detail~ : String)
+  BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
+  Cancelled(reason~ : String)
+  ReplayMismatch(reason~ : String)
+  ResourceViolation(reason~ : String, resource~ : ResourceId?)
+  OutOfBounds(index~ : Int32, len~ : Int32)
+}
+
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Budget {
+  max_ops : Int32
+  max_nodes : Int32
+  max_bytes : Int32
+  max_resources : Int32
+}
+pub fn Budget::max_bytes(Self) -> Int32
+pub fn Budget::max_nodes(Self) -> Int32
+pub fn Budget::max_ops(Self) -> Int32
+pub fn Budget::max_resources(Self) -> Int32
+pub fn Budget::new(max_ops~ : Int32, max_nodes~ : Int32, max_bytes~ : Int32, max_resources~ : Int32) -> Self raise CoreError
+
+#derive(Eq, @debug.Debug)
+pub struct BudgetUsage {
+  budget : Budget
+}
+pub fn BudgetUsage::budget(Self) -> Budget
+pub fn BudgetUsage::check_all(Self, ops~ : Int32, nodes~ : Int32, bytes~ : Int32, resources~ : Int32) -> Unit raise CoreError
+pub fn BudgetUsage::check_bytes(Self, Int32) -> Unit raise CoreError
+pub fn BudgetUsage::check_nodes(Self, Int32) -> Unit raise CoreError
+pub fn BudgetUsage::check_ops(Self, Int32) -> Unit raise CoreError
+pub fn BudgetUsage::check_resources(Self, Int32) -> Unit raise CoreError
+pub fn BudgetUsage::new(Budget) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ByteRange {
+  offset : Int32
+  length : Int32
+}
+pub fn ByteRange::end(Self) -> Int32
+pub fn ByteRange::is_empty(Self) -> Bool
+pub fn ByteRange::length(Self) -> Int32
+pub fn ByteRange::new(offset~ : Int32, length~ : Int32) -> Self raise CoreError
+pub fn ByteRange::offset(Self) -> Int32
+pub fn ByteRange::validate_against(Self, Int32) -> Unit raise CoreError
+
+pub struct ByteSlice {
+  data : Bytes
+  range : ByteRange
+}
+pub fn ByteSlice::from_bytes(Bytes) -> Self
+pub fn ByteSlice::from_range(Bytes, ByteRange) -> Self raise CoreError
+pub fn ByteSlice::get(Self, Int32) -> Byte?
+pub fn ByteSlice::is_empty(Self) -> Bool
+pub fn ByteSlice::length(Self) -> Int32
+pub fn ByteSlice::new(Bytes, offset~ : Int32, length~ : Int32) -> Self raise CoreError
+pub fn ByteSlice::range(Self) -> ByteRange
+pub fn ByteSlice::subslice(Self, offset~ : Int32, length~ : Int32) -> Self raise CoreError
+pub fn ByteSlice::to_bytes(Self) -> Bytes
+pub fn ByteSlice::view(Self) -> BytesView
+pub impl Eq for ByteSlice
+pub impl @debug.Debug for ByteSlice
+
+#derive(@debug.Debug)
+pub struct CancellationToken {
+  mut cancelled : Bool
+  mut reason : String?
+}
+pub fn CancellationToken::cancel(Self, reason~ : String) -> Unit
+pub fn CancellationToken::check(Self) -> Unit raise CoreError
+pub fn CancellationToken::is_cancelled(Self) -> Bool
+pub fn CancellationToken::new() -> Self
+pub fn CancellationToken::reason(Self) -> String?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ContentRevision(UInt64)
+pub fn ContentRevision::checked_next(Self) -> Self?
+pub fn ContentRevision::new(UInt64) -> Self
+pub fn ContentRevision::next(Self) -> Self
+pub fn ContentRevision::to_string(Self) -> String
+pub fn ContentRevision::value(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DocumentId(UInt64)
+pub fn DocumentId::checked_next(Self) -> Self?
+pub fn DocumentId::new(UInt64) -> Self
+pub fn DocumentId::next(Self) -> Self
+pub fn DocumentId::to_string(Self) -> String
+pub fn DocumentId::value(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ExportPolicy {
+  Allowed
+  Restricted(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LogicalResourceRef {
+  id : ResourceId
+  content_digest : String
+  byte_length : Int32
+  origin : ResourceOrigin
+  export_policy : ExportPolicy
+  reconstructible : Bool
+}
+pub fn LogicalResourceRef::byte_length(Self) -> Int32
+pub fn LogicalResourceRef::can_export(Self) -> Bool
+pub fn LogicalResourceRef::content_digest(Self) -> String
+pub fn LogicalResourceRef::export_policy(Self) -> ExportPolicy
+pub fn LogicalResourceRef::id(Self) -> ResourceId
+pub fn LogicalResourceRef::new(id~ : ResourceId, content_digest~ : String, byte_length~ : Int32, origin~ : ResourceOrigin, export_policy~ : ExportPolicy, reconstructible~ : Bool) -> Self raise CoreError
+pub fn LogicalResourceRef::origin(Self) -> ResourceOrigin
+pub fn LogicalResourceRef::reconstructible(Self) -> Bool
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NodeId(UInt64)
+pub fn NodeId::checked_next(Self) -> Self?
+pub fn NodeId::new(UInt64) -> Self
+pub fn NodeId::next(Self) -> Self
+pub fn NodeId::to_string(Self) -> String
+pub fn NodeId::value(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NodeRev(UInt64)
+pub fn NodeRev::checked_next(Self) -> Self?
+pub fn NodeRev::new(UInt64) -> Self
+pub fn NodeRev::next(Self) -> Self
+pub fn NodeRev::to_string(Self) -> String
+pub fn NodeRev::value(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Permission {
+  Read
+  EditContent
+  EditStructure
+  ManageResources
+  ExportResources
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PermissionSet(UInt32)
+pub fn PermissionSet::all() -> Self
+pub fn PermissionSet::allows(Self, Permission) -> Bool
+pub fn PermissionSet::from_array(ArrayView[Permission]) -> Self
+pub fn PermissionSet::grant(Self, Permission) -> Self
+pub fn PermissionSet::is_empty(Self) -> Bool
+pub fn PermissionSet::none() -> Self
+pub fn PermissionSet::read_only() -> Self
+pub fn PermissionSet::require(Self, Permission, detail~ : String) -> Unit raise CoreError
+pub fn PermissionSet::without(Self, Permission) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ResourceId(UInt64)
+pub fn ResourceId::checked_next(Self) -> Self?
+pub fn ResourceId::new(UInt64) -> Self
+pub fn ResourceId::next(Self) -> Self
+pub fn ResourceId::to_string(Self) -> String
+pub fn ResourceId::value(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ResourceOrigin {
+  EmbeddedOriginal(String)
+  UserUpload(String)
+  DerivedCache(String)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Revision(UInt64)
+pub fn Revision::checked_next(Self) -> Self?
+pub fn Revision::new(UInt64) -> Self
+pub fn Revision::next(Self) -> Self
+pub fn Revision::to_string(Self) -> String
+pub fn Revision::value(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct VersionId(UInt64)
+pub fn VersionId::checked_next(Self) -> Self?
+pub fn VersionId::new(UInt64) -> Self
+pub fn VersionId::next(Self) -> Self
+pub fn VersionId::to_string(Self) -> String
+pub fn VersionId::value(Self) -> UInt64
 
 // Type aliases
 

@@ -1,0 +1,3 @@
+import {
+  "wasmoffice/core/base",
+}

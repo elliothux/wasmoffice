@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/core/sequence"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PersistentSeq[T]
+pub fn[T] PersistentSeq::delete_at(Self[T], Int32) -> (Self[T], SeqEntry[T]) raise @base.CoreError
+pub fn[T] PersistentSeq::delete_range(Self[T], Int32, Int32) -> (Self[T], Array[SeqEntry[T]]) raise @base.CoreError
+pub fn[T] PersistentSeq::empty() -> Self[T]
+pub fn[T] PersistentSeq::find_by_weight(Self[T], Int64) -> (Int32, Int64, SeqEntry[T])?
+pub fn[T] PersistentSeq::from_array(Array[SeqEntry[T]]) -> Self[T] raise @base.CoreError
+pub fn[T] PersistentSeq::get_by_id(Self[T], @base.NodeId) -> SeqEntry[T]?
+pub fn[T] PersistentSeq::get_by_rank(Self[T], Int32) -> SeqEntry[T]?
+pub fn[T] PersistentSeq::insert_at(Self[T], Int32, SeqEntry[T]) -> Self[T] raise @base.CoreError
+pub fn[T] PersistentSeq::is_empty(Self[T]) -> Bool
+pub fn[T] PersistentSeq::length(Self[T]) -> Int32
+pub fn[T] PersistentSeq::locate_by_id(Self[T], @base.NodeId) -> Int32?
+pub fn[T] PersistentSeq::metrics(Self[T]) -> SeqMetrics
+pub fn[T] PersistentSeq::move_range(Self[T], Int32, Int32, Int32) -> Self[T] raise @base.CoreError
+pub fn[T] PersistentSeq::to_array(Self[T]) -> Array[SeqEntry[T]]
+pub fn[T] PersistentSeq::total_weight(Self[T]) -> Int64
+pub fn[T] PersistentSeq::update_at(Self[T], Int32, SeqEntry[T]) -> Self[T] raise @base.CoreError
+pub fn[T] PersistentSeq::update_by_id(Self[T], @base.NodeId, @base.NodeRev, Int32, T) -> Self[T] raise @base.CoreError
+pub fn[T] PersistentSeq::verify_invariants(Self[T]) -> Unit raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SeqEntry[T] {
+  id : @base.NodeId
+  rev : @base.NodeRev
+  weight : Int32
+  payload : T
+}
+pub fn[T] SeqEntry::new(@base.NodeId, @base.NodeRev, Int32, T) -> Self[T]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SeqMetrics {
+  tree_height : Int32
+  leaf_count : Int32
+  node_index_height : Int32
+  leaf_index_height : Int32
+  max_leaf_key_digits : Int32
+  length : Int32
+  total_weight : Int64
+}
+
+// Type aliases
+
+// Traits
