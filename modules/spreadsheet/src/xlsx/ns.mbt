@@ -109,6 +109,31 @@ fn parse_non_negative_int(
 }
 
 ///|
+fn parse_non_negative_int64(
+  raw : String,
+  label : String,
+) -> Int64 raise @base.CoreError {
+  let trimmed = raw.trim().to_owned()
+  guard !trimmed.is_empty() else {
+    raise @base.InvalidTarget(reason="empty integer for \{label}")
+  }
+  let mut acc = 0L
+  let max_div10 = 922337203685477580L
+  for i in 0..<trimmed.length() {
+    let cu = trimmed[i].to_int()
+    if cu < '0'.to_int() || cu > '9'.to_int() {
+      raise @base.InvalidTarget(reason="invalid integer for \{label}: \{raw}")
+    }
+    let digit = (cu - '0'.to_int()).to_int64()
+    if acc > max_div10 || (acc == max_div10 && digit > 7L) {
+      raise @base.InvalidTarget(reason="integer overflow for \{label}: \{raw}")
+    }
+    acc = acc * 10L + digit
+  }
+  acc
+}
+
+///|
 fn parse_finite_double(raw : String) -> Double raise @base.CoreError {
   let trimmed = raw.trim().to_owned()
   guard !trimmed.is_empty() else {

@@ -3,6 +3,7 @@
 
 ///|
 priv struct WorkbookIndex {
+  workbook_path : String
   sheets : ReadOnlyArray[@store.SheetState]
   shared_strings_path : String?
   styles_path : String?
@@ -22,6 +23,8 @@ priv struct ParsedWorksheet {
   doc : @xml.XmlDocument
   sheet : @store.SheetState
   initial_sst_indices : Map[@store.CellCoord, Int32?]
+  cells_with_v : Map[@store.CellCoord, Bool]
+  structural_summary : StructuralSheetSummary
 }
 
 ///|
@@ -152,6 +155,7 @@ fn parse_workbook_index(
     next_node_id = next_node_id + 1UL
   }
   WorkbookIndex::{
+    workbook_path: wb_path,
     sheets: ReadOnlyArray::from_array(sheets),
     shared_strings_path,
     styles_path,
@@ -337,6 +341,8 @@ fn parse_worksheet(
   let mut cells = @immut_hashmap.HashMap::empty()
   let formulas : Array[(@store.CellCoord, @store.FormulaCell)] = []
   let initial_sst_indices : Map[@store.CellCoord, Int32?] = Map([])
+  let cells_with_v : Map[@store.CellCoord, Bool] = Map([])
+  let structural_summary = Ref(StructuralSheetSummary::empty())
   guard find_effective_child(doc, root.id, "sheetData", supported)
     is Some(sd_id) else {
     return ParsedWorksheet::{
@@ -348,6 +354,23 @@ fn parse_worksheet(
         merge_ranges~,
       ),
       initial_sst_indices,
+      cells_with_v,
+      structural_summary: structural_summary.val,
+    }
+  }
+  let sd_node = doc.node(sd_id).unwrap()
+  for raw_rid in sd_node.children {
+    let raw_row = doc.node(raw_rid).unwrap()
+    if raw_row.canonical_namespace_uri() != SPREADSHEETML_NS ||
+      raw_row.local_name != "row" {
+      let detail = "sheet \{sheet_state.name} <sheetData> contains <\{raw_row.qualified_name}>"
+      record_row_meta_flag(structural_summary, @store.MAX_ROW, detail)
+      record_cell_ext_flag(
+        structural_summary,
+        @store.MAX_ROW,
+        @store.MAX_COL,
+        detail,
+      )
     }
   }
   let shared_masters : Map[String, (@store.CellCoord, String)] = Map([])
@@ -375,6 +398,13 @@ fn parse_worksheet(
       None => next_row
     }
     next_row = row_num + 1
+    inspect_row_for_structural_summary(
+      doc,
+      row_node,
+      row_num,
+      sheet_state.name,
+      structural_summary,
+    )
     let mut next_col = 1
     for cid in @xml.effective_children(doc, rid, supported) {
       let c_node = doc.node(cid).unwrap()
@@ -387,6 +417,13 @@ fn parse_worksheet(
         None => @store.CellCoord::new(row=row_num, col=next_col)
       }
       next_col = coord.col + 1
+      inspect_cell_for_structural_summary(
+        doc,
+        c_node,
+        coord,
+        sheet_state.name,
+        structural_summary,
+      )
       let style_index : Int32? = match c_node.attribute("s") {
         Some(s_raw) => Some(parse_non_negative_int(s_raw, "c.s"))
         None => None
@@ -409,7 +446,10 @@ fn parse_worksheet(
       let is_node_opt = find_effective_child(doc, cid, "is", supported)
       let cell_type = c_node.attribute("t").unwrap_or("n")
       let v_text : String? = match v_node_opt {
-        Some(vid) => Some(doc.node(vid).unwrap().text)
+        Some(vid) => {
+          cells_with_v[coord] = true
+          Some(doc.node(vid).unwrap().text)
+        }
         None => None
       }
       let mut raw_number_text : String? = None
@@ -479,6 +519,7 @@ fn parse_worksheet(
         Some(fid) => {
           let f_node = doc.node(fid).unwrap()
           let f_type = f_node.attribute("t")
+          let f_ref = f_node.attribute("ref")
           let f_si = f_node.attribute("si")
           let f_expr = f_node.text
           let raw_f_xml = doc.raw_slice(fid).to_owned()
@@ -501,6 +542,8 @@ fn parse_worksheet(
               raw_f_xml~,
               cached_value=value,
               unresolved_override=unresolved,
+              formula_type=f_type,
+              array_ref=f_ref,
             )
             formulas.push((coord, fc))
             Some(fc)
@@ -586,5 +629,7 @@ fn parse_worksheet(
       merge_ranges~,
     ),
     initial_sst_indices,
+    cells_with_v,
+    structural_summary: structural_summary.val,
   }
 }

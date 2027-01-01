@@ -1,14 +1,6 @@
 import {
-  "wasmoffice/core/failure",
+  "wasmoffice/core/base",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
-  "moonbitlang/x/crypto",
 }
-
-import {
-  "wasmoffice/harfbuzz/blob",
-  "wasmoffice/harfbuzz/common",
-  "wasmoffice/harfbuzz/sfnt",
-  "Milky2018/moon_skrifa",
-} for "test"

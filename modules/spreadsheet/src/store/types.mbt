@@ -175,6 +175,18 @@ fn WorkbookSourceCache::set_derived_deps_if_absent(
 }
 
 ///|
+/// Pure coordinate record of one structural row/column edit on a worksheet.
+#derive(Debug, Eq)
+pub(all) enum SheetAxisOp {
+  InsertRows(at~ : Int32, count~ : Int32)
+  DeleteRows(at~ : Int32, count~ : Int32)
+  MoveRows(from~ : Int32, count~ : Int32, to~ : Int32)
+  InsertCols(at~ : Int32, count~ : Int32)
+  DeleteCols(at~ : Int32, count~ : Int32)
+  MoveCols(from~ : Int32, count~ : Int32, to~ : Int32)
+}
+
+///|
 /// Immutable worksheet snapshot overlaying persistent HAMT edit deltas on top of
 /// an immutable `LoadedSheetBaseline` (standalone or shared via `WorkbookSourceCache`).
 pub struct SheetState {
@@ -190,6 +202,10 @@ pub struct SheetState {
   priv formula_overrides : @immut_hashmap.HashMap[CellCoord, FormulaCell?]
   dirty_coords : @immut_hashmap.HashMap[CellCoord, Bool]
   dirty : Bool
+  priv structural_grid : SheetGrid?
+  priv min_struct_row : Int32?
+  priv min_struct_col : Int32?
+  priv axis_op_log : SheetAxisOpLog
 }
 
 ///|
@@ -211,6 +227,10 @@ fn bind_sheet_to_cache(
     formula_overrides: sheet.formula_overrides,
     dirty_coords: sheet.dirty_coords,
     dirty: sheet.dirty,
+    structural_grid: sheet.structural_grid,
+    min_struct_row: sheet.min_struct_row,
+    min_struct_col: sheet.min_struct_col,
+    axis_op_log: sheet.axis_op_log,
   }
 }
 
@@ -235,6 +255,10 @@ pub fn SheetState::unloaded(
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: false,
+    structural_grid: None,
+    min_struct_row: None,
+    min_struct_col: None,
+    axis_op_log: SheetAxisOpLog::empty(),
   }
 }
 
@@ -269,9 +293,13 @@ pub fn SheetState::is_protected(self : SheetState) -> Bool {
 ///|
 /// Return normalized merged cell ranges on this worksheet.
 pub fn SheetState::merge_ranges(self : SheetState) -> ReadOnlyArray[MergeRange] {
-  match self.baseline() {
-    Some(b) => b.merge_ranges
-    None => ReadOnlyArray::from_array([])
+  match self.structural_grid {
+    Some(g) => g.merge_ranges
+    None =>
+      match self.baseline() {
+        Some(b) => b.merge_ranges
+        None => ReadOnlyArray::from_array([])
+      }
   }
 }
 
@@ -280,6 +308,15 @@ pub fn SheetState::merge_ranges(self : SheetState) -> ReadOnlyArray[MergeRange] 
 pub fn SheetState::formulas(
   self : SheetState,
 ) -> ReadOnlyArray[(CellCoord, FormulaCell)] {
+  if self.structural_grid is Some(g) {
+    let arr : Array[(CellCoord, FormulaCell)] = []
+    LiveSpanCursor::for_each_range(g, 1, 1, MAX_ROW, MAX_COL, cell => {
+      if cell.record.formula is Some(fc) {
+        arr.push((cell.record.coord, fc))
+      }
+    })
+    return ReadOnlyArray::from_array(arr)
+  }
   let base_formulas = match self.baseline() {
     Some(b) => b.formulas
     None => ReadOnlyArray::from_array([])
@@ -304,6 +341,9 @@ pub fn SheetState::formulas(
 ///|
 /// Return the cell record at `coord`, checking persistent edit overlays before the shared baseline.
 pub fn SheetState::cell(self : SheetState, coord : CellCoord) -> CellRecord? {
+  if self.structural_grid is Some(g) {
+    return g.get_cell(coord.row, coord.col)
+  }
   match self.edited_cells.get(coord) {
     Some(rec) => Some(rec)
     None =>
@@ -320,6 +360,12 @@ pub fn SheetState::each_cell(
   self : SheetState,
   f : (CellCoord, CellRecord) -> Unit,
 ) -> Unit {
+  if self.structural_grid is Some(g) {
+    LiveSpanCursor::for_each_range(g, 1, 1, MAX_ROW, MAX_COL, cell => {
+      f(cell.record.coord, cell.record)
+    })
+    return
+  }
   match self.baseline() {
     None => self.edited_cells.each(f)
     Some(b) => {
@@ -338,6 +384,13 @@ pub fn SheetState::each_cell(
 pub fn SheetState::effective_cells(
   self : SheetState,
 ) -> @immut_hashmap.HashMap[CellCoord, CellRecord] {
+  if self.structural_grid is Some(g) {
+    let mut out = @immut_hashmap.HashMap::empty()
+    LiveSpanCursor::for_each_range(g, 1, 1, MAX_ROW, MAX_COL, cell => {
+      out = out.insert(cell.record.coord, cell.record)
+    })
+    return out
+  }
   match self.baseline() {
     None => self.edited_cells
     Some(b) =>
@@ -417,6 +470,34 @@ pub fn SheetState::with_cell(
   record : CellRecord,
   dirty~ : Bool,
 ) -> SheetState {
+  if self.structural_grid is Some(g) {
+    let (next_g, _) = g.set_cell(record.coord.row, record.coord.col, record)
+    let next_dirty_coords = if record.dirty {
+      self.dirty_coords.insert(record.coord, true)
+    } else if self.dirty_coords.contains(record.coord) {
+      self.dirty_coords.remove(record.coord)
+    } else {
+      self.dirty_coords
+    }
+    return SheetState::{
+      id: self.id,
+      sheet_id: self.sheet_id,
+      name: self.name,
+      part_path: self.part_path,
+      local_baseline: self.local_baseline,
+      source_cache: self.source_cache,
+      cache_index: self.cache_index,
+      locally_loaded: true,
+      edited_cells: self.edited_cells,
+      formula_overrides: self.formula_overrides,
+      dirty_coords: next_dirty_coords,
+      dirty,
+      structural_grid: Some(next_g),
+      min_struct_row: self.min_struct_row,
+      min_struct_col: self.min_struct_col,
+      axis_op_log: self.axis_op_log,
+    }
+  }
   let prev_had_formula = match self.cell(record.coord) {
     Some(r) => r.formula is Some(_)
     None => false
@@ -446,6 +527,10 @@ pub fn SheetState::with_cell(
     formula_overrides: next_formula_overrides,
     dirty_coords: next_dirty_coords,
     dirty,
+    structural_grid: None,
+    min_struct_row: None,
+    min_struct_col: None,
+    axis_op_log: SheetAxisOpLog::empty(),
   }
 }
 
@@ -477,23 +562,42 @@ pub fn SheetState::with_loaded(
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: false,
+    structural_grid: None,
+    min_struct_row: None,
+    min_struct_col: None,
+    axis_op_log: SheetAxisOpLog::empty(),
   }
 }
 
 ///|
 /// Compare worksheet semantic state without relying on cache pointer identity.
 pub impl Eq for SheetState with fn equal(self, other) {
-  self.id == other.id &&
-  self.sheet_id == other.sheet_id &&
-  self.name == other.name &&
-  self.part_path == other.part_path &&
-  self.is_loaded() == other.is_loaded() &&
-  self.is_protected() == other.is_protected() &&
-  self.baseline() == other.baseline() &&
-  self.edited_cells == other.edited_cells &&
-  self.formula_overrides == other.formula_overrides &&
-  self.dirty_coords == other.dirty_coords &&
-  self.dirty == other.dirty
+  let base_eq = self.id == other.id &&
+    self.sheet_id == other.sheet_id &&
+    self.name == other.name &&
+    self.part_path == other.part_path &&
+    self.is_loaded() == other.is_loaded() &&
+    self.is_protected() == other.is_protected() &&
+    self.dirty_coords == other.dirty_coords &&
+    self.dirty == other.dirty &&
+    self.min_struct_row == other.min_struct_row &&
+    self.min_struct_col == other.min_struct_col &&
+    self.axis_op_log == other.axis_op_log
+  if !base_eq {
+    return false
+  }
+  match (self.structural_grid, other.structural_grid) {
+    (None, None) =>
+      self.baseline() == other.baseline() &&
+      self.edited_cells == other.edited_cells &&
+      self.formula_overrides == other.formula_overrides
+    (Some(g1), Some(g2)) =>
+      g1.row_axis.len() == g2.row_axis.len() &&
+      g1.col_axis.len() == g2.col_axis.len() &&
+      g1.merge_ranges == g2.merge_ranges &&
+      g1.export_rows() == g2.export_rows()
+    _ => false
+  }
 }
 
 ///|

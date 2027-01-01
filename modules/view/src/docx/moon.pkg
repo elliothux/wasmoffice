@@ -1,0 +1,13 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/sequence",
+  "wasmoffice/document/model",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/text",
+}
+
+import {
+  "wasmoffice/document/docx" @doc_docx,
+  "wasmoffice/document/edit" @doc_edit,
+  "moonbitlang/core/encoding/utf8",
+} for "test"

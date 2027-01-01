@@ -314,6 +314,9 @@ pub fn open_docx_source(
   )
   let cd_digest = opc.archive().central_directory_digest()
   let origin_digest = "docx-origin:\{source.source_id()}:v\{source.expected_version()}:\{main_part}:len=\{source.length()}:cd=\{cd_digest}"
+  let layout_snapshot = extract_document_only_layout_snapshot(
+    document_xml, supported_uris, paragraphs,
+  )
   let session = @edit.DocumentSession::new(
     doc_id~,
     origin_digest~,
@@ -321,6 +324,7 @@ pub fn open_docx_source(
     resources~,
     protection~,
     extensions~,
+    layout_snapshot=Some(layout_snapshot),
   )
   let editable_bytes = opc.bytes_read()
   let open_metrics = DocxOpenMetrics::{

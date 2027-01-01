@@ -4,6 +4,7 @@ import {
   "wasmoffice/ooxml/xml",
   "wasmoffice/ooxml/opc",
   "wasmoffice/spreadsheet/store",
+  "wasmoffice/spreadsheet/formula",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/immut/hashmap" @immut_hashmap,
   "moonbitlang/core/string",

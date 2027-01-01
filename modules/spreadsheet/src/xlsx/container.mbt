@@ -18,6 +18,7 @@ pub struct XlsxSaveMetrics {
 /// and `xl/_rels/workbook.xml.rels`.
 struct XlsxContainer {
   opc : @opc.OpcPackage
+  workbook_path : String
   shared_strings_path : String?
   styles_path : String?
   initial_state : @store.WorkbookState
@@ -26,6 +27,7 @@ struct XlsxContainer {
   mut xf_locked : Array[Bool]?
   mut derived_deps : @store.DerivedDependencyIndex?
   parsed_sheets : Map[String, ParsedWorksheet]
+  drawing_anchor_cache : Map[(String, UInt64), Array[DrawingAnchorSnapshot]]
 }
 
 ///|
@@ -42,6 +44,7 @@ pub fn XlsxContainer::open_package(
   )
   XlsxContainer::{
     opc,
+    workbook_path: index.workbook_path,
     shared_strings_path: index.shared_strings_path,
     styles_path: index.styles_path,
     initial_state,
@@ -50,6 +53,7 @@ pub fn XlsxContainer::open_package(
     xf_locked: None,
     derived_deps: None,
     parsed_sheets: Map([]),
+    drawing_anchor_cache: Map([]),
   }
 }
 
@@ -228,6 +232,102 @@ pub fn XlsxContainer::load_sheet(
 }
 
 ///|
+/// Inspect all chart `<c:numRef>` entries in workbook chart parts, returning
+/// `(chart_part, series_index, sheet_name, r1, c1, r2, c2, cached_values_opt)`.
+/// Invalidated (`#REF!`) formulas report `r1 = c1 = r2 = c2 = 0`.
+pub fn XlsxContainer::inspect_chart_num_refs(
+  self : XlsxContainer,
+) -> Array[(String, Int32, String, Int32, Int32, Int32, Int32, Array[Double]?)] raise @base.CoreError {
+  let supported = supported_ooxml_uris()
+  let chart_parts : Array[String] = []
+  for part in self.opc.part_names() {
+    if is_chart_part(self.opc, part) {
+      chart_parts.push(part)
+    }
+  }
+  chart_parts.sort()
+  let out : Array[
+    (String, Int32, String, Int32, Int32, Int32, Int32, Array[Double]?),
+  ] = []
+  for part in chart_parts {
+    let doc = self.opc.read_xml(part)
+    let mut series_index = 0
+    for node in doc.nodes() {
+      if node.canonical_namespace_uri() != CHART_NS ||
+        node.local_name != "numRef" {
+        continue
+      }
+      guard find_chart_child(doc, node.id, "f", supported) is Some(f_id) else {
+        continue
+      }
+      let expr = doc.node(f_id).unwrap().text.trim().to_owned()
+      if expr.is_empty() {
+        continue
+      }
+      let idx = series_index
+      let (sheet_name, r1, c1, r2, c2) = match parse_chart_ref_range(expr) {
+        Some((sn, a1, b1, a2, b2)) => {
+          series_index += 1
+          (sn, a1, b1, a2, b2)
+        }
+        None => {
+          if !expr.contains("#REF!") {
+            continue
+          }
+          series_index += 1
+          let (prefix, _) = split_chart_sheet_prefix(expr)
+          let sn = if prefix.has_suffix("!") {
+            let raw_sn = prefix[:prefix.length() - 1].to_owned()
+            if raw_sn.length() >= 2 &&
+              raw_sn[0] == '\'' &&
+              raw_sn[raw_sn.length() - 1] == '\'' {
+              raw_sn[1:raw_sn.length() - 1].to_owned()
+            } else {
+              raw_sn
+            }
+          } else {
+            ""
+          }
+          (sn, 0, 0, 0, 0)
+        }
+      }
+      let cached_opt : Array[Double]? = match
+        find_chart_child(doc, node.id, "numCache", supported) {
+        None => None
+        Some(cache_id) => {
+          let pts : Array[(Int32, Double)] = []
+          for cid in @xml.effective_children(doc, cache_id, supported) {
+            let pt_node = doc.node(cid).unwrap()
+            if pt_node.canonical_namespace_uri() != CHART_NS ||
+              pt_node.local_name != "pt" {
+              continue
+            }
+            let pt_idx = match pt_node.attribute("idx") {
+              Some(raw) => parse_non_negative_int(raw, "pt.idx")
+              None => pts.length()
+            }
+            if find_chart_child(doc, cid, "v", supported) is Some(vid) {
+              let v_raw = doc.node(vid).unwrap().text.trim().to_owned()
+              if !v_raw.is_empty() {
+                pts.push((pt_idx, parse_finite_double(v_raw)))
+              }
+            }
+          }
+          pts.sort_by((a, b) => a.0.compare(b.0))
+          let vals : Array[Double] = Array(capacity=pts.length())
+          for p in pts {
+            vals.push(p.1)
+          }
+          Some(vals)
+        }
+      }
+      out.push((part, idx, sheet_name, r1, c1, r2, c2, cached_opt))
+    }
+  }
+  out
+}
+
+///|
 /// Surgically save `state`, rewriting ONLY dirty worksheets and `xl/sharedStrings.xml`
 /// (only when live dirty cells require new shared-string entries). All other parts pass through raw.
 pub fn XlsxContainer::save(
@@ -243,23 +343,81 @@ pub fn XlsxContainer::save(
   let mut loaded_sst : ParsedSharedStrings? = None
   for sheet_idx in 0..<state.sheet_count() {
     let sheet = state.sheet_at(sheet_idx)
-    if !sheet.dirty {
-      continue
+    let parsed_opt = self.parsed_sheets.get(sheet.part_path)
+    match parsed_opt {
+      None =>
+        if !sheet.dirty {
+          continue
+        } else {
+          raise @base.InvalidTarget(
+            reason="cannot save dirty worksheet without cached XML: \{sheet.part_path}",
+          )
+        }
+      Some(parsed) =>
+        if !sheet.dirty && sheet.merge_ranges() == parsed.sheet.merge_ranges() {
+          continue
+        }
     }
-    guard self.parsed_sheets.get(sheet.part_path) is Some(_) else {
-      raise @base.InvalidTarget(
-        reason="cannot save dirty worksheet without cached XML: \{sheet.part_path}",
-      )
-    }
+    let parsed = parsed_opt.unwrap()
     let live_dirty : Array[@store.CellRecord] = []
-    sheet.dirty_coords.each((coord, is_dirty) => {
-      if !is_dirty {
-        return
+    if sheet.has_structural_change() {
+      let live_dirty_map : Map[@store.CellCoord, @store.CellRecord] = Map([])
+      let min_row_opt = sheet.min_structural_row()
+      let min_col_opt = sheet.min_structural_col()
+      parsed.sheet.each_cell((coord, _) => {
+        if in_structural_region(coord, min_row_opt, min_col_opt) {
+          let now_absent = match sheet.cell(coord) {
+            None => true
+            Some(r) =>
+              r.value is Empty && r.style_index is None && r.formula is None
+          }
+          if now_absent {
+            live_dirty_map[coord] = @store.CellRecord::new(
+              coord~,
+              value=@store.CellValue::Empty,
+              style_index=None,
+              dirty=true,
+            )
+          }
+        }
+      })
+      if sheet.structural_grid_opt() is Some(grid) {
+        for_each_structural_region(grid, min_row_opt, min_col_opt, cell => {
+          let rec = cell.record
+          let coord = rec.coord
+          let unchanged = match parsed.sheet.cell(coord) {
+            Some(b) =>
+              b.value == rec.value &&
+              b.style_index == rec.style_index &&
+              b.locked == rec.locked &&
+              b.formula == rec.formula
+            None => false
+          }
+          if !unchanged || rec.dirty {
+            live_dirty_map[coord] = @store.CellRecord::new(
+              coord~,
+              value=rec.value,
+              raw_number_text=rec.raw_number_text,
+              formula=rec.formula,
+              style_index=rec.style_index,
+              shared_string_index=rec.shared_string_index,
+              locked=rec.locked,
+              dirty=true,
+            )
+          }
+        })
       }
-      if sheet.cell(coord) is Some(rec) && rec.dirty {
-        live_dirty.push(rec)
-      }
-    })
+      live_dirty_map.each((_, rec) => live_dirty.push(rec))
+    } else {
+      sheet.dirty_coords.each((coord, is_dirty) => {
+        if !is_dirty {
+          return
+        }
+        if sheet.cell(coord) is Some(rec) && rec.dirty {
+          live_dirty.push(rec)
+        }
+      })
+    }
     live_dirty.sort_by((a, b) => {
       let c = a.coord.row.compare(b.coord.row)
       if c != 0 {
@@ -307,12 +465,14 @@ pub fn XlsxContainer::save(
   let mut sst_ref_delta = 0
   for item in dirty_sheets {
     let (sheet, live_dirty) = item
+    verify_sheet_save_bounds(sheet, None)
     let parsed = self.parsed_sheets.get(sheet.part_path).unwrap()
     let sheet_bytes = serialize_worksheet_surgical(
       parsed.doc,
       sheet,
       live_dirty,
       planned_index,
+      base_merge_ranges=parsed.sheet.merge_ranges(),
     )
     updates.push(
       @opc.PartUpdate::SetPart(
@@ -373,6 +533,9 @@ pub fn XlsxContainer::save(
         content_type=None,
       ),
     )
+  }
+  for drawing_update in self.collect_drawing_anchor_updates(state) {
+    updates.push(drawing_update)
   }
   let serialized_xml_parts = updates.length()
   let (out_bytes, metrics) = self.opc.save_with_updates(updates, cancel?)

@@ -151,9 +151,9 @@ pub fn FontRegistry::register_instance(
   self : FontRegistry,
   face_handle : FaceHandle,
   instance : FontInstance,
-) -> InstanceHandle raise @failure.Failure {
+) -> InstanceHandle raise @base.CoreError {
   guard self.faces.get(face_handle) is Some(rec) else {
-    @failure.reject("font-unknown-handle", "Unknown FaceHandle")
+    raise @base.InvalidTarget(reason="font-unknown-handle: Unknown FaceHandle")
   }
   let handle = InstanceHandle(self.next_instance_id)
   self.next_instance_id += 1
@@ -234,18 +234,20 @@ pub fn FontRegistry::install_buffer(
   face_handle : FaceHandle,
   content_face : ContentFace,
   bytes : Bytes,
-) -> Unit raise @failure.Failure {
+) -> Unit raise @base.CoreError {
   guard self.faces.get(face_handle) is Some(rec) else {
-    @failure.reject("font-unknown-handle", "Unknown FaceHandle")
+    raise @base.InvalidTarget(reason="font-unknown-handle: Unknown FaceHandle")
   }
   if self.failed_sources.contains(rec.source_face) {
-    @failure.reject(
-      "font-source-failed", "SourceFace is isolated due to prior failure",
+    raise @base.ResourceViolation(
+      reason="font-source-failed: SourceFace is isolated due to prior failure",
+      resource=None,
     )
   }
   if self.failed_contents.contains(content_face) {
-    @failure.reject(
-      "font-content-failed", "ContentFace is isolated due to prior invalid content",
+    raise @base.ResourceViolation(
+      reason="font-content-failed: ContentFace is isolated due to prior invalid content",
+      resource=None,
     )
   }
   let prev_resident = rec.resident
@@ -260,8 +262,10 @@ pub fn FontRegistry::install_buffer(
   let new_face_delta = if prev_resident { 0 } else { 1 }
   let max_bytes = self.budget.max_resident_bytes.to_int64()
   if new_buffer_bytes > max_bytes {
-    @failure.reject(
-      "font-budget-exceeded", "Single buffer exceeds max_resident_bytes",
+    raise @base.BudgetExceeded(
+      kind="font-resident-bytes",
+      actual=bytes.length(),
+      limit=self.budget.max_resident_bytes,
     )
   }
   // Evict unpinned LRU entries before mutating the target record so failures roll back cleanly.
@@ -269,8 +273,19 @@ pub fn FontRegistry::install_buffer(
         self.budget.max_active_faces_per_doc ||
         self.resident_bytes() + new_buffer_bytes > max_bytes {
     if !self.evict_one_unpinned(face_handle) {
-      @failure.reject(
-        "font-budget-exceeded", "All resident faces are pinned; cannot satisfy budget",
+      let current_bytes = self.resident_bytes()
+      if self.resident_face_count() + new_face_delta >
+        self.budget.max_active_faces_per_doc {
+        raise @base.BudgetExceeded(
+          kind="font-active-faces",
+          actual=self.resident_face_count() + new_face_delta,
+          limit=self.budget.max_active_faces_per_doc,
+        )
+      }
+      raise @base.BudgetExceeded(
+        kind="font-resident-bytes",
+        actual=(current_bytes + new_buffer_bytes).to_int(),
+        limit=self.budget.max_resident_bytes,
       )
     }
   }
@@ -322,9 +337,9 @@ pub fn FontRegistry::pin(
   face_handle : FaceHandle,
   scope : PinScope,
   owner_id : String,
-) -> Unit raise @failure.Failure {
+) -> Unit raise @base.CoreError {
   guard self.faces.get(face_handle) is Some(rec) else {
-    @failure.reject("font-unknown-handle", "Unknown FaceHandle")
+    raise @base.InvalidTarget(reason="font-unknown-handle: Unknown FaceHandle")
   }
   rec.pins[pin_key(scope, owner_id)] = scope
   rec.last_access = self.next_clock()
@@ -469,11 +484,13 @@ pub fn FontRegistry::content_failure(
 pub fn FontRegistry::snapshot_id(
   self : FontRegistry,
   handles : Array[InstanceHandle],
-) -> String raise @failure.Failure {
+) -> String raise @base.CoreError {
   let parts : Array[String] = []
   for handle in handles {
     guard self.instances.get(handle) is Some(rec) else {
-      @failure.reject("font-unknown-handle", "Unknown InstanceHandle")
+      raise @base.InvalidTarget(
+        reason="font-unknown-handle: Unknown InstanceHandle",
+      )
     }
     let coords = rec.instance.design_coords.copy()
     coords.sort_by((a, b) => a.tag.compare(b.tag))

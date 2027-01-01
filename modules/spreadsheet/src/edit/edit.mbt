@@ -18,21 +18,35 @@ const DEFAULT_MAX_RESOURCES : Int32 = 1024
 const MAX_UTF16_STRING_CHARS : Int32 = 1073741823
 
 ///|
-/// Typed cell mutation command.
+/// Typed cell or structural worksheet mutation command.
 #derive(Debug, Eq)
 pub(all) enum CellEditOp {
   SetNumber(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Double)
   SetString(sheet_name~ : String, coord~ : @store.CellCoord, value~ : String)
   SetBool(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Bool)
   ClearCell(sheet_name~ : String, coord~ : @store.CellCoord)
+  SetFormula(
+    sheet_name~ : String,
+    coord~ : @store.CellCoord,
+    expr~ : String,
+    cached_value~ : @store.CellValue,
+  )
+  InsertRows(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  DeleteRows(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  MoveRows(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
 }
 
 ///|
-/// Semantic delta recorded for each committed workbook edit transaction.
+/// Semantic delta and exact undo payload recorded for each committed workbook transaction.
 #derive(Debug, Eq)
 pub struct WorkbookChange {
   op : CellEditOp
   sheet_index : Int32
+  prev_record : @store.CellRecord?
+  deleted_cells : ReadOnlyArray[@store.CellRecord]
 }
 
 ///|
@@ -41,6 +55,8 @@ priv struct EditCommitDetail {
   sheet_index : Int32
   coord : @store.CellCoord
   prev_style : Int32?
+  prev_record : @store.CellRecord?
+  deleted_cells : ReadOnlyArray[@store.CellRecord]
   is_new_cell : Bool
 }
 
@@ -55,12 +71,16 @@ fn default_edit_budget() -> @base.Budget raise @base.CoreError {
 }
 
 ///|
-fn op_sheet_and_coord(op : CellEditOp) -> (String, @store.CellCoord) {
+fn op_sheet_and_coord(
+  op : CellEditOp,
+) -> (String, @store.CellCoord) raise @base.CoreError {
   match op {
     SetNumber(sheet_name~, coord~, ..) => (sheet_name, coord)
     SetString(sheet_name~, coord~, ..) => (sheet_name, coord)
     SetBool(sheet_name~, coord~, ..) => (sheet_name, coord)
     ClearCell(sheet_name~, coord~) => (sheet_name, coord)
+    SetFormula(sheet_name~, coord~, ..) => (sheet_name, coord)
+    _ => (structural_op_sheet_name(op), @store.CellCoord::new(row=1, col=1))
   }
 }
 
@@ -79,11 +99,16 @@ fn encode_edit_delta_digest(
   op : CellEditOp,
   prev_style : Int32?,
 ) -> String {
+  if is_structural_op(op) {
+    return encode_structural_digest(sheet_index, op)
+  }
   let val_enc = match op {
     SetNumber(value~, ..) => "num:\{value.reinterpret_as_uint64()}"
     SetString(value~, ..) => "str:\{value.length()}:\{value}"
     SetBool(value~, ..) => if value { "bool:1" } else { "bool:0" }
     ClearCell(..) => "empty"
+    SetFormula(expr~, ..) => "fml:\{expr.length()}:\{expr}"
+    _ => "noop"
   }
   "s=\{sheet_index}|r=\{coord.row}|c=\{coord.col}|v=\{val_enc}|st=\{encode_opt_int(prev_style)}"
 }
@@ -104,9 +129,20 @@ fn op_bytes_delta(
       } else {
         value.length() * 2
       }
+    SetFormula(expr~, ..) =>
+      if expr.length() > MAX_UTF16_STRING_CHARS {
+        raise @base.BudgetExceeded(
+          kind="bytes",
+          actual=2147483647,
+          limit=max_bytes,
+        )
+      } else {
+        expr.length() * 2
+      }
     SetNumber(..) => 8
     SetBool(..) => 1
     ClearCell(..) => 0
+    _ => 0
   }
 }
 
@@ -265,7 +301,13 @@ fn apply_cell_edit_detailed(
   state : @store.WorkbookState,
   op : CellEditOp,
   permissions : @base.PermissionSet,
+  allow_derived_edit : Bool,
 ) -> EditCommitDetail raise @base.CoreError {
+  if is_structural_op(op) {
+    return apply_structural_edit_detailed(
+      state, op, permissions, allow_derived_edit,
+    )
+  }
   permissions.require(
     @base.Permission::EditContent,
     detail="workbook cell edit requires EditContent permission",
@@ -283,7 +325,14 @@ fn apply_cell_edit_detailed(
           reason="cell string contains invalid XML 1.0 characters or lone surrogate",
         )
       }
+    SetFormula(expr~, ..) =>
+      if !is_valid_xml_1_0_text(expr) {
+        raise @base.InvalidTarget(
+          reason="formula text contains invalid XML 1.0 characters or lone surrogate",
+        )
+      }
     SetBool(..) | ClearCell(..) => ()
+    _ => ()
   }
   let (sheet_name, coord) = op_sheet_and_coord(op)
   guard state.find_sheet(sheet_name) is Some((sheet_idx, target_sheet)) else {
@@ -320,22 +369,29 @@ fn apply_cell_edit_detailed(
       resource=None,
     )
   }
-  check_formula_guards(state, target_sheet, coord, existing)
+  if !allow_derived_edit && !(op is SetFormula(..)) {
+    check_formula_guards(state, target_sheet, coord, existing)
+  }
   let prev_style = match existing {
     Some(rec) => rec.style_index
     None => None
   }
-  let new_value = match op {
-    SetNumber(value~, ..) => @store.CellValue::Number(value)
-    SetBool(value~, ..) => @store.CellValue::Bool(value)
-    ClearCell(..) => @store.CellValue::Empty
-    SetString(value~, ..) => @store.CellValue::Text(value)
+  let (new_value, new_formula) = match op {
+    SetNumber(value~, ..) => (@store.CellValue::Number(value), None)
+    SetBool(value~, ..) => (@store.CellValue::Bool(value), None)
+    ClearCell(..) => (@store.CellValue::Empty, None)
+    SetString(value~, ..) => (@store.CellValue::Text(value), None)
+    SetFormula(expr~, cached_value~, ..) => {
+      let fc = @store.FormulaCell::from_xml(expr~, raw_f_xml="", cached_value~)
+      (cached_value, Some(fc))
+    }
+    _ => (@store.CellValue::Empty, None)
   }
   let next_record = @store.CellRecord::new(
     coord~,
     value=new_value,
     raw_number_text=None,
-    formula=None,
+    formula=new_formula,
     style_index=prev_style,
     shared_string_index=None,
     locked=prev_locked,
@@ -348,28 +404,34 @@ fn apply_cell_edit_detailed(
     sheet_index: sheet_idx,
     coord,
     prev_style,
+    prev_record: existing,
+    deleted_cells: ReadOnlyArray::from_array([]),
     is_new_cell: existing is None,
   }
 }
 
 ///|
-/// Apply a single cell edit purely to an immutable `WorkbookState`.
+/// Apply a single cell or structural edit purely to an immutable `WorkbookState`.
 ///
 /// Enforces permissions, finite numbers, valid XML 1.0 text, digital signature /
 /// sheet protection locks, merged non-master rejection, undelivered formula and
-/// derived-cache recalculation guards, and shared-string immutability.
+/// derived-cache recalculation guards (unless `allow_derived_edit` is `true`),
+/// and shared-string immutability.
 pub fn apply_cell_edit(
   state : @store.WorkbookState,
   op : CellEditOp,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
-  apply_cell_edit_detailed(state, op, permissions).next_state
+  apply_cell_edit_detailed(state, op, permissions, allow_derived_edit).next_state
 }
 
 ///|
-/// Stateful workbook edit session backed by a single `@transaction.DomainSession`.
+/// Stateful workbook edit session backed by a single authoritative `@transaction.DomainSession`.
 struct WorkbookSession {
   domain : @transaction.DomainSession[@store.WorkbookState, WorkbookChange]
+  undo_changes : Array[WorkbookChange]
+  redo_changes : Array[WorkbookChange]
 }
 
 ///|
@@ -386,7 +448,7 @@ pub fn WorkbookSession::new(
     initial_state=isolated_state,
     initial_state_digest=initial_workbook_digest(isolated_state),
   )
-  WorkbookSession::{ domain, }
+  WorkbookSession::{ domain, undo_changes: [], redo_changes: [], }
 }
 
 ///|
@@ -456,8 +518,16 @@ pub fn WorkbookSession::is_closed(self : WorkbookSession) -> Bool {
 }
 
 ///|
+/// Return the number of committed transactions currently on the undo stack.
+pub fn WorkbookSession::undo_depth(self : WorkbookSession) -> Int32 {
+  self.domain.undo_depth()
+}
+
+///|
 /// Close the session idempotently.
 pub fn WorkbookSession::close(self : WorkbookSession) -> Unit {
+  self.undo_changes.clear()
+  self.redo_changes.clear()
   self.domain.close()
 }
 
@@ -509,6 +579,7 @@ pub fn WorkbookSession::apply_edit(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
+  allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
   let active_cancel = match cancel {
     Some(c) => c
@@ -524,7 +595,9 @@ pub fn WorkbookSession::apply_edit(
     budget=active_budget,
     cancel=active_cancel,
     (prev_state, _next_content_rev, _usage, _tok) => {
-      let detail = apply_cell_edit_detailed(prev_state, op, permissions)
+      let detail = apply_cell_edit_detailed(
+        prev_state, op, permissions, allow_derived_edit,
+      )
       let digest = encode_edit_delta_digest(
         detail.sheet_index,
         detail.coord,
@@ -533,7 +606,12 @@ pub fn WorkbookSession::apply_edit(
       )
       let nodes_delta = if detail.is_new_cell { 1 } else { 0 }
       let bytes_delta = op_bytes_delta(op, active_budget.max_bytes())
-      let change = WorkbookChange::{ op, sheet_index: detail.sheet_index, }
+      let change = WorkbookChange::{
+        op,
+        sheet_index: detail.sheet_index,
+        prev_record: detail.prev_record,
+        deleted_cells: detail.deleted_cells,
+      }
       @transaction.DomainDraft::new(
         next_state=detail.next_state,
         change~,
@@ -546,6 +624,8 @@ pub fn WorkbookSession::apply_edit(
       )
     },
   )
+  self.undo_changes.push(outcome.change())
+  self.redo_changes.clear()
   outcome.snapshot().state()
 }
 
@@ -559,12 +639,14 @@ pub fn WorkbookSession::set_cell_number(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
+  allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
   self.apply_edit(
     SetNumber(sheet_name~, coord~, value~),
     permissions~,
     budget?,
     cancel?,
+    allow_derived_edit~,
   )
 }
 
@@ -578,12 +660,14 @@ pub fn WorkbookSession::set_cell_string(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
+  allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
   self.apply_edit(
     SetString(sheet_name~, coord~, value~),
     permissions~,
     budget?,
     cancel?,
+    allow_derived_edit~,
   )
 }
 
@@ -597,12 +681,14 @@ pub fn WorkbookSession::set_cell_bool(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
+  allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
   self.apply_edit(
     SetBool(sheet_name~, coord~, value~),
     permissions~,
     budget?,
     cancel?,
+    allow_derived_edit~,
   )
 }
 
@@ -615,13 +701,66 @@ pub fn WorkbookSession::clear_cell(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
+  allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
   self.apply_edit(
     ClearCell(sheet_name~, coord~),
     permissions~,
     budget?,
     cancel?,
+    allow_derived_edit~,
   )
+}
+
+///|
+/// Commit a formula cell edit atomically, recording the previous `CellRecord?` in `WorkbookChange`.
+pub fn WorkbookSession::set_cell_formula(
+  self : WorkbookSession,
+  sheet_name : String,
+  coord : @store.CellCoord,
+  formula_expr : String,
+  cached_value~ : @store.CellValue = @store.CellValue::Empty,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
+  cancel? : @base.CancellationToken,
+) -> @store.WorkbookState raise @base.CoreError {
+  self.apply_edit(
+    SetFormula(sheet_name~, coord~, expr=formula_expr, cached_value~),
+    permissions~,
+    budget?,
+    cancel?,
+    allow_derived_edit=true,
+  )
+}
+
+///|
+/// Undo the most recent edit, returning both the restored `WorkbookState` and its delta record.
+pub fn WorkbookSession::undo_with_change(
+  self : WorkbookSession,
+) -> (@store.WorkbookState, WorkbookChange)? raise @base.CoreError {
+  match self.domain.undo() {
+    Some(snap) => {
+      let change = self.undo_changes.pop().unwrap()
+      self.redo_changes.push(change)
+      Some((snap.state(), change))
+    }
+    None => None
+  }
+}
+
+///|
+/// Redo the most recently undone edit, returning both the restored `WorkbookState` and its delta record.
+pub fn WorkbookSession::redo_with_change(
+  self : WorkbookSession,
+) -> (@store.WorkbookState, WorkbookChange)? raise @base.CoreError {
+  match self.domain.redo() {
+    Some(snap) => {
+      let change = self.redo_changes.pop().unwrap()
+      self.undo_changes.push(change)
+      Some((snap.state(), change))
+    }
+    None => None
+  }
 }
 
 ///|
@@ -629,8 +768,8 @@ pub fn WorkbookSession::clear_cell(
 pub fn WorkbookSession::undo(
   self : WorkbookSession,
 ) -> @store.WorkbookState? raise @base.CoreError {
-  match self.domain.undo() {
-    Some(snap) => Some(snap.state())
+  match self.undo_with_change() {
+    Some((st, _)) => Some(st)
     None => None
   }
 }
@@ -640,8 +779,8 @@ pub fn WorkbookSession::undo(
 pub fn WorkbookSession::redo(
   self : WorkbookSession,
 ) -> @store.WorkbookState? raise @base.CoreError {
-  match self.domain.redo() {
-    Some(snap) => Some(snap.state())
+  match self.redo_with_change() {
+    Some((st, _)) => Some(st)
     None => None
   }
 }

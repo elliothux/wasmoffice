@@ -23,6 +23,7 @@ pub fn save_docx(DocxContainer, @model.DocumentState, cancel? : @base.Cancellati
 // Types and methods
 type DocxContainer
 pub fn DocxContainer::document_xml(Self) -> @xml.XmlDocument
+pub fn DocxContainer::extract_full_layout_snapshot(Self, @model.DocumentState) -> @model.DocLayoutSnapshot raise @base.CoreError
 pub fn DocxContainer::main_part(Self) -> String
 pub fn DocxContainer::opc(Self) -> @opc.OpcPackage
 pub fn DocxContainer::open_metrics(Self) -> DocxOpenMetrics

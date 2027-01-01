@@ -21,11 +21,13 @@ struct XlsxSession {
   container : @spxlsx.XlsxContainer
   session : @edit.WorkbookSession
   coordinator : @common.SaveCoordinator
+  mut calc_engine : CalcEngineState?
   mut editable_bytes : Int32
   mut pre_save_bytes : Int32
   mut last_save_metrics : @spxlsx.XlsxSaveMetrics?
   mut total_serialized_xml_parts : Int32
   mut derived_deps_hydrated : Bool
+  mut output_epoch : UInt64
   mut closed : Bool
 }
 
@@ -34,6 +36,7 @@ fn open_from_container(
   container : @spxlsx.XlsxContainer,
   primary_target_id : String,
   doc_id : @base.DocumentId,
+  calc_mode : @formula.CalcMode?,
 ) -> XlsxSession raise @base.CoreError {
   let initial_state = container.initial_state()
   let origin_digest = container.origin_digest()
@@ -51,27 +54,35 @@ fn open_from_container(
     initial_content_revision=session.content_revision(),
     initial_state_identity=session.state_identity(),
   )
-  XlsxSession::{
+  let xlsx_session = XlsxSession::{
     container,
     session,
     coordinator,
+    calc_engine: None,
     editable_bytes: 0,
     pre_save_bytes: 0,
     last_save_metrics: None,
     total_serialized_xml_parts: 0,
     derived_deps_hydrated: false,
+    output_epoch: 0UL,
     closed: false,
   }
+  if calc_mode is Some(mode) {
+    xlsx_session.enable_calculation(mode~)
+  }
+  xlsx_session
 }
 
 ///|
 /// Lazily open an XLSX session from immutable in-memory bytes.
+/// When `calc_mode` is `None` (default), preserves P58.2 read/edit guard behavior.
 pub fn XlsxSession::open_bytes(
   bytes : Bytes,
   source_id~ : String = "memory",
   source_version~ : UInt64 = 1UL,
   primary_target_id~ : String = "primary",
   doc_id~ : @base.DocumentId = @base.DocumentId::new(1UL),
+  calc_mode? : @formula.CalcMode,
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> XlsxSession raise @base.CoreError {
@@ -82,20 +93,22 @@ pub fn XlsxSession::open_bytes(
     budget?,
     cancel?,
   )
-  open_from_container(container, primary_target_id, doc_id)
+  open_from_container(container, primary_target_id, doc_id, calc_mode)
 }
 
 ///|
 /// Lazily open an XLSX session from a versioned `ByteSource`.
+/// When `calc_mode` is `None` (default), preserves P58.2 read/edit guard behavior.
 pub fn XlsxSession::open_source(
   source : @archive.ByteSource,
   primary_target_id~ : String = "primary",
   doc_id~ : @base.DocumentId = @base.DocumentId::new(1UL),
+  calc_mode? : @formula.CalcMode,
   budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> XlsxSession raise @base.CoreError {
   let container = @spxlsx.XlsxContainer::open_source(source, budget?, cancel?)
-  open_from_container(container, primary_target_id, doc_id)
+  open_from_container(container, primary_target_id, doc_id, calc_mode)
 }
 
 ///|
@@ -143,13 +156,104 @@ fn XlsxSession::prepare_for_edit(
 }
 
 ///|
+fn CalcEngineState::has_dirty_outputs(
+  self : CalcEngineState,
+  state : @store.WorkbookState,
+) -> Bool raise @base.CoreError {
+  let calc_wb = self.hydrated.workbook
+  if !calc_wb.dirty_chart_parts().is_empty() {
+    return true
+  }
+  for i in 0..<state.sheet_count() {
+    let sh = state.sheet_at(i)
+    if !calc_wb.dirty_formula_coords(sh.name).is_empty() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn CalcEngineState::has_ext_recalc(
+  self : CalcEngineState,
+  state : @store.WorkbookState,
+) -> Bool raise @base.CoreError {
+  let calc_wb = self.hydrated.workbook
+  for i in 0..<state.sheet_count() {
+    let sh = state.sheet_at(i)
+    if !calc_wb.needs_external_recalc_coords(sh.name).is_empty() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn derive_save_state_identity(
+  doc_id : @base.DocumentId,
+  origin_digest : String,
+  base_id : @transaction.StateIdentity,
+  mode_tag : String,
+  has_uncalculated_dirty : Bool,
+  has_ext_recalc : Bool,
+) -> @transaction.StateIdentity raise @base.CoreError {
+  let digest = "xlsx-save-id-v1|base=\{base_id.to_string()}|mode=\{mode_tag}|dirty=\{has_uncalculated_dirty}|ext=\{has_ext_recalc}"
+  let ds : @transaction.DomainSession[Unit, Unit] = @transaction.DomainSession::new(
+    doc_id~,
+    origin_digest~,
+    initial_state=(),
+    initial_state_digest=digest,
+  )
+  ds.snapshot().state_identity()
+}
+
+///|
+fn XlsxSession::effective_save_coords(
+  self : XlsxSession,
+) -> (@base.VersionId, @base.ContentRevision, @transaction.StateIdentity) raise @base.CoreError {
+  let base_v = self.session.version_id()
+  let base_rev = self.session.content_revision()
+  let base_id = self.session.state_identity()
+  let eff_v = @base.VersionId::new(base_v.value() + self.output_epoch)
+  let eff_rev = @base.ContentRevision::new(base_rev.value() + self.output_epoch)
+  let eff_id = match self.calc_engine {
+    None => base_id
+    Some(engine) => {
+      let state = self.session.state()
+      let mode = engine.hydrated.workbook.calc_env().mode
+      let has_dirty = engine.has_dirty_outputs(state)
+      let has_ext = engine.has_ext_recalc(state)
+      let manual_dirty = mode == @formula.CalcMode::Manual && has_dirty
+      if !manual_dirty && !has_ext {
+        base_id
+      } else {
+        derive_save_state_identity(
+          self.coordinator.doc_id(),
+          self.container.origin_digest(),
+          base_id,
+          if manual_dirty {
+            "manual-dirty"
+          } else {
+            "auto"
+          },
+          manual_dirty,
+          has_ext,
+        )
+      }
+    }
+  }
+  (eff_v, eff_rev, eff_id)
+}
+
+///|
 fn XlsxSession::sync_coordinator(
   self : XlsxSession,
 ) -> Unit raise @base.CoreError {
+  let (eff_v, eff_rev, eff_id) = self.effective_save_coords()
   self.coordinator.on_document_changed(
-    version_id=self.session.version_id(),
-    content_revision=self.session.content_revision(),
-    state_identity=self.session.state_identity(),
+    version_id=eff_v,
+    content_revision=eff_rev,
+    state_identity=eff_id,
   )
 }
 
@@ -206,6 +310,9 @@ pub fn XlsxSession::get_cell(
 ) -> CellSnapshot raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  if self.calc_engine is Some(engine) {
+    return self.calc_get_cell(engine, sheet_name, coord)
+  }
   let (_, sheet) = self.ensure_sheet_loaded(sheet_name)
   match sheet.cell(coord) {
     Some(rec) => {
@@ -248,6 +355,17 @@ pub fn XlsxSession::set_cell_number(
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  if self.calc_engine is Some(engine) {
+    self.calc_set_value(
+      engine,
+      sheet_name,
+      coord,
+      @store.CellValue::Number(value),
+      permissions,
+      cancel,
+    )
+    return
+  }
   self.prepare_for_edit(sheet_name)
   ignore(
     self.session.set_cell_number(
@@ -273,6 +391,17 @@ pub fn XlsxSession::set_cell_string(
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  if self.calc_engine is Some(engine) {
+    self.calc_set_value(
+      engine,
+      sheet_name,
+      coord,
+      @store.CellValue::Text(value),
+      permissions,
+      cancel,
+    )
+    return
+  }
   self.prepare_for_edit(sheet_name)
   ignore(
     self.session.set_cell_string(
@@ -298,6 +427,17 @@ pub fn XlsxSession::set_cell_bool(
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  if self.calc_engine is Some(engine) {
+    self.calc_set_value(
+      engine,
+      sheet_name,
+      coord,
+      @store.CellValue::Bool(value),
+      permissions,
+      cancel,
+    )
+    return
+  }
   self.prepare_for_edit(sheet_name)
   ignore(
     self.session.set_cell_bool(sheet_name, coord, value, permissions~, cancel?),
@@ -316,6 +456,17 @@ pub fn XlsxSession::clear_cell(
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  if self.calc_engine is Some(engine) {
+    self.calc_set_value(
+      engine,
+      sheet_name,
+      coord,
+      @store.CellValue::Empty,
+      permissions,
+      cancel,
+    )
+    return
+  }
   self.prepare_for_edit(sheet_name)
   ignore(self.session.clear_cell(sheet_name, coord, permissions~, cancel?))
   self.sync_coordinator()
@@ -325,8 +476,11 @@ pub fn XlsxSession::clear_cell(
 /// Undo the most recent edit, returning whether history moved backward.
 pub fn XlsxSession::undo(self : XlsxSession) -> Bool raise @base.CoreError {
   self.ensure_open()
-  match self.session.undo() {
-    Some(_) => {
+  match self.session.undo_with_change() {
+    Some((_, change)) => {
+      if self.calc_engine is Some(engine) {
+        self.calc_apply_undo(engine, change)
+      }
       self.sync_coordinator()
       true
     }
@@ -338,8 +492,11 @@ pub fn XlsxSession::undo(self : XlsxSession) -> Bool raise @base.CoreError {
 /// Redo the most recently undone edit, returning whether history moved forward.
 pub fn XlsxSession::redo(self : XlsxSession) -> Bool raise @base.CoreError {
   self.ensure_open()
-  match self.session.redo() {
-    Some(_) => {
+  match self.session.redo_with_change() {
+    Some((_, change)) => {
+      if self.calc_engine is Some(engine) {
+        self.calc_apply_redo(engine, change)
+      }
       self.sync_coordinator()
       true
     }
@@ -370,7 +527,7 @@ pub fn XlsxSession::is_dirty(self : XlsxSession) -> Bool {
 pub fn XlsxSession::version_id(
   self : XlsxSession,
 ) -> @base.VersionId raise @base.CoreError {
-  self.session.version_id()
+  @base.VersionId::new(self.session.version_id().value() + self.output_epoch)
 }
 
 ///|
@@ -378,7 +535,9 @@ pub fn XlsxSession::version_id(
 pub fn XlsxSession::content_revision(
   self : XlsxSession,
 ) -> @base.ContentRevision raise @base.CoreError {
-  self.session.content_revision()
+  @base.ContentRevision::new(
+    self.session.content_revision().value() + self.output_epoch,
+  )
 }
 
 ///|
@@ -414,10 +573,10 @@ pub fn XlsxSession::prepare_save(
   }
   self.container.verify_source_version()
   let pre_save = self.container.bytes_read()
-  let (bytes, metrics) = self.container.save(
-    self.session.state(),
-    cancel=active_cancel,
-  )
+  let (bytes, metrics) = match self.calc_engine {
+    Some(engine) => self.calc_save_bytes(engine, active_cancel)
+    None => self.container.save(self.session.state(), cancel=active_cancel)
+  }
   let req = self.coordinator.prepare_save(
     target~,
     output_bytes=bytes,
@@ -498,6 +657,7 @@ pub fn XlsxSession::close(self : XlsxSession) -> Unit {
     return
   }
   self.closed = true
+  self.calc_engine = None
   self.session.close()
   self.coordinator.close()
 }

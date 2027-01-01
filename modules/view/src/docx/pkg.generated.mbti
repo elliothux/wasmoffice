@@ -1,0 +1,236 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/view/docx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/sequence",
+  "wasmoffice/document/model",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/text",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DirtyHint {
+  dirty_block_ids : Array[@base.NodeId]
+  env_changed : Bool
+  structural_change_from : Int32?
+}
+pub fn DirtyHint::none() -> Self
+
+pub struct DocxLayoutDoc {
+  blocks : @sequence.PersistentSeq[LayoutBlock]
+  initial_section : SectionLayoutSpec
+  doc_revision : UInt64
+  blocks_xor_digest : UInt64
+}
+pub fn DocxLayoutDoc::apply_dirty_paragraphs(Self, @model.DocumentState, ReadOnlyArray[@base.NodeId], Map[@base.NodeId, Int32], UInt64) -> Self raise @base.CoreError
+pub fn DocxLayoutDoc::block_at(Self, Int32) -> LayoutBlock?
+pub fn DocxLayoutDoc::block_count(Self) -> Int32
+pub fn DocxLayoutDoc::from_blocks(ReadOnlyArray[LayoutBlock], initial_section~ : SectionLayoutSpec, doc_revision~ : UInt64) -> Self raise @base.CoreError
+pub fn DocxLayoutDoc::from_document_state(@model.DocumentState, section~ : SectionLayoutSpec, default_style~ : @text.TextStyle) -> Self raise @base.CoreError
+pub fn DocxLayoutDoc::from_layout_snapshot(@model.DocumentState, @model.DocLayoutSnapshot, default_style~ : @text.TextStyle) -> Self raise @base.CoreError
+pub fn DocxLayoutDoc::with_updated_block(Self, Int32, LayoutBlock, UInt64) -> Self raise @base.CoreError
+
+type DocxPaginator
+pub fn DocxPaginator::active_task_identity(Self) -> PaginationTaskIdentity?
+pub fn DocxPaginator::new() -> Self
+pub fn DocxPaginator::paginate_cold(Self, DocxLayoutDoc, @fonts.LayoutFontEnv, budget? : PaginationBudget) -> PaginationOutput raise @base.CoreError
+pub fn DocxPaginator::paginate_incremental(Self, DocxLayoutDoc, @fonts.LayoutFontEnv, DirtyHint, budget? : PaginationBudget) -> PaginationOutput raise @base.CoreError
+pub fn DocxPaginator::resume_pagination(Self, DocxLayoutDoc, @fonts.LayoutFontEnv, Int32, PageContinuationState, budget? : PaginationBudget, task_id? : UInt64?) -> PaginationOutput raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FloatDef {
+  id : UInt64
+  width : Double
+  height : Double
+  align_right : Bool
+  revision : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FootnoteDef {
+  id : UInt64
+  text : String
+  style : @text.TextStyle
+  revision : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LayoutBlock {
+  Paragraph(id~ : @base.NodeId, text~ : String, style~ : @text.TextStyle, space_before~ : Double, space_after~ : Double, first_line_indent~ : Double, keep_next~ : Bool, keep_lines~ : Bool, footnotes~ : ReadOnlyArray[FootnoteDef], floats~ : ReadOnlyArray[FloatDef], revision~ : UInt64)
+  Table(id~ : @base.NodeId, header_rows~ : ReadOnlyArray[TableRowDef], body_rows~ : ReadOnlyArray[TableRowDef], col_widths~ : ReadOnlyArray[Double], row_padding~ : Double, revision~ : UInt64)
+  SectionBreak(id~ : @base.NodeId, spec~ : SectionLayoutSpec, revision~ : UInt64)
+}
+pub fn LayoutBlock::id(Self) -> @base.NodeId
+pub fn LayoutBlock::revision(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PageContinuationState {
+  block_index : Int32
+  intra_offset : Int32
+  section_index : Int32
+  pending_footnote_ids : ReadOnlyArray[(UInt64, UInt64)]
+  pending_float_ids : ReadOnlyArray[(UInt64, UInt64)]
+  is_even_page : Bool
+  page_geometry_digest : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PageLayout {
+  page_number : Int32
+  section_index : Int32
+  entry_state : PageContinuationState
+  exit_state : PageContinuationState
+  block_start_idx : Int32
+  block_end_idx : Int32
+  uses_numpages : Bool
+  header_lines : ReadOnlyArray[PlacedLine]
+  body_lines : ReadOnlyArray[PlacedLine]
+  footnote_lines : ReadOnlyArray[PlacedLine]
+  footer_lines : ReadOnlyArray[PlacedLine]
+  floats : ReadOnlyArray[PlacedFloat]
+  used_faces : ReadOnlyArray[@fonts.FontFaceRef]
+  missed_codepoints : ReadOnlyArray[UInt32]
+  family_hints : ReadOnlyArray[String]
+  style_deps : ReadOnlyArray[StyleDep]
+  env_primary_family : String
+  env_fallback_families : ReadOnlyArray[String]
+  env_language : String
+  env_compat_mode : String
+  env_shaping_flags : UInt32
+  numpages_rendered : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PaginationBudget {
+  max_pages : Int32
+  max_blocks : Int32
+}
+pub fn PaginationBudget::unlimited() -> Self
+
+pub struct PaginationOutput {
+  page_seq : @sequence.PersistentSeq[PageLayout]
+  stats : PaginationStats
+}
+pub fn PaginationOutput::page_at(Self, Int32) -> PageLayout raise @base.CoreError
+pub fn PaginationOutput::page_count(Self) -> Int32
+pub fn PaginationOutput::pages_array(Self) -> ReadOnlyArray[PageLayout]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PaginationStats {
+  total_pages : Int32
+  visited_blocks : Int32
+  reshaped_paragraphs : Int32
+  relayed_pages : Int32
+  reused_pages : Int32
+  copied_page_entries : Int32
+  numpages_scanned_pages : Int32
+  identity_hashed_blocks : Int32
+  stopped_at_page : Int32
+  cascade_pages : Int32
+  full_summary_rebuilds : Int32
+  status : PaginationStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PaginationStatus {
+  Complete
+  Incomplete(task_identity~ : PaginationTaskIdentity, resume_page_index~ : Int32, resume_state~ : PageContinuationState, remaining_blocks~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PaginationTaskIdentity {
+  task_id : UInt64
+  doc_identity : UInt64
+  env_identity : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlacedFloat {
+  float_id : UInt64
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlacedLine {
+  block_id : @base.NodeId
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  line : @text.ShapedLine
+  kind : PlacedLineKind
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PlacedLineKind {
+  Body
+  TableHeader
+  TableCell
+  Footnote
+  Header
+  Footer
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SectionLayoutSpec {
+  page_width : Double
+  page_height : Double
+  margin_top : Double
+  margin_bottom : Double
+  margin_left_odd : Double
+  margin_right_odd : Double
+  margin_left_even : Double
+  margin_right_even : Double
+  columns : Int32
+  column_gap : Double
+  header_template : String
+  footer_template : String
+  header_style : @text.TextStyle
+  footer_style : @text.TextStyle
+}
+pub fn SectionLayoutSpec::body_height(Self) -> Double
+pub fn SectionLayoutSpec::column_count(Self) -> Int32
+pub fn SectionLayoutSpec::column_width(Self, Bool) -> Double
+pub fn SectionLayoutSpec::content_width(Self, Bool) -> Double
+pub fn SectionLayoutSpec::default() -> Self
+pub fn SectionLayoutSpec::geometry_digest(Self, Bool) -> UInt64
+pub fn SectionLayoutSpec::margin_left(Self, Bool) -> Double
+pub fn SectionLayoutSpec::margin_right(Self, Bool) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StyleDep {
+  family_hint : String
+  weight : Int32
+  italic : Bool
+  primary_face_ref : @fonts.FontFaceRef?
+  used_faces : ReadOnlyArray[@fonts.FontFaceRef]
+  missed_codepoints : ReadOnlyArray[UInt32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableCellDef {
+  text : String
+  style : @text.TextStyle
+  revision : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableRowDef {
+  id : UInt64
+  cells : ReadOnlyArray[TableCellDef]
+  revision : UInt64
+}
+
+// Type aliases
+
+// Traits

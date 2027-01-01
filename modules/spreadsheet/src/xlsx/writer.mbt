@@ -208,6 +208,174 @@ fn format_cell_xml(
 }
 
 ///|
+fn strip_leading_eq_formula(expr : String) -> String {
+  let trimmed = expr.trim().to_owned()
+  if trimmed.has_prefix("=") {
+    trimmed[1:].to_owned()
+  } else {
+    trimmed
+  }
+}
+
+///|
+fn format_cell_xml_with_formula(
+  prefix : String,
+  record : @store.CellRecord,
+  formula_state : FormulaSaveState,
+  raw_f_xml_opt : String?,
+  xmlns_attr~ : String = "",
+  extra_attrs~ : String = "",
+  preserved_children~ : String = "",
+) -> String raise @base.CoreError {
+  let r = record.coord.to_a1()
+  let s_attr = match record.style_index {
+    Some(s) => " s=\"\{s}\""
+    None => ""
+  }
+  let (expr_override, array_ref_opt) = match formula_state {
+    Cached(formula_expr~, array_ref~, ..) => (formula_expr, array_ref)
+    OmitCache(formula_expr~, array_ref~) => (formula_expr, array_ref)
+  }
+  let raw_has_array = match raw_f_xml_opt {
+    Some(raw) => raw.contains("t=\"array\"") || raw.contains("t='array'")
+    None => false
+  }
+  let raw_matches_array_ref = match (raw_f_xml_opt, array_ref_opt) {
+    (Some(raw), Some(ref_str)) =>
+      (raw.contains("t=\"array\"") || raw.contains("t='array'")) &&
+      (raw.contains("ref=\"\{ref_str}\"") || raw.contains("ref='\{ref_str}'"))
+    _ => false
+  }
+  let body_expr : () -> String raise @base.CoreError = () => {
+    match expr_override {
+      Some(new_expr) => @xml.escape_xml_text(strip_leading_eq_formula(new_expr))
+      None =>
+        match record.formula {
+          Some(fc) => @xml.escape_xml_text(strip_leading_eq_formula(fc.expr))
+          None =>
+            raise @base.InvalidTarget(
+              reason="missing formula expression for formula cell \{r}",
+            )
+        }
+    }
+  }
+  let f_xml = match array_ref_opt {
+    Some(ref_str) =>
+      if expr_override is None && raw_matches_array_ref {
+        raw_f_xml_opt.unwrap()
+      } else {
+        let escaped_ref = @xml.escape_xml_attr(ref_str)
+        "<\{prefix}f t=\"array\" ref=\"\{escaped_ref}\">\{body_expr()}</\{prefix}f>"
+      }
+    None =>
+      if expr_override is Some(_) || raw_has_array {
+        "<\{prefix}f>\{body_expr()}</\{prefix}f>"
+      } else {
+        match raw_f_xml_opt {
+          Some(raw) => raw
+          None => "<\{prefix}f>\{body_expr()}</\{prefix}f>"
+        }
+      }
+  }
+  let (t_attr, v_xml) = match formula_state {
+    OmitCache(..) => ("", "")
+    Cached(value~, ..) =>
+      match value {
+        Empty => ("", "")
+        Number(n) => {
+          guard !n.is_nan() && !n.is_inf() else {
+            raise @base.InvalidTarget(
+              reason="cannot serialize non-finite formula cell number",
+            )
+          }
+          let num_str = if n == 0.0 { "0" } else { n.to_string() }
+          ("", "<\{prefix}v>\{num_str}</\{prefix}v>")
+        }
+        Bool(b) => {
+          let bv = if b { "1" } else { "0" }
+          (" t=\"b\"", "<\{prefix}v>\{bv}</\{prefix}v>")
+        }
+        Text(s) => {
+          let encoded = escape_xstring(s)
+          let space = if needs_xml_space_preserve(encoded) {
+            " xml:space=\"preserve\""
+          } else {
+            ""
+          }
+          let escaped = @xml.escape_xml_text(encoded)
+          (" t=\"str\"", "<\{prefix}v\{space}>\{escaped}</\{prefix}v>")
+        }
+        Error(e) => {
+          let escaped = @xml.escape_xml_text(e)
+          (" t=\"e\"", "<\{prefix}v>\{escaped}</\{prefix}v>")
+        }
+      }
+  }
+  "<\{prefix}c\{xmlns_attr} r=\"\{r}\"\{s_attr}\{t_attr}\{extra_attrs}>\{f_xml}\{v_xml}\{preserved_children}</\{prefix}c>"
+}
+
+///|
+fn format_cell_xml_dispatch(
+  prefix : String,
+  record : @store.CellRecord,
+  planned_sst_index : Map[String, Int32],
+  formula_states : Map[@store.CellCoord, FormulaSaveState]?,
+  raw_f_xml_opt : String?,
+  xmlns_attr~ : String = "",
+  extra_attrs~ : String = "",
+  preserved_children~ : String = "",
+) -> String raise @base.CoreError {
+  match formula_states {
+    Some(fmap) =>
+      match fmap.get(record.coord) {
+        Some(fstate) =>
+          return format_cell_xml_with_formula(
+            prefix,
+            record,
+            fstate,
+            raw_f_xml_opt,
+            xmlns_attr~,
+            extra_attrs~,
+            preserved_children~,
+          )
+        None => ()
+      }
+    None => ()
+  }
+  format_cell_xml(
+    prefix,
+    record,
+    planned_sst_index,
+    xmlns_attr~,
+    extra_attrs~,
+    preserved_children~,
+  )
+}
+
+///|
+fn has_formula_save_state(
+  formula_states : Map[@store.CellCoord, FormulaSaveState]?,
+  coord : @store.CellCoord,
+) -> Bool {
+  match formula_states {
+    Some(fmap) => fmap.contains(coord)
+    None => false
+  }
+}
+
+///|
+fn find_raw_f_xml(
+  doc : @xml.XmlDocument,
+  cnode : @xml.XmlNode,
+  supported : Array[String],
+) -> String? raise @base.CoreError {
+  match find_effective_child(doc, cnode.id, "f", supported) {
+    Some(fid) => Some(doc.raw_slice(fid).to_owned())
+    None => None
+  }
+}
+
+///|
 fn is_removed_empty_cell(record : @store.CellRecord) -> Bool {
   record.value is Empty && record.style_index is None
 }
@@ -351,13 +519,16 @@ fn serialize_worksheet_surgical(
   sheet : @store.SheetState,
   live_dirty : Array[@store.CellRecord],
   planned_sst_index : Map[String, Int32],
+  formula_states~ : Map[@store.CellCoord, FormulaSaveState]? = None,
+  base_merge_ranges~ : ReadOnlyArray[@store.MergeRange] = sheet.merge_ranges(),
 ) -> Bytes raise @base.CoreError {
   let supported = supported_ooxml_uris()
   let dirty_by_row : Map[Int32, Array[@store.CellRecord]] = Map([])
   let dirty_non_empty : Array[@store.CellCoord] = []
   let dirty_row_nums : Array[Int32] = []
   for rec in live_dirty {
-    if !is_removed_empty_cell(rec) {
+    if has_formula_save_state(formula_states, rec.coord) ||
+      !is_removed_empty_cell(rec) {
       dirty_non_empty.push(rec.coord)
     }
     match dirty_by_row.get(rec.coord.row) {
@@ -373,7 +544,30 @@ fn serialize_worksheet_surgical(
     patches.push(p)
   }
   let root = doc.root()
-  if maybe_dimension_patch(doc, root.id, supported, dirty_non_empty) is Some(p) {
+  if sheet.has_structural_change() {
+    if find_effective_child(doc, root.id, "dimension", supported)
+      is Some(dim_id) {
+      let dim_node = doc.node(dim_id).unwrap()
+      patches.push(
+        @xml.XmlPatch::new(
+          start=dim_node.raw_start,
+          end=dim_node.raw_end,
+          replacement="",
+        ),
+      )
+    }
+  } else if maybe_dimension_patch(doc, root.id, supported, dirty_non_empty)
+    is Some(p) {
+    patches.push(p)
+  }
+  if maybe_merge_cells_patch(
+      doc,
+      root,
+      supported,
+      sheet.merge_ranges(),
+      base_merge_ranges,
+    )
+    is Some(p) {
     patches.push(p)
   }
   guard find_effective_child(doc, root.id, "sheetData", supported)
@@ -394,9 +588,16 @@ fn serialize_worksheet_surgical(
       let row_cells = dirty_by_row[r]
       let cells_buf = StringBuilder()
       for rec in row_cells {
-        if !is_removed_empty_cell(rec) {
+        if has_formula_save_state(formula_states, rec.coord) ||
+          !is_removed_empty_cell(rec) {
           cells_buf.write_string(
-            format_cell_xml(row_prefix, rec, planned_sst_index),
+            format_cell_xml_dispatch(
+              row_prefix,
+              rec,
+              planned_sst_index,
+              formula_states,
+              None,
+            ),
           )
         }
       }
@@ -455,12 +656,15 @@ fn serialize_worksheet_surgical(
           if rnode.empty {
             let cells_buf = StringBuilder()
             for rec in row_cells {
-              if !is_removed_empty_cell(rec) {
+              if has_formula_save_state(formula_states, rec.coord) ||
+                !is_removed_empty_cell(rec) {
                 cells_buf.write_string(
-                  format_cell_xml(
+                  format_cell_xml_dispatch(
                     cell_prefix,
                     rec,
                     planned_sst_index,
+                    formula_states,
+                    None,
                     xmlns_attr=cell_xmlns,
                   ),
                 )
@@ -507,18 +711,36 @@ fn serialize_worksheet_surgical(
             let rewritten_col_indices : Map[Int32, Bool] = Map([])
             let inserted_before_col_indices : Array[Int32] = []
             for rec in row_cells {
+              let is_formula = has_formula_save_state(formula_states, rec.coord)
               match existing_col_map.get(rec.coord.col) {
-                Some(cnode) =>
-                  match
-                    try_fast_value_patch(doc, cnode, rec, planned_sst_index) {
+                Some(cnode) => {
+                  let has_struct = sheet.has_structural_change()
+                  let fast_patch = if is_formula || has_struct {
+                    None
+                  } else {
+                    try_fast_value_patch(doc, cnode, rec, planned_sst_index)
+                  }
+                  match fast_patch {
                     Some(v_patch) => patches.push(v_patch)
                     None => {
-                      let extra_attrs = collect_extra_cell_attrs(cnode)
-                      let preserved_children = collect_preserved_cell_children(
-                        doc, cnode,
-                      )
+                      let extra_attrs = if has_struct {
+                        ""
+                      } else {
+                        collect_extra_cell_attrs(cnode)
+                      }
+                      let preserved_children = if has_struct {
+                        ""
+                      } else {
+                        collect_preserved_cell_children(doc, cnode)
+                      }
+                      let raw_f_xml_opt = if is_formula {
+                        find_raw_f_xml(doc, cnode, supported)
+                      } else {
+                        None
+                      }
                       let c_prefix = element_prefix(cnode)
-                      let repl = if is_removed_empty_cell(rec) &&
+                      let repl = if !is_formula &&
+                        is_removed_empty_cell(rec) &&
                         extra_attrs.is_empty() &&
                         preserved_children.is_empty() {
                         if col_pos_map.get(rec.coord.col) is Some(pos) {
@@ -530,10 +752,12 @@ fn serialize_worksheet_surgical(
                         if col_pos_map.get(rec.coord.col) is Some(pos) {
                           rewritten_col_indices[pos] = true
                         }
-                        format_cell_xml(
+                        format_cell_xml_dispatch(
                           c_prefix,
                           rec,
                           planned_sst_index,
+                          formula_states,
+                          raw_f_xml_opt,
                           extra_attrs~,
                           preserved_children~,
                         )
@@ -554,8 +778,9 @@ fn serialize_worksheet_surgical(
                       )
                     }
                   }
+                }
                 None =>
-                  if !is_removed_empty_cell(rec) {
+                  if is_formula || !is_removed_empty_cell(rec) {
                     let mut anchor = default_col_anchor
                     for j in 0..<existing_cols.length() {
                       let pair = existing_cols[j]
@@ -565,10 +790,12 @@ fn serialize_worksheet_surgical(
                         break
                       }
                     }
-                    let cell_xml = format_cell_xml(
+                    let cell_xml = format_cell_xml_dispatch(
                       cell_prefix,
                       rec,
                       planned_sst_index,
+                      formula_states,
+                      None,
                       xmlns_attr=cell_xmlns,
                     )
                     doc.verify_fragment_semantic(
@@ -623,9 +850,16 @@ fn serialize_worksheet_surgical(
         None => {
           let cells_buf = StringBuilder()
           for rec in row_cells {
-            if !is_removed_empty_cell(rec) {
+            if has_formula_save_state(formula_states, rec.coord) ||
+              !is_removed_empty_cell(rec) {
               cells_buf.write_string(
-                format_cell_xml(row_prefix, rec, planned_sst_index),
+                format_cell_xml_dispatch(
+                  row_prefix,
+                  rec,
+                  planned_sst_index,
+                  formula_states,
+                  None,
+                ),
               )
             }
           }

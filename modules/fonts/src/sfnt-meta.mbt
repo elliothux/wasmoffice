@@ -76,16 +76,32 @@ pub(all) struct SfntFaceMeta {
 }
 
 ///|
+fn sfnt_err(
+  code : String,
+  message : String,
+  part? : String,
+  offset? : Int32,
+) -> @base.CoreError {
+  let detail = match (part, offset) {
+    (Some(p), Some(o)) => "\{code}: \{message} (part=\{p}, offset=\{o})"
+    (Some(p), None) => "\{code}: \{message} (part=\{p})"
+    (None, Some(o)) => "\{code}: \{message} (offset=\{o})"
+    (None, None) => "\{code}: \{message}"
+  }
+  @base.InvalidTarget(reason=detail)
+}
+
+///|
 fn check_range(
   len : Int32,
   offset : Int32,
   size : Int32,
   part : String,
-) -> Unit raise @failure.Failure {
+) -> Unit raise @base.CoreError {
   if offset < 0 ||
     size < 0 ||
     offset.to_int64() + size.to_int64() > len.to_int64() {
-    @failure.reject("sfnt-truncated", "Truncated SFNT table", part~, offset~)
+    raise sfnt_err("sfnt-truncated", "Truncated SFNT table", part~, offset~)
   }
 }
 
@@ -94,7 +110,7 @@ fn read_u16_be(
   bytes : BytesView,
   offset : Int32,
   part : String,
-) -> Int32 raise @failure.Failure {
+) -> Int32 raise @base.CoreError {
   check_range(bytes.length(), offset, 2, part)
   (bytes[offset].to_int() << 8) | bytes[offset + 1].to_int()
 }
@@ -104,7 +120,7 @@ fn read_u32_be(
   bytes : BytesView,
   offset : Int32,
   part : String,
-) -> UInt32 raise @failure.Failure {
+) -> UInt32 raise @base.CoreError {
   check_range(bytes.length(), offset, 4, part)
   (bytes[offset].to_uint() << 24) |
   (bytes[offset + 1].to_uint() << 16) |
@@ -117,10 +133,10 @@ fn read_u32_be_checked(
   bytes : BytesView,
   offset : Int32,
   part : String,
-) -> Int32 raise @failure.Failure {
+) -> Int32 raise @base.CoreError {
   let u = read_u32_be(bytes, offset, part)
   if u > 0x7FFF_FFFFU {
-    @failure.reject(
+    raise sfnt_err(
       "sfnt-invalid-offset",
       "Offset exceeds Int32",
       part~,
@@ -135,7 +151,7 @@ fn read_i32_be(
   bytes : BytesView,
   offset : Int32,
   part : String,
-) -> Int32 raise @failure.Failure {
+) -> Int32 raise @base.CoreError {
   read_u32_be(bytes, offset, part).reinterpret_as_int()
 }
 
@@ -144,7 +160,7 @@ fn read_tag(
   bytes : BytesView,
   offset : Int32,
   part : String,
-) -> String raise @failure.Failure {
+) -> String raise @base.CoreError {
   check_range(bytes.length(), offset, 4, part)
   let sb = StringBuilder(capacity=4)
   for i in 0..<4 {
@@ -201,7 +217,7 @@ fn push_unique(target : Array[String], value : String) -> Unit {
 fn parse_name_table(
   bytes : BytesView,
   table : SfntTableEntry,
-) -> (Array[NameEntry], Array[String], Array[String]) raise @failure.Failure {
+) -> (Array[NameEntry], Array[String], Array[String]) raise @base.CoreError {
   let names : Array[NameEntry] = []
   let typographic_families : Array[String] = []
   let basic_families : Array[String] = []
@@ -213,11 +229,11 @@ fn parse_name_table(
   let base = table.offset
   let count = read_u16_be(bytes, base + 2, "name")
   if count > max_name_records {
-    @failure.reject("sfnt-invalid-name", "Too many name records", part="name")
+    raise sfnt_err("sfnt-invalid-name", "Too many name records", part="name")
   }
   let string_offset = read_u16_be(bytes, base + 4, "name")
   if string_offset > table.length {
-    @failure.reject(
+    raise sfnt_err(
       "sfnt-invalid-name",
       "name stringOffset out of range",
       part="name",
@@ -299,7 +315,7 @@ fn parse_name_table(
 fn parse_fvar_table(
   bytes : BytesView,
   table : SfntTableEntry,
-) -> Array[FvarAxis] raise @failure.Failure {
+) -> Array[FvarAxis] raise @base.CoreError {
   let axes : Array[FvarAxis] = []
   if table.length < 16 {
     return axes
@@ -314,7 +330,7 @@ fn parse_fvar_table(
   let axis_count = read_u16_be(bytes, base + 8, "fvar")
   let axis_size = read_u16_be(bytes, base + 10, "fvar")
   if axis_count > max_fvar_axes {
-    @failure.reject("sfnt-invalid-fvar", "Too many fvar axes", part="fvar")
+    raise sfnt_err("sfnt-invalid-fvar", "Too many fvar axes", part="fvar")
   }
   if axis_size < 20 {
     return axes
@@ -325,7 +341,7 @@ fn parse_fvar_table(
       axes_offset.to_int64() +
       i.to_int64() * axis_size.to_int64()
     if off < base.to_int64() || off + 20L > table_end {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-truncated",
         "Truncated fvar axis record",
         part="fvar",
@@ -350,7 +366,7 @@ fn is_valid_sfnt_scaler(scaler : UInt32) -> Bool {
 ///|
 pub fn inspect_sfnt_bytes(
   bytes : BytesView,
-) -> SfntFaceMeta raise @failure.Failure {
+) -> SfntFaceMeta raise @base.CoreError {
   inspect_ttc_face(bytes, 0)
 }
 
@@ -358,9 +374,9 @@ pub fn inspect_sfnt_bytes(
 pub fn inspect_ttc_face(
   bytes : BytesView,
   face_index : Int32,
-) -> SfntFaceMeta raise @failure.Failure {
+) -> SfntFaceMeta raise @base.CoreError {
   if bytes.length() < 12 {
-    @failure.reject("sfnt-truncated", "Font header shorter than 12 bytes")
+    raise sfnt_err("sfnt-truncated", "Font header shorter than 12 bytes")
   }
   let magic = read_u32_be(bytes, 0, "header")
   let mut kind = TrueType
@@ -370,27 +386,27 @@ pub fn inspect_ttc_face(
     kind = Collection
     let major = read_u16_be(bytes, 4, "ttcf")
     if major != 1 && major != 2 {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-invalid-ttc",
         "Unsupported TTC major version: \{major}",
       )
     }
     face_count = read_u32_be_checked(bytes, 8, "ttcf")
     if face_count <= 0 || face_count > max_ttc_faces {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-invalid-ttc",
         "Invalid TTC face count: \{face_count}",
       )
     }
     if face_index < 0 || face_index >= face_count {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-invalid-face-index",
         "TTC face index out of range: \{face_index}",
       )
     }
     let off_pos = 12L + face_index.to_int64() * 4L
     if off_pos + 4L > bytes.length().to_int64() {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-truncated",
         "Truncated TTC offset table",
         part="ttcf",
@@ -400,35 +416,32 @@ pub fn inspect_ttc_face(
   } else if magic == 0x4F54_544FU {
     kind = Cff
     if face_index != 0 {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-invalid-face-index", "Single font face index must be 0",
       )
     }
   } else if magic == 0x0001_0000U || magic == 0x7472_7565U {
     kind = TrueType
     if face_index != 0 {
-      @failure.reject(
+      raise sfnt_err(
         "sfnt-invalid-face-index", "Single font face index must be 0",
       )
     }
   } else {
-    @failure.reject("sfnt-invalid-magic", "Unrecognized SFNT/TTC magic header")
+    raise sfnt_err("sfnt-invalid-magic", "Unrecognized SFNT/TTC magic header")
   }
   let scaler = read_u32_be(bytes, dir_offset, "sfnt")
   if !is_valid_sfnt_scaler(scaler) {
-    @failure.reject("sfnt-invalid-magic", "Invalid face scaler tag")
+    raise sfnt_err("sfnt-invalid-magic", "Invalid face scaler tag")
   }
   let num_tables = read_u16_be(bytes, dir_offset + 4, "sfnt")
   if num_tables > max_sfnt_tables {
-    @failure.reject(
-      "sfnt-invalid-tables",
-      "Too many SFNT tables: \{num_tables}",
-    )
+    raise sfnt_err("sfnt-invalid-tables", "Too many SFNT tables: \{num_tables}")
   }
   let records_start = dir_offset.to_int64() + 12L
   let records_end = records_start + num_tables.to_int64() * 16L
   if records_end > bytes.length().to_int64() {
-    @failure.reject("sfnt-truncated", "Truncated SFNT table directory")
+    raise sfnt_err("sfnt-truncated", "Truncated SFNT table directory")
   }
   let tables : Array[SfntTableEntry] = []
   let by_tag : Map[String, SfntTableEntry] = Map([])

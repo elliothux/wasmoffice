@@ -3,7 +3,7 @@ package "wasmoffice/fonts"
 
 import {
   "moonbitlang/core/debug",
-  "wasmoffice/core/failure",
+  "wasmoffice/core/base",
 }
 
 // Values
@@ -15,15 +15,19 @@ pub fn effective_permissions(FontPermissions, FontPermissions, FontPermissions, 
 
 pub fn font_permissions_from_os2(Int32?, Int32?, is_collection? : Bool) -> (FontPermissions, Array[String])
 
-pub fn inspect_sfnt_bytes(BytesView) -> SfntFaceMeta raise @failure.Failure
+pub fn glyph_range_map(UInt32, UInt32, Int32, glyph_id_base? : UInt32) -> Map[UInt32, GlyphMetrics]
 
-pub fn inspect_ttc_face(BytesView, Int32) -> SfntFaceMeta raise @failure.Failure
+pub fn inspect_sfnt_bytes(BytesView) -> SfntFaceMeta raise @base.CoreError
+
+pub fn inspect_ttc_face(BytesView, Int32) -> SfntFaceMeta raise @base.CoreError
 
 pub fn match_font_candidates(Array[CatalogEntry], FontRequest, FontPolicy) -> Array[CatalogEntry]
 
 pub fn normalize_family_name(String) -> String
 
-pub fn parse_fonts_manifest(String, String, SourceKind, String, FontBudget) -> ParsedManifest raise @failure.Failure
+pub fn parse_fonts_manifest(String, String, SourceKind, String, FontBudget) -> ParsedManifest raise @base.CoreError
+
+pub fn sha256_bytes(BytesView) -> FixedArray[Byte]
 
 pub fn sha256_hex(BytesView) -> String
 
@@ -118,12 +122,53 @@ pub(all) struct FontBudget {
 pub fn FontBudget::browser_default() -> Self
 pub fn FontBudget::node_default() -> Self
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct FontFaceId(UInt64)
+pub fn FontFaceId::new(UInt64) -> Self
+pub fn FontFaceId::value(Self) -> UInt64
+
+pub struct FontFaceMetrics {
+  face_id : UInt64
+  version : UInt64
+  family : String
+  weight : Int32
+  italic : Bool
+  units_per_em : Int32
+  ascent : Int32
+  descent : Int32
+  line_gap : Int32
+  scripts : ReadOnlyArray[String]
+  languages : ReadOnlyArray[String]
+  default_advance_units : Int32?
+  covers_unmapped : Bool
+  glyph_id_salt : UInt32
+  // private fields
+}
+pub fn FontFaceMetrics::covers(Self, UInt32) -> Bool
+pub fn FontFaceMetrics::face_ref(Self) -> FontFaceRef
+pub fn FontFaceMetrics::from_sfnt(BytesView, face_index? : Int32, face_id~ : UInt64, version? : UInt64, family_override? : String, scripts? : ReadOnlyArray[String], languages? : ReadOnlyArray[String], glyph_id_salt? : UInt32) -> Self raise @base.CoreError
+pub fn FontFaceMetrics::glyph_count(Self) -> Int32
+pub fn FontFaceMetrics::glyph_metrics(Self, UInt32) -> GlyphMetrics?
+pub fn FontFaceMetrics::new(face_id~ : UInt64, version~ : UInt64, family~ : String, weight? : Int32, italic? : Bool, units_per_em? : Int32, ascent? : Int32, descent? : Int32, line_gap? : Int32, scripts? : ReadOnlyArray[String], languages? : ReadOnlyArray[String], glyph_map? : Map[UInt32, GlyphMetrics], default_advance_units? : Int32?, covers_unmapped? : Bool, glyph_id_salt? : UInt32) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct FontFaceRef {
+  face_id : UInt64
+  version : UInt64
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FontFailureKind {
   SourceFailed
   InvalidContent
   TransientNetwork
   BudgetExceeded
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FontFallbackChain {
+  primary_family : String
+  fallback_families : ReadOnlyArray[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -190,20 +235,20 @@ pub fn FontRegistry::content_failure(Self, ContentFace) -> String?
 pub fn FontRegistry::face_handle_info(Self, FaceHandle) -> (SourceFace, ContentFace?, TrustLevel, FontPermissions, Bool)?
 pub fn FontRegistry::font_epoch(Self) -> Int32
 pub fn FontRegistry::get_buffer(Self, String) -> Bytes?
-pub fn FontRegistry::install_buffer(Self, FaceHandle, ContentFace, Bytes) -> Unit raise @failure.Failure
+pub fn FontRegistry::install_buffer(Self, FaceHandle, ContentFace, Bytes) -> Unit raise @base.CoreError
 pub fn FontRegistry::instance_info(Self, InstanceHandle) -> (SourceFace, FontInstance)?
 pub fn FontRegistry::is_pinned(Self, FaceHandle) -> Bool
 pub fn FontRegistry::is_resident(Self, FaceHandle) -> Bool
 pub fn FontRegistry::mark_content_failed(Self, ContentFace, String) -> Unit
 pub fn FontRegistry::mark_source_failed(Self, SourceFace, String) -> Unit
 pub fn FontRegistry::new(FontBudget) -> Self
-pub fn FontRegistry::pin(Self, FaceHandle, PinScope, String) -> Unit raise @failure.Failure
-pub fn FontRegistry::register_instance(Self, FaceHandle, FontInstance) -> InstanceHandle raise @failure.Failure
+pub fn FontRegistry::pin(Self, FaceHandle, PinScope, String) -> Unit raise @base.CoreError
+pub fn FontRegistry::register_instance(Self, FaceHandle, FontInstance) -> InstanceHandle raise @base.CoreError
 pub fn FontRegistry::register_source_face(Self, SourceFace, TrustLevel, FontPermissions, ContentFace?) -> FaceHandle
 pub fn FontRegistry::resident_bytes(Self) -> Int64
 pub fn FontRegistry::resident_face_count(Self) -> Int32
 pub fn FontRegistry::set_budget(Self, FontBudget) -> Unit
-pub fn FontRegistry::snapshot_id(Self, Array[InstanceHandle]) -> String raise @failure.Failure
+pub fn FontRegistry::snapshot_id(Self, Array[InstanceHandle]) -> String raise @base.CoreError
 pub fn FontRegistry::source_failure(Self, SourceFace) -> String?
 pub fn FontRegistry::touch(Self, FaceHandle) -> Unit
 pub fn FontRegistry::unpin(Self, FaceHandle, PinScope, String) -> Unit
@@ -255,9 +300,38 @@ pub(all) enum GenericFamily {
   Unknown
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct GlyphMetrics {
+  glyph_id : UInt32
+  advance_units : Int32
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct InstanceHandle(Int32)
 pub fn InstanceHandle::id(Self) -> Int32
+
+pub struct LayoutFontEnv {
+  primary_family : String
+  fallback_families : ReadOnlyArray[String]
+  language : String
+  compat_mode : String
+  shaping_flags : UInt32
+  // private fields
+}
+pub fn LayoutFontEnv::dependency_still_valid(Self, ReadOnlyArray[FontFaceRef], ReadOnlyArray[UInt32], String, weight? : Int32, italic? : Bool, expected_language? : String, expected_compat_mode? : String, expected_shaping_flags? : UInt32) -> Bool
+pub fn LayoutFontEnv::fallback_chain(Self) -> FontFallbackChain
+pub fn LayoutFontEnv::get_face(Self, UInt64) -> FontFaceMetrics?
+pub fn LayoutFontEnv::new(primary_family~ : String, fallback_families? : ReadOnlyArray[String], language? : String, compat_mode? : String, shaping_flags? : UInt32, faces? : ReadOnlyArray[FontFaceMetrics]) -> Self
+pub fn LayoutFontEnv::primary_face_metrics(Self, preferred_family? : String, weight? : Int32, italic? : Bool) -> FontFaceMetrics?
+pub fn LayoutFontEnv::resolve_glyph(Self, UInt32, preferred_family? : String, weight? : Int32, italic? : Bool) -> ResolvedGlyph
+pub fn LayoutFontEnv::with_compat_mode(Self, String) -> Self
+pub fn LayoutFontEnv::with_face(Self, FontFaceMetrics) -> Self
+pub fn LayoutFontEnv::with_faces(Self, ReadOnlyArray[FontFaceMetrics]) -> Self
+pub fn LayoutFontEnv::with_fallback_chain(Self, FontFallbackChain) -> Self
+pub fn LayoutFontEnv::with_language(Self, String) -> Self
+pub fn LayoutFontEnv::with_primary_family(Self, String) -> Self
+pub fn LayoutFontEnv::with_shaping_flags(Self, UInt32) -> Self
+pub fn LayoutFontEnv::without_face(Self, UInt64) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ManifestFace {
@@ -342,6 +416,19 @@ pub(all) enum PullState {
   Complete
   Pending(operation_id~ : Int32, commit_phase~ : CommitPhase, requests~ : Array[FontResourceRequest])
   Error(code~ : String, message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedGlyph {
+  face_id : UInt64
+  face_version : UInt64
+  glyph_id : UInt32
+  advance_units : Int32
+  units_per_em : Int32
+  ascent : Int32
+  descent : Int32
+  line_gap : Int32
+  is_missing : Bool
 }
 
 #derive(Eq, @debug.Debug)

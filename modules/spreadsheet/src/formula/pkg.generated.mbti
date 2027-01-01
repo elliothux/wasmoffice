@@ -1,0 +1,348 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/spreadsheet/formula"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/spreadsheet/store",
+}
+
+// Values
+pub const KULISCH_LIMBS : Int32 = 36
+
+pub fn classify_formula(String) -> FormulaCapability
+
+pub fn parse_formula(String) -> Result[Expr, String]
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct AggregateRangeKey {
+  sheet_id : Int32
+  r1 : Int32
+  c1 : Int32
+  r2 : Int32
+  c2 : Int32
+}
+pub fn AggregateRangeKey::contains(Self, Int32, Int32) -> Bool
+pub fn AggregateRangeKey::new(Int32, Int32, Int32, Int32, Int32) -> Self
+
+type AggregateRegistrySnapshot
+
+#derive(Eq, @debug.Debug)
+pub struct AggregateSummary {
+  sum_result : Result[Double, String]
+  numeric_count : Int32
+  non_empty_count : Int32
+  first_error : String?
+}
+
+pub(all) enum AxisTransform {
+  InsertRows(at~ : Int32, count~ : Int32)
+  DeleteRows(at~ : Int32, count~ : Int32)
+  MoveRows(from~ : Int32, count~ : Int32, to~ : Int32)
+  InsertCols(at~ : Int32, count~ : Int32)
+  DeleteCols(at~ : Int32, count~ : Int32)
+}
+
+pub struct AxisTransformUndoDelta {
+  affected_formulas : Array[(String, @store.CellCoord, String)]
+  affected_charts : Array[(ChartSeriesBinding, Bool)]
+  visited_formula_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BinaryOp {
+  Pow
+  Mul
+  Div
+  Add
+  Sub
+  Concat
+  Eq
+  Ne
+  Lt
+  Le
+  Gt
+  Ge
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CalcEnv {
+  mode : CalcMode
+  date_system : DateSystem
+  env_revision : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CalcFaultInjection {
+  None
+  DropDepInvalidation(source_sheet~ : String, source_coord~ : @store.CellCoord, target_sheet~ : String, target_coord~ : @store.CellCoord)
+  SkipEvalCell(sheet~ : String, coord~ : @store.CellCoord)
+  OmitFormulaFromGraph(sheet~ : String, coord~ : @store.CellCoord)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CalcMode {
+  Automatic
+  Manual
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CalcStats {
+  evaluated_cells : Int32
+  early_cutoffs : Int32
+  touched_subscriptions : Int32
+  aggregate_allocations : Int32
+  spill_updates : Int32
+  dirty_charts : Int32
+}
+
+type CalcWorkbook
+pub fn CalcWorkbook::add_sheet(Self, String, grid? : @store.SheetGrid) -> Int32
+pub fn CalcWorkbook::aggregates(Self) -> TieredAggregateRegistry
+pub fn CalcWorkbook::apply_formula_delta(Self, String, @store.CellCoord, String?, value_if_cleared? : @store.CellValue, initial_cached_value? : @store.CellValue, is_initial_from_file? : Bool) -> Result[Unit, String]
+pub fn CalcWorkbook::apply_value_delta(Self, String, @store.CellCoord, @store.CellValue) -> Unit
+pub fn CalcWorkbook::calc_env(Self) -> CalcEnv
+pub fn CalcWorkbook::cell_evaluated_count(Self, String, @store.CellCoord) -> Int32
+pub fn CalcWorkbook::chart_binding(Self, String, Int32) -> ChartSeriesBinding?
+pub fn CalcWorkbook::clear_cell(Self, String, @store.CellCoord) -> Unit
+pub fn CalcWorkbook::clear_structural_dirty(Self) -> Unit
+pub fn CalcWorkbook::cleared_spill_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::delete_cols(Self, String, Int32, Int32) -> Unit
+pub fn CalcWorkbook::delete_cols_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::delete_rows(Self, String, Int32, Int32) -> Unit
+pub fn CalcWorkbook::delete_rows_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::dirty_chart_parts(Self) -> Array[String]
+pub fn CalcWorkbook::dirty_formula_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::evaluate_chart_series(Self, String, Int32) -> ReadOnlyArray[@store.CellValue]
+pub fn CalcWorkbook::formula_capability(Self, String, @store.CellCoord) -> FormulaCapability
+pub fn CalcWorkbook::get_formula_text(Self, String, @store.CellCoord) -> String?
+pub fn CalcWorkbook::get_spill_region(Self, String, @store.CellCoord) -> SpillRegion?
+pub fn CalcWorkbook::get_value(Self, String, @store.CellCoord) -> @store.CellValue
+pub fn CalcWorkbook::has_chart_binding_in_cols(Self, String, Int32, Int32) -> Bool
+pub fn CalcWorkbook::has_chart_binding_in_rows(Self, String, Int32, Int32) -> Bool
+pub fn CalcWorkbook::has_structural_change(Self, String) -> Bool
+pub fn CalcWorkbook::has_unresolved_formulas(Self, String) -> Bool
+pub fn CalcWorkbook::insert_cols(Self, String, Int32, Int32) -> Unit
+pub fn CalcWorkbook::insert_cols_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::insert_rows(Self, String, Int32, Int32) -> Unit
+pub fn CalcWorkbook::insert_rows_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::is_chart_series_invalidated(Self, String, Int32) -> Bool
+pub fn CalcWorkbook::is_needs_external_recalc(Self, String, @store.CellCoord) -> Bool
+pub fn CalcWorkbook::is_spill_derived_cell(Self, String, @store.CellCoord) -> Bool
+pub fn CalcWorkbook::last_recalc_evaluated_coords(Self) -> Array[(String, @store.CellCoord)]
+pub fn CalcWorkbook::last_recalc_touched_formula_count(Self) -> Int32
+pub fn CalcWorkbook::last_stats(Self) -> CalcStats
+pub fn CalcWorkbook::last_structural_visited_formulas(Self) -> Int32
+pub fn CalcWorkbook::min_structural_col(Self, String) -> Int32?
+pub fn CalcWorkbook::min_structural_row(Self, String) -> Int32?
+pub fn CalcWorkbook::move_rows(Self, String, Int32, Int32, Int32) -> Unit
+pub fn CalcWorkbook::move_rows_with_delta(Self, String, Int32, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::needs_external_recalc_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::new(max_accumulators? : Int32) -> Self
+pub fn CalcWorkbook::recalculate(Self) -> CalcStats
+pub fn CalcWorkbook::recalculate_cold(Self) -> Map[(String, @store.CellCoord), @store.CellValue]
+pub fn CalcWorkbook::register_chart_series(Self, ChartSeriesBinding) -> Unit
+pub fn CalcWorkbook::register_initial_spill_footprint(Self, String, @store.CellCoord, Int32, Int32, Int32, Int32) -> Unit
+pub fn CalcWorkbook::replace_sheet_grid_incremental(Self, String, @store.SheetGrid, Array[@store.CellCoord]) -> Unit
+pub fn CalcWorkbook::restore(Self, CalcWorkbookSnapshot) -> Unit
+pub fn CalcWorkbook::restore_chart_bindings(Self, Array[(ChartSeriesBinding, Bool)]) -> Unit
+pub fn CalcWorkbook::set_calc_mode(Self, CalcMode) -> Unit
+pub fn CalcWorkbook::set_date_system(Self, DateSystem) -> Unit
+pub fn CalcWorkbook::set_fault_injection(Self, CalcFaultInjection) -> Unit
+pub fn CalcWorkbook::set_formula(Self, String, @store.CellCoord, String, initial_cached_value? : @store.CellValue, is_initial_from_file? : Bool) -> Result[Unit, String]
+pub fn CalcWorkbook::set_row_hidden(Self, String, Int32, Bool) -> Unit
+pub fn CalcWorkbook::set_shared_formula(Self, String, Int32, Int32, Int32, Int32, String) -> Result[Unit, String]
+pub fn CalcWorkbook::set_value(Self, String, @store.CellCoord, @store.CellValue) -> Unit
+pub fn CalcWorkbook::shared_group_at(Self, String, @store.CellCoord) -> SharedFormulaGroup?
+pub fn CalcWorkbook::sheet_formula_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::sheet_grid(Self, String) -> @store.SheetGrid?
+pub fn CalcWorkbook::snapshot(Self) -> CalcWorkbookSnapshot
+pub fn CalcWorkbook::spill_owner_of(Self, String, @store.CellCoord) -> @store.CellCoord?
+pub fn CalcWorkbook::spill_range_of(Self, String, @store.CellCoord) -> (Int32, Int32, Int32, Int32)?
+pub fn CalcWorkbook::unresolved_formula_coords(Self, String) -> Array[@store.CellCoord]
+
+type CalcWorkbookSnapshot
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CellKey {
+  sheet_id : Int32
+  row : Int32
+  col : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CellRange {
+  start : @store.CellCoord
+  end : @store.CellCoord
+}
+pub fn CellRange::contains(Self, @store.CellCoord) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChartSeriesBinding {
+  chart_part : String
+  series_index : Int32
+  sheet_name : String
+  range_r1 : Int32
+  range_c1 : Int32
+  range_r2 : Int32
+  range_c2 : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DateSystem {
+  Date1900
+  Date1904
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum DepFacet {
+  Value
+  FormulaSource
+  SpillShape
+  SpillValues
+  ReferenceIdentity
+  Visibility
+  Structure
+  CalcEnv
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum DepTarget {
+  Cell(sheet_id~ : Int32, row~ : Int32, col~ : Int32)
+  Range(sheet_id~ : Int32, r1~ : Int32, c1~ : Int32, r2~ : Int32, c2~ : Int32)
+  SheetVisibility(sheet_id~ : Int32)
+  SheetStructure(sheet_id~ : Int32)
+  Env
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Expr {
+  EmptyArg
+  Number(Double)
+  Text(String)
+  Bool(Bool)
+  Error(String)
+  CellRef(sheet~ : String?, coord~ : RefCoord)
+  RangeRef(sheet~ : String?, start~ : RefCoord, end~ : RefCoord)
+  SpillRef(sheet~ : String?, anchor~ : RefCoord)
+  RefUnion(Array[Expr])
+  Unary(op~ : UnaryOp, expr~ : Expr)
+  Binary(op~ : BinaryOp, left~ : Expr, right~ : Expr)
+  Call(name~ : String, args~ : ReadOnlyArray[Expr])
+}
+pub fn Expr::to_formula_string(Self, dr? : Int32, dc? : Int32) -> String
+pub fn Expr::transform_axis(Self, String, String, AxisTransform) -> (Self, Bool)
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FacetDep {
+  target : DepTarget
+  facet : DepFacet
+  rev : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormulaCapability {
+  Computable
+  UnsupportedFunction(Array[String])
+  UnresolvedDeps(String)
+}
+
+type HybridDepIndex
+pub fn HybridDepIndex::new() -> Self
+
+pub struct Kulisch34 {
+  limbs : FixedArray[UInt64]
+  mut count : Int32
+  mut nan_count : Int32
+  mut pos_inf_count : Int32
+  mut neg_inf_count : Int32
+}
+pub fn Kulisch34::add(Self, Double) -> Unit
+pub fn Kulisch34::add_inplace(Self, Self) -> Unit
+pub fn Kulisch34::clone(Self) -> Self
+pub fn Kulisch34::finalize(Self) -> Double
+pub fn Kulisch34::is_zero(Self) -> Bool
+pub fn Kulisch34::item_count(Self) -> Int32
+pub fn Kulisch34::merge(Self, Self) -> Self
+pub fn Kulisch34::reset(Self) -> Unit
+pub fn Kulisch34::sub(Self, Double) -> Unit
+pub fn Kulisch34::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct RefCoord {
+  row : Int32
+  col : Int32
+  abs_row : Bool
+  abs_col : Bool
+}
+pub fn RefCoord::resolve(Self, Int32, Int32) -> (Int32, Int32)?
+pub fn RefCoord::to_a1(Self, Int32, Int32) -> String
+
+pub struct SharedFormulaGroup {
+  master_coord : @store.CellCoord
+  range : CellRange
+  template : SharedFormulaTemplate
+  exceptions : Map[@store.CellCoord, Bool]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct SharedFormulaTemplate {
+  raw_master : String
+  ast : Expr
+}
+pub fn SharedFormulaTemplate::compile(String) -> Result[Self, String]
+
+type SharedRangeBucketIndex
+pub fn SharedRangeBucketIndex::candidates(Self, Int32, Int32) -> Array[Int32]
+pub fn SharedRangeBucketIndex::clear_sheet(Self, Int32) -> Unit
+pub fn SharedRangeBucketIndex::group_members(Self, AggregateRangeKey) -> Array[Int32]
+pub fn SharedRangeBucketIndex::insert_range(Self, AggregateRangeKey, Int32) -> Unit
+pub fn SharedRangeBucketIndex::insert_with_keys(Self, AggregateRangeKey, Array[Int32], Int32) -> Unit
+pub fn SharedRangeBucketIndex::new() -> Self
+pub fn SharedRangeBucketIndex::remove_from_bucket(Self, Int32, Int32, Int32) -> Unit
+pub fn SharedRangeBucketIndex::remove_node(Self, Int32) -> Unit
+pub fn SharedRangeBucketIndex::unique_range_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct SpillRegion {
+  anchor : @store.CellCoord
+  rows : Int32
+  cols : Int32
+  values : ReadOnlyArray[@store.CellValue]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SubscriptionId(Int32)
+
+type TieredAggregateRegistry
+pub fn TieredAggregateRegistry::active_accumulator_count(Self) -> Int32
+pub fn TieredAggregateRegistry::advance_tail_append(Self, Int32, Int32, Int32, UInt64, UInt64, UInt64) -> Unit
+pub fn TieredAggregateRegistry::allocated_columns(Self) -> Array[Int32]
+pub fn TieredAggregateRegistry::allocation_count(Self) -> Int32
+pub fn TieredAggregateRegistry::evict(Self, SubscriptionId) -> Unit
+pub fn TieredAggregateRegistry::evict_all(Self) -> Unit
+pub fn TieredAggregateRegistry::eviction_count(Self) -> Int32
+pub fn TieredAggregateRegistry::last_edit_touched_subscriptions(Self) -> Int32
+pub fn TieredAggregateRegistry::new(max_accumulators? : Int32) -> Self
+pub fn TieredAggregateRegistry::on_axis_changed(Self, Int32, UInt64, UInt64) -> Unit
+pub fn TieredAggregateRegistry::on_cell_changed(Self, Int32, Int32, Int32, Int32, @store.CellValue, @store.CellValue, record_touched? : Bool) -> Int32
+pub fn TieredAggregateRegistry::rebuild_count(Self) -> Int32
+pub fn TieredAggregateRegistry::restore(Self, AggregateRegistrySnapshot) -> Unit
+pub fn TieredAggregateRegistry::snapshot(Self) -> AggregateRegistrySnapshot
+pub fn TieredAggregateRegistry::subscribe_and_kulisch(Self, Int32, @store.SheetGrid, Int32, Int32, Int32, Int32) -> Result[(Kulisch34, Int32, Int32), String]
+pub fn TieredAggregateRegistry::subscribe_and_sum(Self, Int32, @store.SheetGrid, Int32, Int32, Int32, Int32) -> Result[Double, String]
+pub fn TieredAggregateRegistry::subscribe_and_summary(Self, Int32, @store.SheetGrid, Int32, Int32, Int32, Int32) -> AggregateSummary
+pub fn TieredAggregateRegistry::subscription_id_of(Self, AggregateRangeKey) -> SubscriptionId?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnaryOp {
+  Plus
+  Neg
+  Percent
+}
+
+// Type aliases
+
+// Traits

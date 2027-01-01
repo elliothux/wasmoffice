@@ -29,6 +29,21 @@ const MEDIA_REL : String = "http://schemas.openxmlformats.org/officeDocument/200
 const CUSTOM_XML_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml"
 
 ///|
+const STYLES_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+
+///|
+const FOOTNOTES_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
+
+///|
+const HEADER_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+
+///|
+const FOOTER_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
+
+///|
+const WP_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+
+///|
 fn supported_docx_namespaces() -> Array[String] {
   [
     W_NS,

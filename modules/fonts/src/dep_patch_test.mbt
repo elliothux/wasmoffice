@@ -1,211 +1,264 @@
 ///|
-fn make_minimal_avar_1_axis() -> Bytes {
-  // avar v1.0: major=1, minor=0, reserved=0 (NOT axisCount!), axisCount=1
+fn make_hhea(
+  ascent : Int32,
+  descent : Int32,
+  line_gap : Int32,
+  num_h_metrics : Int32,
+) -> Bytes {
   let buf : Array[Byte] = []
-  push_u16_be(buf, 1) // major
-  push_u16_be(buf, 0) // minor
-  push_u16_be(buf, 0) // reserved (offset 4)
-  push_u16_be(buf, 1) // axisCount (offset 6)
-  // 3 segment maps: (-1 -> -1), (0 -> 0.5), (1 -> 1) in F2Dot14
-  push_u16_be(buf, 3)
-  push_u16_be(buf, 0xC000) // -1.0
-  push_u16_be(buf, 0xC000) // -1.0
-  push_u16_be(buf, 0x0000) // 0.0
-  push_u16_be(buf, 0x2000) // +0.5
-  push_u16_be(buf, 0x4000) // +1.0
-  push_u16_be(buf, 0x4000) // +1.0
+  push_u32_be(buf, 0x0001_0000) // major/minor
+  push_u16_be(buf, ascent & 0xFFFF)
+  push_u16_be(buf, descent & 0xFFFF)
+  push_u16_be(buf, line_gap & 0xFFFF)
+  push_zeros(buf, 24)
+  push_u16_be(buf, num_h_metrics)
   Bytes::from_array(buf[:])
 }
 
 ///|
-fn make_eblc_ebdt_relative() -> (Bytes, Bytes) {
-  // EBLC v2.0 with indexSubTableArrayOffset = 56, additionalOffsetToIndexSubtable = 8
-  // => absolute subtable offset = 56 + 8 = 64 (NOT 8!).
-  let eblc : Array[Byte] = []
-  push_u16_be(eblc, 2) // major
-  push_u16_be(eblc, 0) // minor
-  push_u32_be(eblc, 1) // numSizes
-  // BitmapSizeTable (48 bytes starting at offset 8)
-  push_u32_be(eblc, 56) // indexSubTableArrayOffset
-  push_u32_be(eblc, 24) // indexTablesSize
-  push_u32_be(eblc, 1) // numberOfIndexSubTables
-  push_u32_be(eblc, 0) // colorRef
-  push_zeros(eblc, 24) // hori + vert SbitLineMetrics
-  push_u16_be(eblc, 1) // startGlyphIndex
-  push_u16_be(eblc, 1) // endGlyphIndex
-  eblc.push(b'\x10') // ppemX = 16
-  eblc.push(b'\x10') // ppemY = 16
-  eblc.push(b'\x01') // bitDepth = 1
-  eblc.push(b'\x01') // flags
-  // IndexSubtableArray at offset 56 (8 bytes)
-  push_u16_be(eblc, 1) // firstGlyphIndex
-  push_u16_be(eblc, 1) // lastGlyphIndex
-  push_u32_be(eblc, 8) // additionalOffsetToIndexSubtable (relative to 56!)
-  // IndexSubtable format 1 at offset 64 (16 bytes)
-  push_u16_be(eblc, 1) // indexFormat = 1
-  push_u16_be(eblc, 1) // imageFormat = 1
-  push_u32_be(eblc, 4) // imageDataOffset inside EBDT
-  push_u32_be(eblc, 0) // offset[0]
-  push_u32_be(eblc, 6) // offset[1] (5-byte small metrics + 1-byte bitmap)
-
-  let ebdt : Array[Byte] = []
-  push_u16_be(ebdt, 2) // major
-  push_u16_be(ebdt, 0) // minor
-  // SmallGlyphMetrics at offset 4: height=1, width=2, bearingX=0, bearingY=1, advance=2
-  ebdt.push(b'\x01')
-  ebdt.push(b'\x02')
-  ebdt.push(b'\x00')
-  ebdt.push(b'\x01')
-  ebdt.push(b'\x02')
-  ebdt.push(b'\xC0') // 1-bit row data
-  (Bytes::from_array(eblc[:]), Bytes::from_array(ebdt[:]))
+fn make_hmtx(advances : Array[Int32]) -> Bytes {
+  let buf : Array[Byte] = []
+  for adv in advances {
+    push_u16_be(buf, adv)
+    push_u16_be(buf, 0) // lsb
+  }
+  Bytes::from_array(buf[:])
 }
 
 ///|
-fn make_sbix_with_dupe() -> (Bytes, Bytes) {
-  let maxp : Array[Byte] = []
-  push_u32_be(maxp, 0x0001_0000)
-  push_u16_be(maxp, 4) // numGlyphs = 4 (0=png, 1=dupe->0, 2=cycle->3, 3=cycle->2)
-  // Minimal 24-byte fake PNG payload with width=12, height=14 in IHDR bytes 16..24
-  let png : Array[Byte] = [
-    b'\x89', b'\x50', b'\x4E', b'\x47', b'\x0D', b'\x0A', b'\x1A', b'\x0A', b'\x00',
-    b'\x00', b'\x00', b'\x0D', b'\x49', b'\x48', b'\x44', b'\x52',
+fn make_cmap_format4(start_cp : Int32, end_cp : Int32, delta : Int32) -> Bytes {
+  let sub : Array[Byte] = []
+  push_u16_be(sub, 4) // format
+  push_u16_be(sub, 32) // length
+  push_u16_be(sub, 0) // language
+  push_u16_be(sub, 4) // segCountX2 (2 segments: range + sentinel)
+  push_u16_be(sub, 4) // searchRange
+  push_u16_be(sub, 1) // entrySelector
+  push_u16_be(sub, 0) // rangeShift
+  // endCode
+  push_u16_be(sub, end_cp)
+  push_u16_be(sub, 0xFFFF)
+  // reservedPad
+  push_u16_be(sub, 0)
+  // startCode
+  push_u16_be(sub, start_cp)
+  push_u16_be(sub, 0xFFFF)
+  // idDelta
+  push_u16_be(sub, delta & 0xFFFF)
+  push_u16_be(sub, 1)
+  // idRangeOffset
+  push_u16_be(sub, 0)
+  push_u16_be(sub, 0)
+  let buf : Array[Byte] = []
+  push_u16_be(buf, 0) // version
+  push_u16_be(buf, 1) // numTables
+  push_u16_be(buf, 3) // platformID (Windows)
+  push_u16_be(buf, 1) // encodingID (Unicode BMP)
+  push_u32_be(buf, 12) // subtable offset
+  for b in sub {
+    buf.push(b)
+  }
+  Bytes::from_array(buf[:])
+}
+
+///|
+fn make_cmap_format12(
+  start_cp : Int32,
+  end_cp : Int32,
+  start_gid : Int32,
+) -> Bytes {
+  let buf : Array[Byte] = []
+  push_u16_be(buf, 0) // version
+  push_u16_be(buf, 1) // numTables
+  push_u16_be(buf, 3) // platformID (Windows)
+  push_u16_be(buf, 10) // encodingID (Unicode full repertoire)
+  push_u32_be(buf, 12) // subtable offset
+  // format 12 header (16 bytes) + 1 group (12 bytes) = 28 bytes
+  push_u16_be(buf, 12)
+  push_u16_be(buf, 0)
+  push_u32_be(buf, 28)
+  push_u32_be(buf, 0) // language
+  push_u32_be(buf, 1) // numGroups
+  push_u32_be(buf, start_cp)
+  push_u32_be(buf, end_cp)
+  push_u32_be(buf, start_gid)
+  Bytes::from_array(buf[:])
+}
+
+///|
+test "pure MoonBit SHA-256 matches FIPS 180-4 vectors" {
+  assert_eq(
+    @fonts.sha256_hex(b""[:]),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+  assert_eq(
+    @fonts.sha256_hex(b"abc"[:]),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  assert_eq(
+    @fonts.sha256_hex(
+      b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"[:],
+    ),
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+  )
+  assert_eq(
+    @fonts.sha256_hex(
+      b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"[:],
+    ),
+    "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
+  )
+}
+
+///|
+test "FontFaceMetrics extracts head, hhea, hmtx, and cmap format 4 and 12 from SFNT" {
+  // Format 4: 'A' (65) -> gid 1, 'B' (66) -> gid 2, 'C' (67) -> gid 3
+  let ttf4 = build_single_sfnt(0x0001_0000, [
+    ("OS/2", make_os2(4, 700, 5, 0, 0x0001)),
+    ("cmap", make_cmap_format4(65, 67, -64)),
+    ("head", make_head(1000)),
+    ("hhea", make_hhea(820, -180, 50, 3)),
+    ("hmtx", make_hmtx([500, 600, 650])),
+    ("name", make_name("Metric Sans", "Bold Italic")),
+  ])
+  let m4 = @fonts.FontFaceMetrics::from_sfnt(
+    ttf4[:],
+    face_id=41UL,
+    version=2UL,
+    scripts=["Latn"],
+  )
+  assert_eq(m4.family, "Metric Sans")
+  assert_eq(m4.weight, 700)
+  assert_true(m4.italic)
+  assert_eq(m4.units_per_em, 1000)
+  assert_eq(m4.ascent, 820)
+  assert_eq(m4.descent, 180)
+  assert_eq(m4.line_gap, 50)
+  assert_eq(m4.glyph_metrics(65U), Some({ glyph_id: 1U, advance_units: 600, }))
+  assert_eq(m4.glyph_metrics(66U), Some({ glyph_id: 2U, advance_units: 650, }))
+  // gid 3 clamps to last horizontal metric (650).
+  assert_eq(m4.glyph_metrics(67U), Some({ glyph_id: 3U, advance_units: 650, }))
+  assert_eq(m4.glyph_metrics(68U), None)
+
+  // Format 12: U+1F600..U+1F601 -> gid 1..2 inside a TTC face 1.
+  let ttc = build_two_face_ttc(
+    [("head", make_head(1000)), ("name", make_name("Face Zero", "Regular"))],
+    0x0001_0000,
+    [
+      ("cmap", make_cmap_format12(0x1F600, 0x1F601, 1)),
+      ("head", make_head(2048)),
+      ("hhea", make_hhea(1600, -400, 0, 2)),
+      ("hmtx", make_hmtx([1024, 1800])),
+      ("name", make_name("Emoji Face", "Regular")),
+    ],
+  )
+  let m12 = @fonts.FontFaceMetrics::from_sfnt(
+    ttc[:],
+    face_index=1,
+    face_id=42UL,
+    version=1UL,
+    glyph_id_salt=100U,
+  )
+  assert_eq(m12.family, "Emoji Face")
+  assert_eq(m12.units_per_em, 2048)
+  assert_eq(
+    m12.glyph_metrics(0x1F600U),
+    Some({ glyph_id: 101U, advance_units: 1800, }),
+  )
+}
+
+///|
+test "LayoutFontEnv dependency validation handles swaps, fallback, language, and unrelated fonts" {
+  let primary = @fonts.FontFaceMetrics::new(
+    face_id=1UL,
+    version=1UL,
+    family="Alpha",
+    glyph_map=@fonts.glyph_range_map(0x41U, 0x7AU, 600),
+  )
+  let env = @fonts.LayoutFontEnv::new(
+    primary_family="Alpha",
+    fallback_families=["FallbackCJK"],
+    language="en-US",
+    faces=[primary],
+  )
+  let used : ReadOnlyArray[@fonts.FontFaceRef] = [
+    { face_id: 1UL, version: 1UL, },
   ]
-  push_u32_be(png, 12)
-  push_u32_be(png, 14)
-  let g0_len = 8 + png.length()
-  let g1_len = 8 + 2
-  let g2_len = 8 + 2
-  let g3_len = 8 + 2
-  let off0 = 4 + (4 + 1) * 4
-  let off1 = off0 + g0_len
-  let off2 = off1 + g1_len
-  let off3 = off2 + g2_len
-  let off4 = off3 + g3_len
-  let sbix : Array[Byte] = []
-  push_u16_be(sbix, 1) // version
-  push_u16_be(sbix, 1) // flags
-  push_u32_be(sbix, 1) // numStrikes
-  push_u32_be(sbix, 12) // strikeOffsets[0]
-  // Strike header at offset 12
-  push_u16_be(sbix, 32) // ppem
-  push_u16_be(sbix, 72) // resolution
-  push_u32_be(sbix, off0)
-  push_u32_be(sbix, off1)
-  push_u32_be(sbix, off2)
-  push_u32_be(sbix, off3)
-  push_u32_be(sbix, off4)
-  // gid 0: "png " with origin (3, -5)
-  push_u16_be(sbix, 3)
-  push_u16_be(sbix, 0xFFFB)
-  push_tag(sbix, "png ")
-  for b in png {
-    sbix.push(b)
-  }
-  // gid 1: "dupe" -> 0
-  push_u16_be(sbix, 99)
-  push_u16_be(sbix, 99)
-  push_tag(sbix, "dupe")
-  push_u16_be(sbix, 0)
-  // gid 2: "dupe" -> 3 (cycle)
-  push_u16_be(sbix, 0)
-  push_u16_be(sbix, 0)
-  push_tag(sbix, "dupe")
-  push_u16_be(sbix, 3)
-  // gid 3: "dupe" -> 2 (cycle)
-  push_u16_be(sbix, 0)
-  push_u16_be(sbix, 0)
-  push_tag(sbix, "dupe")
-  push_u16_be(sbix, 2)
-  (Bytes::from_array(maxp[:]), Bytes::from_array(sbix[:]))
-}
+  let missed : ReadOnlyArray[UInt32] = [0x4E2DU]
+  assert_true(env.dependency_still_valid(used, missed, ""))
 
-///|
-test "harfbuzz TTC table offsets are file-relative (not dir_offset + table_offset)" {
-  let ttc = build_two_face_ttc([("head", make_head(1000))], 0x0001_0000, [
-    ("head", make_head(2048)),
-  ])
-  let blob = @blob.Blob::from_bytes(ttc)
-  let f0_meta = @fonts.inspect_ttc_face(ttc[:], 0)
-  let f1_meta = @fonts.inspect_ttc_face(ttc[:], 1)
-  let parsed0 = @sfnt.Sfnt::parse_at(blob, f0_meta.dir_offset)
-  let parsed1 = @sfnt.Sfnt::parse_at(blob, f1_meta.dir_offset)
-  guard parsed0 is Ok(s0) && parsed1 is Ok(s1) else {
-    fail("expected Sfnt::parse_at to succeed")
-  }
-  let head_tag = @common.Tag::from_chars('h', 'e', 'a', 'd')
-  guard s0.table(head_tag) is Ok(h0) && s1.table(head_tag) is Ok(h1) else {
-    fail("expected head table")
-  }
-  let v0 = h0.as_view()
-  let v1 = h1.as_view()
-  assert_eq((v0[18].to_int() << 8) | v0[19].to_int(), 1000)
-  assert_eq((v1[18].to_int() << 8) | v1[19].to_int(), 2048)
-  // Non-TTC base==0 remains identical.
-  let single = build_single_sfnt(0x0001_0000, [("head", make_head(1024))])
-  guard @sfnt.Sfnt::parse(@blob.Blob::from_bytes(single)) is Ok(ss) else {
-    fail("expected single parse")
-  }
-  guard ss.table(head_tag) is Ok(hs) else { fail("expected single head") }
-  let vs = hs.as_view()
-  assert_eq((vs[18].to_int() << 8) | vs[19].to_int(), 1024)
-}
+  // Adding an unrelated font (not in chain, even covering missed codepoint) keeps cache valid.
+  let unrelated = @fonts.FontFaceMetrics::new(
+    face_id=99UL,
+    version=1UL,
+    family="UnusedComic",
+    glyph_map=@fonts.glyph_range_map(0x4E2DU, 0x4E2DU, 1000),
+  )
+  let env_unrelated = env.with_face(unrelated)
+  assert_true(env_unrelated.dependency_still_valid(used, missed, ""))
 
-///|
-test "moon_skrifa avar reads axisCount at offset 6" {
-  let font_bytes = build_single_sfnt(0x0001_0000, [
-    ("avar", make_minimal_avar_1_axis()),
-    ("fvar", make_fvar_wght(100, 400, 900)),
-  ])
-  guard @moon_skrifa.FontRef::from_bytes(font_bytes) is Some(font) else {
-    fail("expected FontRef")
-  }
-  let axes = font.axes()
-  assert_eq(axes.len(), 1)
-  // Default value 400 maps to normalized 0.0, which avar remaps to +0.5 (8192 in F2Dot14).
-  let loc = axes.location([@moon_skrifa.Setting::from_str("wght", 400.0)])
-  assert_eq(loc.coords()[0], 8192)
-}
+  // Disjoint same-family subset face does not falsely invalidate.
+  let alpha_cyr = @fonts.FontFaceMetrics::new(
+    face_id=5UL,
+    version=1UL,
+    family="Alpha",
+    glyph_map=@fonts.glyph_range_map(0x0410U, 0x042FU, 600),
+  )
+  assert_true(env.with_face(alpha_cyr).dependency_still_valid(used, missed, ""))
 
-///|
-test "moon_skrifa EBLC uses relative index subtable offset" {
-  let (eblc, ebdt) = make_eblc_ebdt_relative()
-  let font_bytes = build_single_sfnt(0x0001_0000, [
-    ("EBLC", eblc),
-    ("EBDT", ebdt),
-  ])
-  guard @moon_skrifa.FontRef::from_bytes(font_bytes) is Some(font) else {
-    fail("expected FontRef")
-  }
-  let strikes = font.bitmap_strikes()
-  assert_eq(strikes.len(), 1)
-  guard strikes.get(0) is Some(strike) else { fail("expected strike 0") }
-  guard strike.get(@moon_skrifa.GlyphId::GlyphId(1)) is Some(glyph) else {
-    fail("expected glyph 1 from EBLC/EBDT")
-  }
-  assert_eq(glyph.width(), Some(2))
-  assert_eq(glyph.height(), Some(1))
-  assert_eq(glyph.data().length(), 1)
-}
+  // Swapping to same-width, different-glyph version invalidates.
+  let same_width_diff_glyph = @fonts.FontFaceMetrics::new(
+    face_id=1UL,
+    version=2UL,
+    family="Alpha",
+    glyph_map=@fonts.glyph_range_map(0x41U, 0x7AU, 600),
+    glyph_id_salt=500U,
+  )
+  assert_false(
+    env
+    .with_face(same_width_diff_glyph)
+    .dependency_still_valid(used, missed, ""),
+  )
 
-///|
-test "moon_skrifa sbix follows dupe redirection and guards cycles" {
-  let (maxp, sbix) = make_sbix_with_dupe()
-  let font_bytes = build_single_sfnt(0x0001_0000, [
-    ("maxp", maxp),
-    ("sbix", sbix),
-  ])
-  guard @moon_skrifa.FontRef::from_bytes(font_bytes) is Some(font) else {
-    fail("expected FontRef")
-  }
-  let strikes = font.bitmap_strikes()
-  guard strikes.get(0) is Some(strike) else { fail("expected strike 0") }
-  guard strike.get(@moon_skrifa.GlyphId::GlyphId(1)) is Some(glyph) else {
-    fail("expected dupe glyph 1 to redirect to glyph 0")
-  }
-  assert_eq(glyph.width(), Some(12))
-  assert_eq(glyph.height(), Some(14))
-  assert_eq(glyph.origin_x(), 3)
-  assert_eq(glyph.origin_y(), -5)
-  assert_true(strike.get(@moon_skrifa.GlyphId::GlyphId(2)) is None)
+  // Completing fallback font covering previously missed codepoint invalidates.
+  let fallback = @fonts.FontFaceMetrics::new(
+    face_id=2UL,
+    version=1UL,
+    family="FallbackCJK",
+    glyph_map=@fonts.glyph_range_map(0x4E2DU, 0x4E2DU, 1000),
+  )
+  assert_false(env.with_face(fallback).dependency_still_valid(used, missed, ""))
+
+  // Primary family swap invalidates inheriting paragraphs.
+  let beta = @fonts.FontFaceMetrics::new(
+    face_id=3UL,
+    version=1UL,
+    family="Beta",
+    glyph_map=@fonts.glyph_range_map(0x41U, 0x7AU, 550),
+  )
+  assert_false(
+    env
+    .with_face(beta)
+    .with_primary_family("Beta")
+    .dependency_still_valid(used, [], ""),
+  )
+
+  // Language-specific face added for ja-JP leaves en-US valid, invalidates when lang becomes ja-JP.
+  let alpha_ja = @fonts.FontFaceMetrics::new(
+    face_id=4UL,
+    version=1UL,
+    family="Alpha",
+    languages=["ja-JP"],
+    glyph_map=@fonts.glyph_range_map(0x41U, 0x7AU, 600),
+    glyph_id_salt=900U,
+  )
+  let env_with_ja = env.with_face(alpha_ja)
+  assert_true(env_with_ja.dependency_still_valid(used, [], ""))
+  assert_false(
+    env_with_ja
+    .with_language("ja-JP")
+    .dependency_still_valid(used, [], "", expected_language="en-US"),
+  )
+  assert_false(
+    env_with_ja.with_language("ja-JP").dependency_still_valid(used, [], ""),
+  )
 }

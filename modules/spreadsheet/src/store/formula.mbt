@@ -55,6 +55,8 @@ pub struct FormulaCell {
   cached_value : CellValue
   refs : ReadOnlyArray[FormulaRef]
   conservative_volatile_or_unresolved : Bool
+  formula_type : String?
+  array_ref : String?
 }
 
 ///|
@@ -64,6 +66,8 @@ pub fn FormulaCell::from_xml(
   raw_f_xml~ : String,
   cached_value~ : CellValue,
   unresolved_override~ : Bool = false,
+  formula_type~ : String? = None,
+  array_ref~ : String? = None,
 ) -> FormulaCell {
   let (refs, is_unresolved) = parse_formula_dependencies(expr)
   FormulaCell::{
@@ -72,6 +76,8 @@ pub fn FormulaCell::from_xml(
     cached_value,
     refs,
     conservative_volatile_or_unresolved: unresolved_override || is_unresolved,
+    formula_type,
+    array_ref,
   }
 }
 

@@ -1,8 +1,10 @@
 import {
   "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
   "wasmoffice/ooxml/archive",
   "wasmoffice/spreadsheet/store",
   "wasmoffice/spreadsheet/edit",
+  "wasmoffice/spreadsheet/formula",
   "wasmoffice/spreadsheet/xlsx" @spxlsx,
   "wasmoffice/sdk/common",
 }

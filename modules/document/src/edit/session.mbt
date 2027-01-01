@@ -41,6 +41,7 @@ pub fn DocumentSession::new(
   ),
   protection~ : @model.ProtectionState = @model.ProtectionState::none(),
   extensions~ : @model.ExtensionSummary = @model.ExtensionSummary::empty(),
+  layout_snapshot~ : @model.DocLayoutSnapshot? = None,
 ) -> DocumentSession raise @base.CoreError {
   let state = @model.DocumentState::new(
     paragraphs~,
@@ -48,6 +49,7 @@ pub fn DocumentSession::new(
     protection~,
     extensions~,
     content_rev=@base.ContentRevision::new(0UL),
+    layout_snapshot~,
   )
   let initial_state_digest = compute_initial_state_digest(state)
   let tx : @transaction.DomainSession[@model.DocumentState, DocumentChange] = @transaction.DomainSession::new(

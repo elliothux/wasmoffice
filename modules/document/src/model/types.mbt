@@ -492,6 +492,7 @@ struct DocumentState {
   extensions : ExtensionSummary
   content_rev : @base.ContentRevision
   dirty_paragraph_ids : ReadOnlyArray[@base.NodeId]
+  layout_snapshot : DocLayoutSnapshot?
 }
 
 ///|
@@ -505,6 +506,7 @@ pub fn DocumentState::new(
   protection~ : ProtectionState = ProtectionState::none(),
   extensions~ : ExtensionSummary = ExtensionSummary::empty(),
   content_rev~ : @base.ContentRevision = @base.ContentRevision::new(0UL),
+  layout_snapshot~ : DocLayoutSnapshot? = None,
 ) -> DocumentState raise @base.CoreError {
   let seen : Map[UInt64, Bool] = Map([])
   let entries : Array[@sequence.SeqEntry[Paragraph]] = Array(
@@ -537,6 +539,7 @@ pub fn DocumentState::new(
     extensions,
     content_rev,
     dirty_paragraph_ids: ReadOnlyArray::from_array(dirty_ids),
+    layout_snapshot,
   }
 }
 
@@ -649,6 +652,23 @@ pub fn DocumentState::dirty_paragraph_count(self : DocumentState) -> Int32 {
 }
 
 ///|
+/// Return the optional semantic layout snapshot attached to this state.
+pub fn DocumentState::layout_snapshot(
+  self : DocumentState,
+) -> DocLayoutSnapshot? {
+  self.layout_snapshot
+}
+
+///|
+/// Return a new `DocumentState` sharing all paragraphs with an updated layout snapshot.
+pub fn DocumentState::with_layout_snapshot(
+  self : DocumentState,
+  layout_snapshot : DocLayoutSnapshot?,
+) -> DocumentState {
+  { ..self, layout_snapshot, }
+}
+
+///|
 /// Return a new `DocumentState` with paragraph `updated.id` replaced atomically.
 ///
 /// Leaves `self` completely unchanged (persistent structural sharing).
@@ -700,6 +720,7 @@ pub fn DocumentState::replace_paragraph(
     extensions: self.extensions,
     content_rev,
     dirty_paragraph_ids: next_dirty_ids,
+    layout_snapshot: self.layout_snapshot,
   }
 }
 

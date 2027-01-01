@@ -37,7 +37,7 @@ pub fn DocumentSession::can_redo(Self) -> Bool
 pub fn DocumentSession::can_undo(Self) -> Bool
 pub fn DocumentSession::from_texts(doc_id~ : @base.DocumentId, origin_digest~ : String, texts~ : Array[String], protection? : @model.ProtectionState) -> Self raise @base.CoreError
 pub fn DocumentSession::is_closed(Self) -> Bool
-pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary) -> Self raise @base.CoreError
+pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary, layout_snapshot? : @model.DocLayoutSnapshot?) -> Self raise @base.CoreError
 pub fn DocumentSession::snapshot(Self) -> @transaction.DomainSnapshot[@model.DocumentState] raise @base.CoreError
 pub fn DocumentSession::state(Self) -> @model.DocumentState raise @base.CoreError
 

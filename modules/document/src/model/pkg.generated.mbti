@@ -18,14 +18,69 @@ pub(all) enum AnchorAffinity {
   After
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DocBodyBlock {
+  ParagraphRef(@base.NodeId)
+  TableBlock(DocTableMeta)
+  SectionBreakBlock(@base.NodeId, DocSectionMeta)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocFootnoteMeta {
+  id : String
+  text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocLayoutSnapshot {
+  body_blocks : ReadOnlyArray[DocBodyBlock]
+  paragraph_meta : Map[@base.NodeId, ParagraphLayoutMeta]
+  footnotes : Map[String, DocFootnoteMeta]
+  initial_section : DocSectionMeta
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocSectionMeta {
+  page_width_pt : Double
+  page_height_pt : Double
+  margin_top_pt : Double
+  margin_bottom_pt : Double
+  margin_left_pt : Double
+  margin_right_pt : Double
+  columns : Int32
+  column_gap_pt : Double
+  header_template : String
+  footer_template : String
+}
+pub fn DocSectionMeta::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocTableCellMeta {
+  text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocTableMeta {
+  id : @base.NodeId
+  col_widths_pt : ReadOnlyArray[Double]
+  rows : ReadOnlyArray[DocTableRowMeta]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocTableRowMeta {
+  is_header : Bool
+  cells : ReadOnlyArray[DocTableCellMeta]
+}
+
 type DocumentState
 pub fn DocumentState::content_rev(Self) -> @base.ContentRevision
 pub fn DocumentState::dirty_paragraph_count(Self) -> Int32
 pub fn DocumentState::dirty_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentState::extensions(Self) -> ExtensionSummary
 pub fn DocumentState::has_dirty_paragraphs(Self) -> Bool
+pub fn DocumentState::layout_snapshot(Self) -> DocLayoutSnapshot?
 pub fn DocumentState::locate_paragraph(Self, @base.NodeId) -> Int32?
-pub fn DocumentState::new(paragraphs~ : Array[Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : ProtectionState, extensions? : ExtensionSummary, content_rev? : @base.ContentRevision) -> Self raise @base.CoreError
+pub fn DocumentState::new(paragraphs~ : Array[Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : ProtectionState, extensions? : ExtensionSummary, content_rev? : @base.ContentRevision, layout_snapshot? : DocLayoutSnapshot?) -> Self raise @base.CoreError
 pub fn DocumentState::paragraph_at(Self, Int32) -> Paragraph?
 pub fn DocumentState::paragraph_by_id(Self, @base.NodeId) -> Paragraph?
 pub fn DocumentState::paragraph_count(Self) -> Int32
@@ -35,6 +90,7 @@ pub fn DocumentState::protection(Self) -> ProtectionState
 pub fn DocumentState::replace_paragraph(Self, Paragraph, content_rev~ : @base.ContentRevision) -> Self raise @base.CoreError
 pub fn DocumentState::resources(Self) -> ReadOnlyArray[@base.LogicalResourceRef]
 pub fn DocumentState::to_array(Self) -> ReadOnlyArray[Paragraph]
+pub fn DocumentState::with_layout_snapshot(Self, DocLayoutSnapshot?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct ExtensionSummary {
@@ -86,6 +142,14 @@ pub(all) enum InlineAnchorKind {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct InlineFloatMeta {
+  id : UInt64
+  width_pt : Double
+  height_pt : Double
+  align_right : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Paragraph {
   id : @base.NodeId
   content_rev : @base.ContentRevision
@@ -103,6 +167,20 @@ pub struct Paragraph {
 pub fn Paragraph::new(id~ : @base.NodeId, content_rev? : @base.ContentRevision, xml_node_id? : Int32, insert_start_offset? : Int32, insert_end_offset? : Int32, text~ : String, style_id? : String?, runs? : ReadOnlyArray[RunSlice], anchors? : ReadOnlyArray[InlineAnchor], protected_spans? : ReadOnlyArray[ProtectedSpan], readonly_reason? : String?, dirty? : Bool) -> Self raise @base.CoreError
 pub fn Paragraph::with_edit(Self, content_rev~ : @base.ContentRevision, text~ : String, runs~ : ReadOnlyArray[RunSlice], anchors~ : ReadOnlyArray[InlineAnchor], protected_spans~ : ReadOnlyArray[ProtectedSpan], dirty~ : Bool) -> Self raise @base.CoreError
 pub fn Paragraph::with_id(Self, @base.NodeId) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParagraphLayoutMeta {
+  font_family : String?
+  font_size_pt : Double?
+  space_before_pt : Double
+  space_after_pt : Double
+  first_line_indent_pt : Double
+  keep_next : Bool
+  keep_lines : Bool
+  footnote_ids : ReadOnlyArray[String]
+  floats : ReadOnlyArray[InlineFloatMeta]
+}
+pub fn ParagraphLayoutMeta::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct ProtectedSpan {

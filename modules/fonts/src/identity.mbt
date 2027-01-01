@@ -207,7 +207,7 @@ pub(all) enum GenericFamily {
 ///|
 pub fn sha256_hex(bytes : BytesView) -> String {
   let sb = StringBuilder(capacity=64)
-  for byte in @crypto.sha256(bytes) {
+  for byte in sha256_bytes(bytes) {
     sb.write_string(byte.to_int().to_string(radix=16).pad_start(2, '0'))
   }
   sb.to_string()

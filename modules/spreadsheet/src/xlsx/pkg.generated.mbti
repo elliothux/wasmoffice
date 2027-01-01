@@ -6,6 +6,7 @@ import {
   "wasmoffice/core/base",
   "wasmoffice/ooxml/archive",
   "wasmoffice/ooxml/opc",
+  "wasmoffice/spreadsheet/formula",
   "wasmoffice/spreadsheet/store",
 }
 
@@ -41,13 +42,66 @@ pub fn unescape_xstring(String) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct ChartSeriesRef {
+  chart_part : String
+  series_index : Int32
+  sheet_name : String
+  range_r1 : Int32
+  range_c1 : Int32
+  range_r2 : Int32
+  range_c2 : Int32
+  formula_text : String
+  num_ref_node_id : Int32
+  initial_values : ReadOnlyArray[@store.CellValue]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct DrawingAnchorSnapshot {
+  drawing_part : String
+  anchor_index : Int32
+  kind : String
+  edit_as : String
+  from_row : Int32?
+  from_col : Int32?
+  from_row_offset : Int64?
+  from_col_offset : Int64?
+  to_row : Int32?
+  to_col : Int32?
+  to_row_offset : Int64?
+  to_col_offset : Int64?
+}
+
+pub(all) enum FormulaSaveState {
+  Cached(value~ : @store.CellValue, formula_expr~ : String?, array_ref~ : String?)
+  OmitCache(formula_expr~ : String?, array_ref~ : String?)
+}
+
+pub struct HydratedCalcWorkbook {
+  workbook : @formula.CalcWorkbook
+  xml_calc_mode : @formula.CalcMode
+  xml_date_system : @formula.DateSystem
+  xml_full_calc_on_load : Bool
+  initial_formulas : Map[(String, @store.CellCoord), String]
+  all_file_formulas : Map[(String, @store.CellCoord), String]
+  unparsed_formulas : Map[(String, @store.CellCoord), Bool]
+  repaired_on_open_coords : ReadOnlyArray[(String, @store.CellCoord)]
+  chart_refs : ReadOnlyArray[ChartSeriesRef]
+  chart_str_refs : ReadOnlyArray[ChartSeriesRef]
+}
+
 type XlsxContainer
+pub fn XlsxContainer::build_calc_workbook(Self, @store.WorkbookState, calc_mode? : @formula.CalcMode, from_baseline? : Bool) -> HydratedCalcWorkbook raise @base.CoreError
 pub fn XlsxContainer::bytes_read(Self) -> Int32
+pub fn XlsxContainer::check_structural_edit_policy(Self, @store.SheetState, Int32, @store.SheetAxisOp) -> Unit raise @base.CoreError
 pub fn XlsxContainer::ensure_derived_deps(Self, ReadOnlyArray[@store.SheetState]) -> @store.DerivedDependencyIndex raise @base.CoreError
 pub fn XlsxContainer::ensure_shared_strings(Self) -> ReadOnlyArray[@store.SharedStringEntry]? raise @base.CoreError
+pub fn XlsxContainer::expected_sheet_drawing_anchors(Self, @store.SheetState) -> Array[DrawingAnchorSnapshot] raise @base.CoreError
 pub fn XlsxContainer::first_readable_bytes(Self) -> Int32
 pub fn XlsxContainer::has_shared_strings_part(Self) -> Bool
 pub fn XlsxContainer::initial_state(Self) -> @store.WorkbookState
+pub fn XlsxContainer::inspect_chart_num_refs(Self) -> Array[(String, Int32, String, Int32, Int32, Int32, Int32, Array[Double]?)] raise @base.CoreError
+pub fn XlsxContainer::inspect_sheet_drawing_anchors(Self, String) -> Array[DrawingAnchorSnapshot] raise @base.CoreError
 pub fn XlsxContainer::is_signed(Self) -> Bool
 pub fn XlsxContainer::load_sheet(Self, @store.SheetState) -> (@store.SheetState, ReadOnlyArray[@store.SharedStringEntry]?) raise @base.CoreError
 pub fn XlsxContainer::open_bytes(Bytes, source_id? : String, source_version? : UInt64, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
@@ -56,9 +110,12 @@ pub fn XlsxContainer::open_source(@archive.ByteSource, budget? : @base.Budget, c
 pub fn XlsxContainer::origin_digest(Self) -> String
 pub fn XlsxContainer::parsed_xml_parts(Self) -> Array[String]
 pub fn XlsxContainer::save(Self, @store.WorkbookState, cancel? : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
+pub fn XlsxContainer::save_with_calc(Self, @store.WorkbookState, HydratedCalcWorkbook, dirty_values? : Map[(String, @store.CellCoord), @store.CellValue], dirty_formulas? : Map[(String, @store.CellCoord), String?], tracked_extra_coords? : Map[(String, @store.CellCoord), Bool], clear_full_calc_on_load? : Bool, stale_formula_overrides? : Map[(String, @store.CellCoord), @store.CellValue], cancel? : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
+pub fn XlsxContainer::sheet_formula_manifest(Self, @store.SheetState) -> Array[(@store.CellCoord, String, Bool)] raise @base.CoreError
 pub fn XlsxContainer::source_id(Self) -> String
 pub fn XlsxContainer::source_version(Self) -> UInt64
 pub fn XlsxContainer::verify_source_version(Self) -> Unit raise @base.CoreError
+pub fn XlsxContainer::workbook_full_calc_on_load(Self) -> Bool raise @base.CoreError
 
 #derive(Eq, @debug.Debug)
 pub struct XlsxSaveMetrics {

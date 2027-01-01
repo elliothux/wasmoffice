@@ -23,6 +23,29 @@ pub fn parse_row_digits(StringView) -> Int32 raise @base.CoreError
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct AxisMutationStats {
+  touched_nodes : Int32
+  allocated_nodes : Int32
+}
+
+type AxisTree
+pub fn AxisTree::delete_range(Self, Int32, Int32) -> (Self, Array[Int32], AxisMutationStats)
+pub fn AxisTree::each_run_in_range(Self, Int32, Int32, (Int32, Int32, Int32) -> Unit) -> Unit
+pub fn AxisTree::empty(order? : Int32) -> Self
+pub fn AxisTree::generation(Self) -> UInt64
+pub fn AxisTree::id_at(Self, Int32) -> Int32?
+pub fn AxisTree::insert_range(Self, Int32, Int32, Int32) -> (Self, Int32, AxisMutationStats)
+pub fn AxisTree::is_live_id(Self, Int32) -> Bool
+pub fn AxisTree::len(Self) -> Int32
+pub fn AxisTree::logical_index_of(Self, Int32) -> Int32?
+pub fn AxisTree::max_key_digits(Self) -> Int32
+pub fn AxisTree::move_range(Self, Int32, Int32, Int32) -> (Self, AxisMutationStats)
+pub fn AxisTree::run_count(Self) -> Int32
+pub fn AxisTree::slice_ids(Self, Int32, Int32) -> Array[Int32]
+pub fn AxisTree::tree_height(Self) -> Int32
+pub fn AxisTree::with_initial(Int32, order? : Int32) -> (Self, Int32)
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct CellCoord {
   row : Int32
@@ -52,6 +75,22 @@ pub(all) enum CellValue {
   Text(String)
   Bool(Bool)
   Error(String)
+}
+
+pub struct ColumnStore {
+  strips : @hashmap.HashMap[Int32, StripBlock]
+}
+pub fn ColumnStore::empty() -> Self
+pub fn ColumnStore::is_empty(Self) -> Bool
+pub fn ColumnStore::strip_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct CompactionStats {
+  strips_before : Int32
+  strips_after : Int32
+  dead_cells_removed : Int32
+  reclaimed_strips : Int32
+  dense_to_sparse_demotions : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -89,10 +128,12 @@ pub struct FormulaCell {
   cached_value : CellValue
   refs : ReadOnlyArray[FormulaRef]
   conservative_volatile_or_unresolved : Bool
+  formula_type : String?
+  array_ref : String?
 }
 pub fn FormulaCell::depends_on(Self, formula_sheet~ : String, target_sheet~ : String, target~ : CellCoord) -> Bool
 pub fn FormulaCell::from_shared_master(master_expr~ : String, master_coord~ : CellCoord, slave_coord~ : CellCoord, raw_f_xml~ : String, cached_value~ : CellValue) -> Self
-pub fn FormulaCell::from_xml(expr~ : String, raw_f_xml~ : String, cached_value~ : CellValue, unresolved_override? : Bool) -> Self
+pub fn FormulaCell::from_xml(expr~ : String, raw_f_xml~ : String, cached_value~ : CellValue, unresolved_override? : Bool, formula_type? : String?, array_ref? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FormulaRef {
@@ -102,6 +143,29 @@ pub(all) enum FormulaRef {
   Rows(sheet~ : String?, start_row~ : Int32, end_row~ : Int32)
 }
 pub fn FormulaRef::matches(Self, formula_sheet~ : String, target_sheet~ : String, target~ : CellCoord) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct GridWriteStats {
+  touched_strips : Int32
+  touched_axis_nodes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LiveCell {
+  row : Int32
+  col : Int32
+  row_id : Int32
+  col_id : Int32
+  record : CellRecord
+}
+
+type LiveSpanCursor
+pub fn LiveSpanCursor::collect(Self) -> Array[LiveCell]
+pub fn LiveSpanCursor::each(Self, (LiveCell) -> Unit) -> Unit
+pub fn LiveSpanCursor::for_each_range(SheetGrid, Int32, Int32, Int32, Int32, (LiveCell) -> Unit) -> Unit
+pub fn LiveSpanCursor::has_any_beyond_bounds(SheetGrid, Int32, Int32) -> Bool
+pub fn LiveSpanCursor::has_any_in_range(SheetGrid, Int32, Int32, Int32, Int32) -> Bool
+pub fn LiveSpanCursor::new(SheetGrid, Int32, Int32, Int32) -> Self
 
 #derive(Eq)
 pub struct LoadedSheetBaseline {
@@ -129,6 +193,59 @@ pub struct SharedStringEntry {
 pub fn SharedStringEntry::fresh(String) -> Self
 pub fn SharedStringEntry::from_xml(text~ : String, raw_si_xml~ : String) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SheetAxisOp {
+  InsertRows(at~ : Int32, count~ : Int32)
+  DeleteRows(at~ : Int32, count~ : Int32)
+  MoveRows(from~ : Int32, count~ : Int32, to~ : Int32)
+  InsertCols(at~ : Int32, count~ : Int32)
+  DeleteCols(at~ : Int32, count~ : Int32)
+  MoveCols(from~ : Int32, count~ : Int32, to~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub enum SheetAxisOpLog {
+  Empty
+  Snoc(prev~ : SheetAxisOpLog, op~ : SheetAxisOp, len~ : Int32, digest~ : UInt64)
+}
+pub fn SheetAxisOpLog::digest(Self) -> UInt64
+pub fn SheetAxisOpLog::empty() -> Self
+pub fn SheetAxisOpLog::is_empty(Self) -> Bool
+pub fn SheetAxisOpLog::length(Self) -> Int32
+pub fn SheetAxisOpLog::push(Self, SheetAxisOp) -> Self
+pub fn SheetAxisOpLog::to_array(Self) -> Array[SheetAxisOp]
+
+pub struct SheetGrid {
+  config : StripConfig
+  row_axis : AxisTree
+  col_axis : AxisTree
+  next_row_id : Int32
+  next_col_id : Int32
+  columns : @hashmap.HashMap[Int32, ColumnStore]
+  merge_ranges : ReadOnlyArray[MergeRange]
+  structural_revision : UInt64
+}
+pub fn SheetGrid::clear_cell(Self, Int32, Int32) -> Self
+pub fn SheetGrid::compact(Self) -> (Self, CompactionStats)
+pub fn SheetGrid::count_live_and_dead_physical_cells(Self) -> (Int32, Int32)
+pub fn SheetGrid::delete_cols(Self, Int32, Int32) -> (Self, Array[Int32], AxisMutationStats)
+pub fn SheetGrid::delete_rows(Self, Int32, Int32) -> (Self, Array[Int32], AxisMutationStats)
+pub fn SheetGrid::empty(config? : StripConfig) -> Self
+pub fn SheetGrid::export_rows(Self) -> Array[(CellCoord, CellRecord)]
+pub fn SheetGrid::get_cell(Self, Int32, Int32) -> CellRecord?
+pub fn SheetGrid::insert_cols(Self, Int32, Int32) -> (Self, AxisMutationStats)
+pub fn SheetGrid::insert_rows(Self, Int32, Int32) -> (Self, AxisMutationStats)
+pub fn SheetGrid::merge_cells(Self, MergeRange) -> Self raise @base.CoreError
+pub fn SheetGrid::move_cols(Self, Int32, Int32, Int32) -> (Self, AxisMutationStats)
+pub fn SheetGrid::move_rows(Self, Int32, Int32, Int32) -> (Self, AxisMutationStats)
+pub fn SheetGrid::query_viewport(Self, Int32, Int32, Int32, Int32) -> Array[(CellCoord, CellRecord)]
+pub fn SheetGrid::set_cell(Self, Int32, Int32, CellRecord) -> (Self, GridWriteStats)
+pub fn SheetGrid::strip_counts(Self) -> (Int32, Int32)
+pub fn SheetGrid::sum_int_range(Self, Int32, Int32, Int32, Int32) -> Int64
+pub fn SheetGrid::trim_empty_tail(Self, Int32, Int32) -> Self
+pub fn SheetGrid::unmerge_cells(Self, MergeRange) -> Self
+pub fn SheetGrid::with_dimensions(rows~ : Int32, cols~ : Int32, config? : StripConfig) -> Self
+
 pub struct SheetState {
   id : @base.NodeId
   sheet_id : Int32
@@ -139,21 +256,56 @@ pub struct SheetState {
   dirty : Bool
   // private fields
 }
+pub fn SheetState::axis_op_log(Self) -> SheetAxisOpLog
+pub fn SheetState::axis_ops(Self) -> ReadOnlyArray[SheetAxisOp]
 pub fn SheetState::baseline(Self) -> LoadedSheetBaseline?
 pub fn SheetState::cell(Self, CellCoord) -> CellRecord?
 pub fn SheetState::cell_value(Self, CellCoord) -> CellValue
+pub fn SheetState::collect_cols(Self, Int32, Int32) -> ReadOnlyArray[CellRecord]
+pub fn SheetState::collect_rows(Self, Int32, Int32) -> ReadOnlyArray[CellRecord]
 pub fn SheetState::each_cell(Self, (CellCoord, CellRecord) -> Unit) -> Unit
 pub fn SheetState::effective_cells(Self) -> @hashmap.HashMap[CellCoord, CellRecord]
 pub fn SheetState::find_non_master_merge(Self, CellCoord) -> MergeRange?
 pub fn SheetState::formulas(Self) -> ReadOnlyArray[(CellCoord, FormulaCell)]
+pub fn SheetState::has_live_cell_in_cols(Self, Int32, Int32) -> Bool
+pub fn SheetState::has_live_cell_in_rows(Self, Int32, Int32) -> Bool
+pub fn SheetState::has_merge_in_cols(Self, Int32, Int32) -> Bool
+pub fn SheetState::has_merge_in_rows(Self, Int32, Int32) -> Bool
+pub fn SheetState::has_structural_change(Self) -> Bool
 pub fn SheetState::is_loaded(Self) -> Bool
 pub fn SheetState::is_protected(Self) -> Bool
 pub fn SheetState::merge_ranges(Self) -> ReadOnlyArray[MergeRange]
+pub fn SheetState::min_structural_col(Self) -> Int32?
+pub fn SheetState::min_structural_row(Self) -> Int32?
+pub fn SheetState::structural_grid_opt(Self) -> SheetGrid?
 pub fn SheetState::to_baseline(Self) -> LoadedSheetBaseline?
 pub fn SheetState::unloaded(id~ : @base.NodeId, sheet_id~ : Int32, name~ : String, part_path~ : String) -> Self
 pub fn SheetState::with_cell(Self, CellRecord, dirty~ : Bool) -> Self
+pub fn SheetState::with_delete_cols(Self, Int32, Int32) -> (Self, ReadOnlyArray[CellRecord])
+pub fn SheetState::with_delete_rows(Self, Int32, Int32) -> (Self, ReadOnlyArray[CellRecord])
+pub fn SheetState::with_insert_cols(Self, Int32, Int32) -> Self
+pub fn SheetState::with_insert_rows(Self, Int32, Int32) -> Self
 pub fn SheetState::with_loaded(Self, @hashmap.HashMap[CellCoord, CellRecord], is_protected~ : Bool, formulas? : ReadOnlyArray[(CellCoord, FormulaCell)], merge_ranges? : ReadOnlyArray[MergeRange]) -> Self
+pub fn SheetState::with_move_cols(Self, Int32, Int32, Int32) -> Self
+pub fn SheetState::with_move_rows(Self, Int32, Int32, Int32) -> Self
 pub impl Eq for SheetState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StripBlock {
+  Sparse(entries~ : ReadOnlyArray[(Int32, CellRecord)])
+  Dense(slots~ : ReadOnlyArray[CellRecord?], non_empty~ : Int32)
+}
+pub fn StripBlock::is_dense(Self) -> Bool
+pub fn StripBlock::non_empty_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct StripConfig {
+  strip_height : Int32
+  dense_threshold : Int32
+  tree_order : Int32
+}
+pub fn StripConfig::default() -> Self
+pub fn StripConfig::new(strip_height? : Int32, dense_threshold? : Int32, tree_order? : Int32) -> Self
 
 pub struct WorkbookState {
   sheet_count : Int32
