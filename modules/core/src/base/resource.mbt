@@ -1,5 +1,5 @@
 ///|
-const MAX_INT32 : Int = 2147483647
+const MAX_INT32 : Int32 = 2147483647
 
 ///|
 /// Provenance domain of a logical resource.
@@ -27,7 +27,7 @@ pub(all) enum ExportPolicy {
 pub struct LogicalResourceRef {
   id : ResourceId
   content_digest : String
-  byte_length : Int
+  byte_length : Int32
   origin : ResourceOrigin
   export_policy : ExportPolicy
   reconstructible : Bool
@@ -40,7 +40,7 @@ pub struct LogicalResourceRef {
 pub fn LogicalResourceRef::new(
   id~ : ResourceId,
   content_digest~ : String,
-  byte_length~ : Int,
+  byte_length~ : Int32,
   origin~ : ResourceOrigin,
   export_policy~ : ExportPolicy,
   reconstructible~ : Bool,
@@ -81,7 +81,7 @@ pub fn LogicalResourceRef::content_digest(self : LogicalResourceRef) -> String {
 
 ///|
 /// Return the declared byte length of the resource payload.
-pub fn LogicalResourceRef::byte_length(self : LogicalResourceRef) -> Int {
+pub fn LogicalResourceRef::byte_length(self : LogicalResourceRef) -> Int32 {
   self.byte_length
 }
 
@@ -130,8 +130,8 @@ pub fn same_isolation_domain(
 /// Validated non-negative, overflow-safe byte range `[offset, offset + length)`.
 #derive(Debug, Eq, Compare, Hash)
 pub struct ByteRange {
-  offset : Int
-  length : Int
+  offset : Int32
+  length : Int32
 }
 
 ///|
@@ -140,8 +140,8 @@ pub struct ByteRange {
 /// Raises `OutOfBounds` when `offset < 0`, `length < 0`, or `offset + length`
 /// would overflow signed 32-bit range.
 pub fn ByteRange::new(
-  offset~ : Int,
-  length~ : Int,
+  offset~ : Int32,
+  length~ : Int32,
 ) -> ByteRange raise CoreError {
   if offset < 0 {
     raise OutOfBounds(index=offset, len=MAX_INT32)
@@ -152,24 +152,24 @@ pub fn ByteRange::new(
   if length > MAX_INT32 - offset {
     raise OutOfBounds(index=MAX_INT32, len=MAX_INT32 - offset)
   }
-  ByteRange::{ offset, length }
+  ByteRange::{ offset, length, }
 }
 
 ///|
 /// Return the start byte offset.
-pub fn ByteRange::offset(self : ByteRange) -> Int {
+pub fn ByteRange::offset(self : ByteRange) -> Int32 {
   self.offset
 }
 
 ///|
 /// Return the byte length.
-pub fn ByteRange::length(self : ByteRange) -> Int {
+pub fn ByteRange::length(self : ByteRange) -> Int32 {
   self.length
 }
 
 ///|
 /// Return the exclusive end byte offset (`offset + length`).
-pub fn ByteRange::end(self : ByteRange) -> Int {
+pub fn ByteRange::end(self : ByteRange) -> Int32 {
   self.offset + self.length
 }
 
@@ -183,7 +183,7 @@ pub fn ByteRange::is_empty(self : ByteRange) -> Bool {
 /// Validate that this range fits inside `[0, total_length)`.
 pub fn ByteRange::validate_against(
   self : ByteRange,
-  total_length : Int,
+  total_length : Int32,
 ) -> Unit raise CoreError {
   if total_length < 0 {
     raise OutOfBounds(index=self.offset, len=0)
@@ -216,7 +216,7 @@ pub impl Debug for ByteSlice with fn to_repr(self) {
 
 ///|
 /// Logical byte-for-byte equality independent of backing buffer offset or size.
-pub impl Eq for ByteSlice with equal(self : ByteSlice, other : ByteSlice) -> Bool {
+pub impl Eq for ByteSlice with fn equal(self : ByteSlice, other : ByteSlice) -> Bool {
   if self.range.length != other.range.length {
     return false
   }
@@ -233,7 +233,7 @@ pub impl Eq for ByteSlice with equal(self : ByteSlice, other : ByteSlice) -> Boo
 pub fn ByteSlice::from_bytes(bytes : Bytes) -> ByteSlice {
   ByteSlice::{
     data: bytes,
-    range: ByteRange::{ offset: 0, length: bytes.length() },
+    range: ByteRange::{ offset: 0, length: bytes.length(), },
   }
 }
 
@@ -241,12 +241,12 @@ pub fn ByteSlice::from_bytes(bytes : Bytes) -> ByteSlice {
 /// Construct a validated `ByteSlice` covering `[offset, offset + length)`.
 pub fn ByteSlice::new(
   bytes : Bytes,
-  offset~ : Int,
-  length~ : Int,
+  offset~ : Int32,
+  length~ : Int32,
 ) -> ByteSlice raise CoreError {
   let range = ByteRange::new(offset~, length~)
   range.validate_against(bytes.length())
-  ByteSlice::{ data: bytes, range }
+  ByteSlice::{ data: bytes, range, }
 }
 
 ///|
@@ -256,7 +256,7 @@ pub fn ByteSlice::from_range(
   range : ByteRange,
 ) -> ByteSlice raise CoreError {
   range.validate_against(bytes.length())
-  ByteSlice::{ data: bytes, range }
+  ByteSlice::{ data: bytes, range, }
 }
 
 ///|
@@ -267,7 +267,7 @@ pub fn ByteSlice::range(self : ByteSlice) -> ByteRange {
 
 ///|
 /// Return the slice length in bytes.
-pub fn ByteSlice::length(self : ByteSlice) -> Int {
+pub fn ByteSlice::length(self : ByteSlice) -> Int32 {
   self.range.length
 }
 
@@ -279,7 +279,7 @@ pub fn ByteSlice::is_empty(self : ByteSlice) -> Bool {
 
 ///|
 /// Return the byte at `index` relative to the start of this slice, or `None`.
-pub fn ByteSlice::get(self : ByteSlice, index : Int) -> Byte? {
+pub fn ByteSlice::get(self : ByteSlice, index : Int32) -> Byte? {
   if index < 0 || index >= self.range.length {
     None
   } else {
@@ -306,13 +306,13 @@ pub fn ByteSlice::to_bytes(self : ByteSlice) -> Bytes {
 /// Return a validated zero-copy subslice relative to this slice's origin.
 pub fn ByteSlice::subslice(
   self : ByteSlice,
-  offset~ : Int,
-  length~ : Int,
+  offset~ : Int32,
+  length~ : Int32,
 ) -> ByteSlice raise CoreError {
   let relative = ByteRange::new(offset~, length~)
   relative.validate_against(self.range.length)
   ByteSlice::{
     data: self.data,
-    range: ByteRange::{ offset: self.range.offset + offset, length },
+    range: ByteRange::{ offset: self.range.offset + offset, length, },
   }
 }

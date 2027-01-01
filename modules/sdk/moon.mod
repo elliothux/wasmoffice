@@ -17,4 +17,5 @@ import {
   "wasmoffice/ooxml@0.0.6",
   "wasmoffice/document@0.0.6",
   "wasmoffice/spreadsheet@0.0.6",
+  "wasmoffice/presentation@0.0.6",
 }

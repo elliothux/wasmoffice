@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/view/pptx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
+  "wasmoffice/presentation/model",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct PptxSlideProjector {
+  spec : PptxSlideViewSpec
+  mut prev_window : @scene.WindowedScene?
+  mut generation : UInt64
+  mut last_theme_rev : UInt64
+  mut last_slide_rev : UInt64
+  mut last_visited_slides : Int32
+  mut last_affected_shapes : Int32
+  mut last_built_content_nodes : Int32
+  mut last_doc_version : UInt64
+  mut last_slide_index : Int32
+  // private fields
+}
+pub fn PptxSlideProjector::current_generation(Self) -> UInt64
+pub fn PptxSlideProjector::last_affected_shapes(Self) -> Int32
+pub fn PptxSlideProjector::last_built_content_nodes(Self) -> Int32
+pub fn PptxSlideProjector::last_doc_version(Self) -> UInt64
+pub fn PptxSlideProjector::last_slide_index(Self) -> Int32
+pub fn PptxSlideProjector::last_slide_rev(Self) -> UInt64
+pub fn PptxSlideProjector::last_theme_rev(Self) -> UInt64
+pub fn PptxSlideProjector::last_visited_slides(Self) -> Int32
+pub fn PptxSlideProjector::new(spec? : PptxSlideViewSpec) -> Self
+pub fn PptxSlideProjector::project_full_slide_window(Self, @model.PresentationState, Int32, @fonts.LayoutFontEnv, @scene.ViewportSpec, doc_version~ : UInt64, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn PptxSlideProjector::project_overlays_only(Self, ReadOnlyArray[@scene.OverlayItem], doc_id~ : UInt64, doc_version~ : UInt64, state~ : @model.PresentationState, budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn PptxSlideProjector::project_slide_window(Self, @model.PresentationState, Int32, @fonts.LayoutFontEnv, @scene.ViewportSpec, doc_id? : UInt64, doc_version~ : UInt64, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn PptxSlideProjector::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PptxSlideViewSpec {
+  text_style : @text.TextStyle
+  title_style : @text.TextStyle
+  label_style : @text.TextStyle
+  shape_padding_pt : Double
+  chart_padding_pt : Double
+}
+pub fn PptxSlideViewSpec::default() -> Self
+
+// Type aliases
+
+// Traits

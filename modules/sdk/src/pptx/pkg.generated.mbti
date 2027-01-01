@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/pptx"
+
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/presentation/edit",
+  "wasmoffice/presentation/model",
+  "wasmoffice/sdk/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PptxSession
+pub fn PptxSession::abort_save(Self, UInt64) -> Bool
+pub fn PptxSession::baseline_identity(Self) -> @transaction.StateIdentity raise @base.CoreError
+pub fn PptxSession::baseline_state(Self) -> @model.PresentationState raise @base.CoreError
+pub fn PptxSession::begin_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @base.CoreError
+pub fn PptxSession::can_redo(Self) -> Bool
+pub fn PptxSession::can_undo(Self) -> Bool
+pub fn PptxSession::chart_cache(Self, @base.NodeId, UInt32) -> @model.ChartCacheData? raise @base.CoreError
+pub fn PptxSession::chart_parts_for_embedded_xlsx(Self, String) -> ReadOnlyArray[String] raise @base.CoreError
+pub fn PptxSession::close(Self) -> Unit
+pub fn PptxSession::commit_embedded_chart_updates(Self, ReadOnlyArray[@edit.EmbeddedChartTargetUpdate], String, Bytes, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::confirm_save(Self, @common.SaveReceipt) -> @common.AckResult raise @base.CoreError
+pub fn PptxSession::content_revision(Self) -> @base.ContentRevision raise @base.CoreError
+pub fn PptxSession::delete_shape(Self, @base.NodeId, UInt32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::doc_id(Self) -> @base.DocumentId
+pub fn PptxSession::export_tx_log(Self) -> @transaction.DomainTxLog[@edit.PresentationChange] raise @base.CoreError
+pub fn PptxSession::find_chart_targets_for_parts(Self, ReadOnlyArray[String]) -> ReadOnlyArray[(@base.NodeId, UInt32, String)] raise @base.CoreError
+pub fn PptxSession::is_closed(Self) -> Bool
+pub fn PptxSession::is_dirty(Self) -> Bool
+pub fn PptxSession::last_confirmed_version(Self) -> @base.VersionId?
+pub fn PptxSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn PptxSession::open_metrics(Self) -> @wasmoffice/presentation/pptx.PptxOpenMetrics
+pub fn PptxSession::open_source(@archive.ByteSource, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn PptxSession::parsed_xml_parts(Self) -> Array[String]
+pub fn PptxSession::pending_save_count(Self) -> Int32
+pub fn PptxSession::read_chart_bytes(Self, @base.NodeId, UInt32) -> (String, Bytes) raise @base.CoreError
+pub fn PptxSession::read_chart_part_bytes(Self, String) -> Bytes raise @base.CoreError
+pub fn PptxSession::read_embedded_xlsx_bytes(Self, @base.NodeId, UInt32) -> (String, Bytes) raise @base.CoreError
+pub fn PptxSession::read_media_part(Self, String) -> Bytes raise @base.CoreError
+pub fn PptxSession::redo(Self) -> Bool raise @base.CoreError
+pub fn PptxSession::save_bytes(Self, cancel? : @base.CancellationToken) -> Bytes raise @base.CoreError
+pub fn PptxSession::save_metrics(Self) -> @wasmoffice/presentation/pptx.PptxSaveMetrics?
+pub fn PptxSession::set_shape_text(Self, @base.NodeId, UInt32, ReadOnlyArray[String], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::set_theme_color(Self, String, Byte, Byte, Byte, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::shape_text(Self, @base.NodeId, UInt32) -> ReadOnlyArray[String] raise @base.CoreError
+pub fn PptxSession::slide_count(Self) -> Int32 raise @base.CoreError
+pub fn PptxSession::slide_id_at(Self, Int32) -> @base.NodeId? raise @base.CoreError
+pub fn PptxSession::slide_ids(Self) -> ReadOnlyArray[@base.NodeId] raise @base.CoreError
+pub fn PptxSession::slide_shapes(Self, Int32) -> ReadOnlyArray[@model.ShapeModel] raise @base.CoreError
+pub fn PptxSession::source_id(Self) -> String
+pub fn PptxSession::source_version(Self) -> UInt64
+pub fn PptxSession::state_snapshot(Self) -> @transaction.DomainSnapshot[@model.PresentationState] raise @base.CoreError
+pub fn PptxSession::theme_color(Self, String) -> (Byte, Byte, Byte)? raise @base.CoreError
+pub fn PptxSession::theme_rev(Self) -> UInt64 raise @base.CoreError
+pub fn PptxSession::undo(Self) -> Bool raise @base.CoreError
+pub fn PptxSession::version_id(Self) -> @base.VersionId raise @base.CoreError
+
+// Type aliases
+
+// Traits

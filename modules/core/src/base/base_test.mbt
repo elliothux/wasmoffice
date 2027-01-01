@@ -272,10 +272,7 @@ test "Budget and BudgetUsage reject negative limits, negative actuals, and overa
   }
   try usage.check_resources(3) catch {
     err =>
-      assert_eq(
-        err,
-        @base.BudgetExceeded(kind="resources", actual=3, limit=2),
-      )
+      assert_eq(err, @base.BudgetExceeded(kind="resources", actual=3, limit=2))
   } noraise {
     _ => fail("expected BudgetExceeded for resources")
   }
@@ -323,7 +320,10 @@ test "CoreError variants carry structured payloads and compare cleanly" {
     ),
     @base.InvalidAnchor(reason="deleted node", node=n1),
     @base.InvalidTarget(reason="missing target"),
-    @base.PermissionDenied(permission=@base.ExportResources, detail="restricted"),
+    @base.PermissionDenied(
+      permission=@base.ExportResources,
+      detail="restricted",
+    ),
     @base.BudgetExceeded(kind="ops", actual=10, limit=5),
     @base.Cancelled(reason="stopped"),
     @base.ReplayMismatch(reason="wrong origin"),

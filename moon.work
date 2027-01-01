@@ -3,6 +3,7 @@ members = [
   "modules/ooxml",
   "modules/document",
   "modules/spreadsheet",
+  "modules/presentation",
   "modules/fonts",
   "modules/layout",
   "modules/view",

@@ -6,14 +6,14 @@ pub(all) suberror CoreError {
     reason~ : String,
     target~ : NodeId?,
     expected_rev~ : NodeRev?,
-    actual_rev~ : NodeRev?
+    actual_rev~ : NodeRev?,
   )
   InvalidAnchor(reason~ : String, node~ : NodeId)
   InvalidTarget(reason~ : String)
   PermissionDenied(permission~ : Permission, detail~ : String)
-  BudgetExceeded(kind~ : String, actual~ : Int, limit~ : Int)
+  BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
   Cancelled(reason~ : String)
   ReplayMismatch(reason~ : String)
   ResourceViolation(reason~ : String, resource~ : ResourceId?)
-  OutOfBounds(index~ : Int, len~ : Int)
+  OutOfBounds(index~ : Int32, len~ : Int32)
 }

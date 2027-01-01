@@ -1,0 +1,14 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/presentation/model",
+  "wasmoffice/presentation/edit",
+  "wasmoffice/presentation/pptx" @pptx_codec,
+  "wasmoffice/sdk/common",
+}
+
+import {
+  "wasmoffice/ooxml/opc",
+  "moonbitlang/core/encoding/utf8",
+} for "test"

@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/presentation/edit"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/presentation/model",
+}
+
+// Values
+pub fn is_valid_xml_text(String) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct EmbeddedChartTargetUpdate {
+  slide_id : @base.NodeId
+  shape_id : UInt32
+  chart_part : String
+  next_cache : @model.ChartCacheData
+  chart_xml_bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PresentationBatchOp {
+  SetShapeText(slide_id~ : @base.NodeId, shape_id~ : UInt32, paragraphs~ : ReadOnlyArray[String])
+  SetThemeColor(slot~ : String, r~ : Byte, g~ : Byte, b~ : Byte)
+  DeleteShape(slide_id~ : @base.NodeId, shape_id~ : UInt32, other_media_ref_count~ : Int32?)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PresentationChange {
+  SetShapeText(slide_id~ : @base.NodeId, shape_id~ : UInt32, paragraphs~ : ReadOnlyArray[String])
+  SetThemeColor(slot~ : String, r~ : Byte, g~ : Byte, b~ : Byte)
+  DeleteShape(slide_id~ : @base.NodeId, shape_id~ : UInt32, other_media_ref_count~ : Int32?)
+  CommitEmbeddedChartUpdates(targets~ : ReadOnlyArray[EmbeddedChartTargetUpdate], embedded_xlsx_part~ : String, embedded_xlsx_bytes~ : Bytes)
+  Batch(ops~ : ReadOnlyArray[PresentationBatchOp])
+}
+
+type PresentationSession
+pub fn PresentationSession::apply_atomic_batch(Self, ReadOnlyArray[PresentationBatchOp], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @transaction.StateIdentity raise @base.CoreError
+pub fn PresentationSession::apply_candidate_shape_text(Self, expected_base~ : @transaction.StateIdentity, @base.NodeId, UInt32, ReadOnlyArray[String], expected_base_version? : @base.VersionId, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (@transaction.StateIdentity, Bool) raise @base.CoreError
+pub fn PresentationSession::baseline_identity(Self) -> @transaction.StateIdentity
+pub fn PresentationSession::baseline_state(Self) -> @model.PresentationState
+pub fn PresentationSession::can_redo(Self) -> Bool
+pub fn PresentationSession::can_undo(Self) -> Bool
+pub fn PresentationSession::close(Self) -> Unit
+pub fn PresentationSession::commit_embedded_chart_updates(Self, ReadOnlyArray[EmbeddedChartTargetUpdate], String, Bytes, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::delete_shape(Self, @base.NodeId, UInt32, other_media_ref_count? : Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::export_tx_log(Self) -> @transaction.DomainTxLog[PresentationChange] raise @base.CoreError
+pub fn PresentationSession::hydrate_slide(Self, @base.NodeId, @model.SlideData, layout_part? : String?, master_part? : String?) -> Unit raise @base.CoreError
+pub fn PresentationSession::is_closed(Self) -> Bool
+pub fn PresentationSession::last_changed_slide_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn PresentationSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, initial_state~ : @model.PresentationState) -> Self raise @base.CoreError
+pub fn PresentationSession::redo(Self) -> @model.PresentationState? raise @base.CoreError
+pub fn PresentationSession::replay_and_verify(@model.PresentationState, @transaction.StateIdentity, @transaction.DomainTxLog[PresentationChange], expected_head_id? : @transaction.StateIdentity, budget? : @base.Budget) -> (@model.PresentationState, @transaction.StateIdentity) raise @base.CoreError
+pub fn PresentationSession::set_shape_text(Self, @base.NodeId, UInt32, ReadOnlyArray[String], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::set_theme_color(Self, String, Byte, Byte, Byte, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::snapshot(Self) -> @transaction.DomainSnapshot[@model.PresentationState] raise @base.CoreError
+pub fn PresentationSession::state(Self) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::undo(Self) -> @model.PresentationState? raise @base.CoreError
+
+// Type aliases
+
+// Traits

@@ -10,7 +10,7 @@ pub(all) enum Permission {
 }
 
 ///|
-fn permission_bit(perm : Permission) -> UInt {
+fn permission_bit(perm : Permission) -> UInt32 {
   match perm {
     Read => 1U
     EditContent => 2U
@@ -21,12 +21,12 @@ fn permission_bit(perm : Permission) -> UInt {
 }
 
 ///|
-const ALL_PERMISSIONS_MASK : UInt = 31U
+const ALL_PERMISSIONS_MASK : UInt32 = 31U
 
 ///|
 /// Immutable compact bitset of granted `Permission` values.
 #derive(Debug, Eq, Compare, Hash)
-pub struct PermissionSet(UInt)
+pub struct PermissionSet(UInt32)
 
 ///|
 /// Return an empty `PermissionSet` with no granted permissions.
@@ -101,7 +101,10 @@ pub fn PermissionSet::without(
 }
 
 ///|
-fn check_non_negative_limit(kind : String, limit : Int) -> Unit raise CoreError {
+fn check_non_negative_limit(
+  kind : String,
+  limit : Int32,
+) -> Unit raise CoreError {
   if limit < 0 {
     raise BudgetExceeded(kind="negative_limit:\{kind}", actual=limit, limit=0)
   }
@@ -110,8 +113,8 @@ fn check_non_negative_limit(kind : String, limit : Int) -> Unit raise CoreError 
 ///|
 fn check_budget_dimension(
   kind : String,
-  actual : Int,
-  limit : Int,
+  actual : Int32,
+  limit : Int32,
 ) -> Unit raise CoreError {
   if actual < 0 {
     raise BudgetExceeded(kind="negative_actual:\{kind}", actual~, limit=0)
@@ -125,48 +128,48 @@ fn check_budget_dimension(
 /// Explicit resource limits enforced across transactions and operations.
 #derive(Debug, Eq)
 pub struct Budget {
-  max_ops : Int
-  max_nodes : Int
-  max_bytes : Int
-  max_resources : Int
+  max_ops : Int32
+  max_nodes : Int32
+  max_bytes : Int32
+  max_resources : Int32
 }
 
 ///|
 /// Construct a validated `Budget` whose limits are all non-negative.
 pub fn Budget::new(
-  max_ops~ : Int,
-  max_nodes~ : Int,
-  max_bytes~ : Int,
-  max_resources~ : Int,
+  max_ops~ : Int32,
+  max_nodes~ : Int32,
+  max_bytes~ : Int32,
+  max_resources~ : Int32,
 ) -> Budget raise CoreError {
   check_non_negative_limit("ops", max_ops)
   check_non_negative_limit("nodes", max_nodes)
   check_non_negative_limit("bytes", max_bytes)
   check_non_negative_limit("resources", max_resources)
-  Budget::{ max_ops, max_nodes, max_bytes, max_resources }
+  Budget::{ max_ops, max_nodes, max_bytes, max_resources, }
 }
 
 ///|
 /// Return the maximum allowed operation count.
-pub fn Budget::max_ops(self : Budget) -> Int {
+pub fn Budget::max_ops(self : Budget) -> Int32 {
   self.max_ops
 }
 
 ///|
 /// Return the maximum allowed node count.
-pub fn Budget::max_nodes(self : Budget) -> Int {
+pub fn Budget::max_nodes(self : Budget) -> Int32 {
   self.max_nodes
 }
 
 ///|
 /// Return the maximum allowed byte count.
-pub fn Budget::max_bytes(self : Budget) -> Int {
+pub fn Budget::max_bytes(self : Budget) -> Int32 {
   self.max_bytes
 }
 
 ///|
 /// Return the maximum allowed resource count.
-pub fn Budget::max_resources(self : Budget) -> Int {
+pub fn Budget::max_resources(self : Budget) -> Int32 {
   self.max_resources
 }
 
@@ -193,7 +196,7 @@ pub fn BudgetUsage::budget(self : BudgetUsage) -> Budget {
 /// Check that `actual` operations do not exceed `budget.max_ops`.
 pub fn BudgetUsage::check_ops(
   self : BudgetUsage,
-  actual : Int,
+  actual : Int32,
 ) -> Unit raise CoreError {
   check_budget_dimension("ops", actual, self.budget.max_ops)
 }
@@ -202,7 +205,7 @@ pub fn BudgetUsage::check_ops(
 /// Check that `actual` nodes do not exceed `budget.max_nodes`.
 pub fn BudgetUsage::check_nodes(
   self : BudgetUsage,
-  actual : Int,
+  actual : Int32,
 ) -> Unit raise CoreError {
   check_budget_dimension("nodes", actual, self.budget.max_nodes)
 }
@@ -211,7 +214,7 @@ pub fn BudgetUsage::check_nodes(
 /// Check that `actual` bytes do not exceed `budget.max_bytes`.
 pub fn BudgetUsage::check_bytes(
   self : BudgetUsage,
-  actual : Int,
+  actual : Int32,
 ) -> Unit raise CoreError {
   check_budget_dimension("bytes", actual, self.budget.max_bytes)
 }
@@ -220,7 +223,7 @@ pub fn BudgetUsage::check_bytes(
 /// Check that `actual` resources do not exceed `budget.max_resources`.
 pub fn BudgetUsage::check_resources(
   self : BudgetUsage,
-  actual : Int,
+  actual : Int32,
 ) -> Unit raise CoreError {
   check_budget_dimension("resources", actual, self.budget.max_resources)
 }
@@ -229,10 +232,10 @@ pub fn BudgetUsage::check_resources(
 /// Check all four budget dimensions in a single call.
 pub fn BudgetUsage::check_all(
   self : BudgetUsage,
-  ops~ : Int,
-  nodes~ : Int,
-  bytes~ : Int,
-  resources~ : Int,
+  ops~ : Int32,
+  nodes~ : Int32,
+  bytes~ : Int32,
+  resources~ : Int32,
 ) -> Unit raise CoreError {
   self.check_ops(ops)
   self.check_nodes(nodes)
@@ -254,7 +257,7 @@ pub struct CancellationToken {
 ///|
 /// Create an active, uncancelled `CancellationToken`.
 pub fn CancellationToken::new() -> CancellationToken {
-  CancellationToken::{ cancelled: false, reason: None }
+  CancellationToken::{ cancelled: false, reason: None, }
 }
 
 ///|
@@ -283,7 +286,9 @@ pub fn CancellationToken::reason(self : CancellationToken) -> String? {
 
 ///|
 /// Raise `Cancelled` if this token has been cancelled.
-pub fn CancellationToken::check(self : CancellationToken) -> Unit raise CoreError {
+pub fn CancellationToken::check(
+  self : CancellationToken,
+) -> Unit raise CoreError {
   if self.cancelled {
     let reason = match self.reason {
       Some(r) => r

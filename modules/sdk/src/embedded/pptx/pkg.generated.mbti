@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/embedded/pptx"
+
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/presentation/model",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PptxEmbeddedChartEditor
+pub fn PptxEmbeddedChartEditor::edit_chart_cell_formula(Self, @wasmoffice/sdk/pptx.PptxSession, @base.NodeId, UInt32, sheet_name~ : String, coord~ : String, expr~ : String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @transaction.StateIdentity raise @base.CoreError
+pub fn PptxEmbeddedChartEditor::edit_chart_cell_number(Self, @wasmoffice/sdk/pptx.PptxSession, @base.NodeId, UInt32, sheet_name~ : String, coord~ : String, value~ : Double, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @transaction.StateIdentity raise @base.CoreError
+pub fn PptxEmbeddedChartEditor::edit_chart_cell_string(Self, @wasmoffice/sdk/pptx.PptxSession, @base.NodeId, UInt32, sheet_name~ : String, coord~ : String, value~ : String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @transaction.StateIdentity raise @base.CoreError
+pub fn PptxEmbeddedChartEditor::embedded_workbook_opens(Self) -> Int32
+pub fn PptxEmbeddedChartEditor::new() -> Self
+pub fn PptxEmbeddedChartEditor::read_cached_series(Self, @wasmoffice/sdk/pptx.PptxSession, @base.NodeId, UInt32) -> @model.ChartCacheData raise @base.CoreError
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,19 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction" @tx,
+  "wasmoffice/ooxml/xml",
+  "wasmoffice/presentation/edit" @pedit,
+  "wasmoffice/presentation/model" @pmodel,
+  "wasmoffice/presentation/pptx" @pptx_codec,
+  "wasmoffice/sdk/common",
+  "wasmoffice/sdk/pptx" @sdk_pptx,
+  "wasmoffice/sdk/xlsx" @sdk_xlsx,
+  "wasmoffice/spreadsheet/formula",
+  "wasmoffice/spreadsheet/store",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "wasmoffice/ooxml/archive",
+} for "test"

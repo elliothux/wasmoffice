@@ -1,0 +1,88 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/presentation/pptx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/ooxml/opc",
+  "wasmoffice/ooxml/xml",
+  "wasmoffice/presentation/edit",
+  "wasmoffice/presentation/model",
+}
+
+// Values
+pub const CHART_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+
+pub fn chart_points_to_positional_doubles(Int32, Array[(Int32, String)]) -> ReadOnlyArray[Double?]
+
+pub fn chart_points_to_positional_strings(Int32, Array[(Int32, String)]) -> ReadOnlyArray[String?]
+
+pub fn detect_chart_plot_type(@xml.XmlNode) -> String?
+
+pub fn find_all_plot_chart_nodes(@xml.XmlDocument, Int32) -> Array[(Int32, String)]
+
+pub fn find_unsupported_plot_chart_nodes(@xml.XmlDocument, Int32) -> Array[Int32]
+
+pub fn first_chart_child(@xml.XmlDocument, Int32, String) -> Int32?
+
+pub fn is_chart_el(@xml.XmlNode, String) -> Bool
+
+pub fn is_chart_plot_element(@xml.XmlNode) -> Bool
+
+pub fn parse_chart_indexed_points(@xml.XmlDocument, Int32) -> (Int32, Array[(Int32, String)]) raise @base.CoreError
+
+pub fn parse_chart_series_categories(@xml.XmlDocument, Int32) -> ReadOnlyArray[String?] raise @base.CoreError
+
+pub fn parse_chart_series_name(@xml.XmlDocument, Int32) -> String raise @base.CoreError
+
+pub fn parse_chart_series_values(@xml.XmlDocument, Int32, String) -> (String, ReadOnlyArray[Double?]) raise @base.CoreError
+
+pub fn parse_chart_title_text(@xml.XmlDocument, Int32) -> String raise @base.CoreError
+
+pub fn serialize_slide_xml_surgical(@xml.XmlDocument, @model.SlideData) -> Bytes raise @base.CoreError
+
+// Errors
+
+// Types and methods
+type PptxContainer
+pub fn PptxContainer::chart_parts_for_embedded_xlsx(Self, String) -> ReadOnlyArray[String] raise @base.CoreError
+pub fn PptxContainer::count_media_references(Self, @model.PresentationState, String, exclude_slide_id? : @base.NodeId?, exclude_shape_id? : UInt32?) -> Int32 raise @base.CoreError
+pub fn PptxContainer::external_media_references(Self, @model.PresentationState, String) -> Int32 raise @base.CoreError
+pub fn PptxContainer::find_slides_referencing_parts(Self, @model.PresentationState, ReadOnlyArray[String]) -> ReadOnlyArray[Int32] raise @base.CoreError
+pub fn PptxContainer::load_slide(Self, @model.PresentationState, Int32) -> (@model.SlideData, String?) raise @base.CoreError
+pub fn PptxContainer::main_part(Self) -> String
+pub fn PptxContainer::opc(Self) -> @opc.OpcPackage
+pub fn PptxContainer::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (Self, @edit.PresentationSession) raise @base.CoreError
+pub fn PptxContainer::open_metrics(Self) -> PptxOpenMetrics
+pub fn PptxContainer::open_source(@archive.ByteSource, doc_id? : @base.DocumentId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (Self, @edit.PresentationSession) raise @base.CoreError
+pub fn PptxContainer::origin_digest(Self) -> String
+pub fn PptxContainer::read_chart_bytes(Self, @model.PresentationState, String) -> Bytes raise @base.CoreError
+pub fn PptxContainer::read_embedded_xlsx_bytes(Self, @model.PresentationState, String) -> Bytes raise @base.CoreError
+pub fn PptxContainer::read_media_part(Self, String) -> Bytes raise @base.CoreError
+pub fn PptxContainer::save(Self, @model.PresentationState, cancel? : @base.CancellationToken) -> (Bytes, PptxSaveMetrics) raise @base.CoreError
+pub fn PptxContainer::source_id(Self) -> String
+pub fn PptxContainer::source_version(Self) -> UInt64
+pub fn PptxContainer::theme_part(Self) -> String?
+
+#derive(Eq, @debug.Debug)
+pub struct PptxOpenMetrics {
+  first_readable_bytes : Int32
+  editable_bytes : Int32
+  parsed_xml_parts : ReadOnlyArray[String]
+  decoded_slide_parts : Int32
+  decoded_media_parts : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PptxSaveMetrics {
+  rewritten_parts : Int32
+  passthrough_parts : Int32
+  deleted_parts : Int32
+  bytes_read : Int32
+  serialized_xml_parts : ReadOnlyArray[String]
+}
+
+// Type aliases
+
+// Traits
