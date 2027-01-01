@@ -75,6 +75,9 @@ fn make_coord(row : Int32, col : Int32) -> @store.CellCoord {
 }
 
 ///|
+let next_calc_workbook_id : Ref[UInt64] = Ref(1UL)
+
+///|
 /// Immutable snapshot of a `CalcWorkbook` for undo/redo restoration.
 struct CalcWorkbookSnapshot {
   next_sheet_id : Int32
@@ -88,6 +91,10 @@ struct CalcWorkbookSnapshot {
   shared_groups : Map[Int32, SharedFormulaGroup]
   shared_group_at : Map[CellKey, Int32]
   spill_regions : Map[CellKey, SpillRegion]
+  spill_regions_by_sheet : Map[Int32, Map[CellKey, SpillRegion]]
+  spill_row_buckets : Map[Int32, Map[Int32, Map[CellKey, SpillRegion]]]
+  spill_tall_by_sheet : Map[Int32, Map[CellKey, SpillRegion]]
+  total_spill_cells : Int64
   spill_owner : Map[CellKey, CellKey]
   hidden_rows : Map[Int32, Map[Int32, Bool]]
   hidden_cols : Map[Int32, Map[Int32, Bool]]
@@ -101,6 +108,7 @@ struct CalcWorkbookSnapshot {
   aggregates : AggregateRegistrySnapshot
   dep_index : HybridDepIndex
   chart_bindings : Array[ChartBindingState]
+  dirty_chart_parts_set : Map[String, Int32]
   last_stats : CalcStats
   dirty_formula_queue : Array[(String, @store.CellCoord)]
   dirty_formula_set : Map[(String, @store.CellCoord), Bool]
@@ -115,7 +123,10 @@ struct CalcWorkbookSnapshot {
   last_evaluated_coords : Array[(String, @store.CellCoord)]
   last_touched_formula_count : Int32
   last_structural_visited_formulas : Int32
-  fault_injection : CalcFaultInjection
+  last_structural_metrics : StructuralTransformMetrics
+  dynamic_array_budget : DynamicArrayBudget
+  last_array_visited_coords : Int64
+  last_array_error : @base.CoreError?
 }
 
 ///|
@@ -123,10 +134,12 @@ struct CalcWorkbookSnapshot {
 /// `TieredAggregateRegistry` (`Kulisch34`), `HybridDepIndex`, shared formulas,
 /// dynamic-array spills, and chart series bindings.
 struct CalcWorkbook {
+  workbook_id_val : UInt64
   mut next_sheet_id : Int32
   mut next_node_id : Int32
   mut next_group_id : Int32
   mut rev : UInt64
+  mut read_epoch_val : UInt64
   mut env : CalcEnv
   mut sheets : Array[SheetEntry]
   mut formulas : Map[CellKey, FormulaEntry]
@@ -134,6 +147,10 @@ struct CalcWorkbook {
   mut shared_groups : Map[Int32, SharedFormulaGroup]
   mut shared_group_at : Map[CellKey, Int32]
   mut spill_regions : Map[CellKey, SpillRegion]
+  mut spill_regions_by_sheet : Map[Int32, Map[CellKey, SpillRegion]]
+  mut spill_row_buckets : Map[Int32, Map[Int32, Map[CellKey, SpillRegion]]]
+  mut spill_tall_by_sheet : Map[Int32, Map[CellKey, SpillRegion]]
+  mut total_spill_cells : Int64
   mut spill_owner : Map[CellKey, CellKey]
   mut hidden_rows : Map[Int32, Map[Int32, Bool]]
   mut hidden_cols : Map[Int32, Map[Int32, Bool]]
@@ -147,6 +164,7 @@ struct CalcWorkbook {
   aggregates_reg : TieredAggregateRegistry
   mut dep_index : HybridDepIndex
   mut chart_bindings : Array[ChartBindingState]
+  mut dirty_chart_parts_set : Map[String, Int32]
   mut last_stats_val : CalcStats
   mut dirty_formula_queue : Array[(String, @store.CellCoord)]
   mut dirty_formula_set : Map[(String, @store.CellCoord), Bool]
@@ -164,7 +182,10 @@ struct CalcWorkbook {
   mut last_evaluated_coords : Array[(String, @store.CellCoord)]
   mut last_touched_formula_count : Int32
   mut last_structural_visited_formulas_val : Int32
-  mut fault_injection : CalcFaultInjection
+  mut last_structural_metrics_val : StructuralTransformMetrics
+  mut dynamic_array_budget_val : DynamicArrayBudget
+  mut last_array_visited_coords_val : Int64
+  mut last_array_error_val : @base.CoreError?
 }
 
 ///|
@@ -181,12 +202,19 @@ fn empty_stats() -> CalcStats {
 
 ///|
 /// Create a new empty `CalcWorkbook` in `Automatic` mode with `Date1900`.
-pub fn CalcWorkbook::new(max_accumulators~ : Int32 = 4096) -> CalcWorkbook {
+pub fn CalcWorkbook::new(
+  max_accumulators~ : Int32 = 4096,
+  dynamic_array_budget~ : DynamicArrayBudget = DynamicArrayBudget::default(),
+) -> CalcWorkbook {
+  let workbook_id_val = next_calc_workbook_id.val
+  next_calc_workbook_id.val = workbook_id_val + 1UL
   CalcWorkbook::{
+    workbook_id_val,
     next_sheet_id: 1,
     next_node_id: 1,
     next_group_id: 1,
     rev: 1UL,
+    read_epoch_val: 1UL,
     env: CalcEnv::{
       mode: CalcMode::Automatic,
       date_system: DateSystem::Date1900,
@@ -198,6 +226,10 @@ pub fn CalcWorkbook::new(max_accumulators~ : Int32 = 4096) -> CalcWorkbook {
     shared_groups: Map([]),
     shared_group_at: Map([]),
     spill_regions: Map([]),
+    spill_regions_by_sheet: Map([]),
+    spill_row_buckets: Map([]),
+    spill_tall_by_sheet: Map([]),
+    total_spill_cells: 0L,
     spill_owner: Map([]),
     hidden_rows: Map([]),
     hidden_cols: Map([]),
@@ -211,6 +243,7 @@ pub fn CalcWorkbook::new(max_accumulators~ : Int32 = 4096) -> CalcWorkbook {
     aggregates_reg: TieredAggregateRegistry::new(max_accumulators~),
     dep_index: HybridDepIndex::new(),
     chart_bindings: [],
+    dirty_chart_parts_set: Map([]),
     last_stats_val: empty_stats(),
     dirty_formula_queue: [],
     dirty_formula_set: Map([]),
@@ -225,7 +258,10 @@ pub fn CalcWorkbook::new(max_accumulators~ : Int32 = 4096) -> CalcWorkbook {
     last_evaluated_coords: [],
     last_touched_formula_count: 0,
     last_structural_visited_formulas_val: 0,
-    fault_injection: CalcFaultInjection::None,
+    last_structural_metrics_val: empty_structural_transform_metrics(),
+    dynamic_array_budget_val: dynamic_array_budget,
+    last_array_visited_coords_val: 0L,
+    last_array_error_val: None,
   }
 }
 
@@ -246,6 +282,7 @@ pub fn CalcWorkbook::add_sheet(
   self.sheets.push(SheetEntry::{ id, name, grid, })
   self.visibility_rev[id] = 1UL
   self.structure_rev[id] = 1UL
+  self.bump_read_epoch()
   id
 }
 
@@ -288,6 +325,12 @@ pub fn CalcWorkbook::sheet_grid(
 /// Return the underlying `TieredAggregateRegistry` for inspection or eviction tests.
 pub fn CalcWorkbook::aggregates(self : CalcWorkbook) -> TieredAggregateRegistry {
   self.aggregates_reg
+}
+
+///|
+/// Return the unique monotonic identifier assigned to this `CalcWorkbook`.
+pub fn CalcWorkbook::workbook_id(self : CalcWorkbook) -> UInt64 {
+  self.workbook_id_val
 }
 
 ///|
@@ -367,6 +410,7 @@ pub fn CalcWorkbook::shared_group_at(
 ///|
 fn CalcWorkbook::next_rev(self : CalcWorkbook) -> UInt64 {
   self.rev += 1UL
+  self.bump_read_epoch()
   self.rev
 }
 
@@ -602,7 +646,7 @@ fn CalcWorkbook::mark_charts_dirty_for_cell(
       row <= cb.binding.range_r2 &&
       col >= cb.binding.range_c1 &&
       col <= cb.binding.range_c2 {
-      cb.dirty = true
+      self.set_chart_binding_dirty(cb, true)
     }
   }
 }
@@ -646,14 +690,6 @@ fn CalcWorkbook::propagate_dirty_from(
         DepFacet::Value,
       ) {
       if !seen.contains(dep_id) {
-        match self.fault_injection {
-          None => ()
-          _ =>
-            match self.node_to_key.get(dep_id) {
-              Some(dk) => if self.is_dropped_dep_edge(key, dk) { continue }
-              None => ()
-            }
-        }
         seen[dep_id] = true
         queue.push(dep_id)
       }
@@ -673,13 +709,7 @@ fn CalcWorkbook::notify_cell_facet(
   if facet == DepFacet::Value {
     self.mark_charts_dirty_for_cell(key.sheet_id, key.row, key.col)
   }
-  let direct_raw = self.dep_index.query_cell(
-    key.sheet_id,
-    key.row,
-    key.col,
-    facet,
-  )
-  let direct = self.filter_dropped_dep_ids(key, direct_raw)
+  let direct = self.dep_index.query_cell(key.sheet_id, key.row, key.col, facet)
   if force_direct {
     for nid in direct {
       match self.node_to_key.get(nid) {
@@ -737,7 +767,8 @@ pub fn CalcWorkbook::register_chart_series(
       }
       self.invalidated_chart_series.remove((norm.chart_part, norm.series_index))
       cb.cached_values = vals
-      cb.dirty = false
+      self.set_chart_binding_dirty(cb, false)
+      self.bump_read_epoch()
       return
     }
   }
@@ -747,6 +778,7 @@ pub fn CalcWorkbook::register_chart_series(
     cached_values: vals,
     dirty: false,
   })
+  self.bump_read_epoch()
 }
 
 ///|
@@ -787,38 +819,6 @@ pub fn CalcWorkbook::evaluate_chart_series(
 }
 
 ///|
-/// Return sorted unique `chart_part` names currently marked dirty.
-pub fn CalcWorkbook::dirty_chart_parts(self : CalcWorkbook) -> Array[String] {
-  let seen : Map[String, Bool] = Map([])
-  for cb in self.chart_bindings {
-    if cb.dirty {
-      seen[cb.binding.chart_part] = true
-    }
-  }
-  let out : Array[String] = []
-  seen.each((p, _) => out.push(p))
-  out.sort()
-  out
-}
-
-///|
-/// Return all formula coordinates currently marked dirty on `sheet_name`
-/// (used by `Manual`-mode saves to omit stale `<v>` caches).
-pub fn CalcWorkbook::dirty_formula_coords(
-  self : CalcWorkbook,
-  sheet_name : String,
-) -> Array[@store.CellCoord] {
-  let out : Array[@store.CellCoord] = []
-  self.dirty_formula_set.each((pair, _) => {
-    if @store.eq_sheet_name(pair.0, sheet_name) {
-      out.push(pair.1)
-    }
-  })
-  out.sort()
-  out
-}
-
-///|
 /// Capture a deep snapshot of the entire workbook state for undo/redo.
 pub fn CalcWorkbook::snapshot(self : CalcWorkbook) -> CalcWorkbookSnapshot {
   let sheets : Array[SheetEntry] = []
@@ -835,6 +835,13 @@ pub fn CalcWorkbook::snapshot(self : CalcWorkbook) -> CalcWorkbookSnapshot {
   self.shared_group_at.each((k, v) => shared_group_at[k] = v)
   let spill_regions : Map[CellKey, SpillRegion] = Map([])
   self.spill_regions.each((k, v) => spill_regions[k] = v)
+  let spill_regions_by_sheet = clone_spill_regions_by_sheet(
+    self.spill_regions_by_sheet,
+  )
+  let spill_row_buckets = clone_spill_row_buckets(self.spill_row_buckets)
+  let spill_tall_by_sheet = clone_spill_regions_by_sheet(
+    self.spill_tall_by_sheet,
+  )
   let spill_owner : Map[CellKey, CellKey] = Map([])
   self.spill_owner.each((k, v) => spill_owner[k] = v)
   let chart_bindings : Array[ChartBindingState] = []
@@ -853,6 +860,10 @@ pub fn CalcWorkbook::snapshot(self : CalcWorkbook) -> CalcWorkbookSnapshot {
     shared_groups,
     shared_group_at,
     spill_regions,
+    spill_regions_by_sheet,
+    spill_row_buckets,
+    spill_tall_by_sheet,
+    total_spill_cells: self.total_spill_cells,
     spill_owner,
     hidden_rows: clone_hidden_map(self.hidden_rows),
     hidden_cols: clone_hidden_map(self.hidden_cols),
@@ -866,6 +877,9 @@ pub fn CalcWorkbook::snapshot(self : CalcWorkbook) -> CalcWorkbookSnapshot {
     aggregates: self.aggregates_reg.snapshot(),
     dep_index: self.dep_index.clone(),
     chart_bindings,
+    dirty_chart_parts_set: clone_dirty_chart_parts_set(
+      self.dirty_chart_parts_set,
+    ),
     last_stats: self.last_stats_val,
     dirty_formula_queue: self.dirty_formula_queue.copy(),
     dirty_formula_set: clone_sheet_coord_set(self.dirty_formula_set),
@@ -886,7 +900,10 @@ pub fn CalcWorkbook::snapshot(self : CalcWorkbook) -> CalcWorkbookSnapshot {
     last_evaluated_coords: self.last_evaluated_coords.copy(),
     last_touched_formula_count: self.last_touched_formula_count,
     last_structural_visited_formulas: self.last_structural_visited_formulas_val,
-    fault_injection: self.fault_injection,
+    last_structural_metrics: self.last_structural_metrics_val,
+    dynamic_array_budget: self.dynamic_array_budget_val,
+    last_array_visited_coords: self.last_array_visited_coords_val,
+    last_array_error: self.last_array_error_val,
   }
 }
 
@@ -921,6 +938,14 @@ pub fn CalcWorkbook::restore(
   let spill_regions : Map[CellKey, SpillRegion] = Map([])
   snap.spill_regions.each((k, v) => spill_regions[k] = v)
   self.spill_regions = spill_regions
+  self.spill_regions_by_sheet = clone_spill_regions_by_sheet(
+    snap.spill_regions_by_sheet,
+  )
+  self.spill_row_buckets = clone_spill_row_buckets(snap.spill_row_buckets)
+  self.spill_tall_by_sheet = clone_spill_regions_by_sheet(
+    snap.spill_tall_by_sheet,
+  )
+  self.total_spill_cells = snap.total_spill_cells
   let spill_owner : Map[CellKey, CellKey] = Map([])
   snap.spill_owner.each((k, v) => spill_owner[k] = v)
   self.spill_owner = spill_owner
@@ -940,6 +965,9 @@ pub fn CalcWorkbook::restore(
     chart_bindings.push(cb.clone())
   }
   self.chart_bindings = chart_bindings
+  self.dirty_chart_parts_set = clone_dirty_chart_parts_set(
+    snap.dirty_chart_parts_set,
+  )
   self.last_stats_val = snap.last_stats
   self.dirty_formula_queue = snap.dirty_formula_queue.copy()
   self.dirty_formula_set = clone_sheet_coord_set(snap.dirty_formula_set)
@@ -964,5 +992,9 @@ pub fn CalcWorkbook::restore(
   self.last_evaluated_coords = snap.last_evaluated_coords.copy()
   self.last_touched_formula_count = snap.last_touched_formula_count
   self.last_structural_visited_formulas_val = snap.last_structural_visited_formulas
-  self.fault_injection = snap.fault_injection
+  self.last_structural_metrics_val = snap.last_structural_metrics
+  self.dynamic_array_budget_val = snap.dynamic_array_budget
+  self.last_array_visited_coords_val = snap.last_array_visited_coords
+  self.last_array_error_val = snap.last_array_error
+  self.bump_read_epoch()
 }

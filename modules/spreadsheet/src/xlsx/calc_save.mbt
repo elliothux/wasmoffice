@@ -88,13 +88,23 @@ pub fn XlsxContainer::build_calc_workbook(
   state : @store.WorkbookState,
   calc_mode? : @formula.CalcMode,
   from_baseline~ : Bool = false,
+  dynamic_array_budget? : @formula.DynamicArrayBudget,
+  cancel? : @base.CancellationToken,
 ) -> HydratedCalcWorkbook raise @base.CoreError {
+  match cancel {
+    Some(tok) => tok.check()
+    None => ()
+  }
   let supported = supported_ooxml_uris()
   let wb_doc = self.opc.read_xml(self.workbook_path)
   let (xml_calc_mode, xml_date_system, xml_full_calc_on_load) = parse_workbook_calc_meta(
     wb_doc, supported,
   )
-  let calc_wb = @formula.CalcWorkbook::new()
+  let array_budget = match dynamic_array_budget {
+    Some(b) => b
+    None => @formula.DynamicArrayBudget::default()
+  }
+  let calc_wb = @formula.CalcWorkbook::new(dynamic_array_budget=array_budget)
   calc_wb.set_date_system(xml_date_system)
   // Hydrate in Manual mode so dep edges are built once in a single pass.
   calc_wb.set_calc_mode(@formula.CalcMode::Manual)
@@ -103,7 +113,12 @@ pub fn XlsxContainer::build_calc_workbook(
   let unparsed_formulas : Map[(String, @store.CellCoord), Bool] = Map([])
   let initial_cached_values : Map[(String, @store.CellCoord), @store.CellValue] = Map([],
   )
+  let mut cumulative_array_cells = 0L
   for sheet_idx in 0..<state.sheet_count() {
+    match cancel {
+      Some(tok) => tok.check()
+      None => ()
+    }
     let header = state.sheet_at(sheet_idx)
     let (loaded_sheet, _) = self.load_sheet(header)
     let effective_sheet = if !from_baseline && header.is_loaded() {
@@ -114,41 +129,27 @@ pub fn XlsxContainer::build_calc_workbook(
     let pending_formulas : Array[
       (@store.CellCoord, @store.CellRecord, @store.FormulaCell),
     ] = []
-    let formula_coord_set : Map[@store.CellCoord, Bool] = Map([])
     let eff_cells = effective_sheet.effective_cells()
     eff_cells.each((coord, rec) => {
       if rec.formula is Some(fc) {
         pending_formulas.push((coord, rec, fc))
-        formula_coord_set[coord] = true
       }
     })
-    let spill_derived_coords : Map[@store.CellCoord, Bool] = Map([])
-    let initial_spills : Array[(@store.CellCoord, Int32, Int32, Int32, Int32)] = []
-    for item in pending_formulas {
-      let (coord, _, fc) = item
-      if fc.formula_type == Some("array") && fc.array_ref is Some(ref_str) {
-        if parse_a1_rect(ref_str) is Some((r1, c1, r2, c2)) &&
-          (r2 > r1 || c2 > c1) &&
-          @formula.classify_formula(fc.expr) is Computable {
-          initial_spills.push((coord, r1, c1, r2, c2))
-          for r in r1..<=r2 {
-            for c in c1..<=c2 {
-              if r == coord.row && c == coord.col {
-                continue
-              }
-              let ck = @store.CellCoord::new(row=r, col=c)
-              if !formula_coord_set.contains(ck) {
-                spill_derived_coords[ck] = true
-              }
-            }
-          }
-        }
-      }
-    }
+    let (initial_spills, next_total) = collect_initial_spills(
+      pending_formulas,
+      array_budget,
+      cumulative_array_cells,
+      cancel?,
+    )
+    cumulative_array_cells = next_total
+    let initial_spill_coords = build_initial_spill_coord_set(
+      initial_spills,
+      cancel?,
+    )
     let mut grid = @store.SheetGrid::empty()
     eff_cells.each((coord, rec) => {
       if rec.formula is None &&
-        !spill_derived_coords.contains(coord) &&
+        !initial_spill_coords.contains(coord) &&
         !(rec.value is Empty) {
         let (next_grid, _) = grid.set_cell(coord.row, coord.col, rec)
         grid = next_grid
@@ -191,6 +192,8 @@ pub fn XlsxContainer::build_calc_workbook(
         sp.2,
         sp.3,
         sp.4,
+        budget=array_budget,
+        cancel?,
       )
     }
   }
@@ -266,39 +269,6 @@ pub fn XlsxContainer::build_calc_workbook(
     repaired_on_open_coords: ReadOnlyArray::from_array(repaired_on_open),
     chart_refs: ReadOnlyArray::from_array(chart_refs),
     chart_str_refs: ReadOnlyArray::from_array(chart_str_refs),
-  }
-}
-
-///|
-fn expand_spill_coords(
-  calc_wb : @formula.CalcWorkbook,
-  sname : String,
-  coord : @store.CellCoord,
-  out : Map[@store.CellCoord, Bool],
-) -> Unit raise @base.CoreError {
-  if calc_wb.spill_range_of(sname, coord) is Some((r1, c1, r2, c2)) {
-    for r in r1..<=r2 {
-      for c in c1..<=c2 {
-        out[@store.CellCoord::new(row=r, col=c)] = true
-      }
-    }
-  }
-}
-
-///|
-fn active_spill_ref_str(
-  calc_wb : @formula.CalcWorkbook,
-  sname : String,
-  coord : @store.CellCoord,
-) -> String? raise @base.CoreError {
-  match calc_wb.spill_range_of(sname, coord) {
-    Some((r1, c1, r2, c2)) =>
-      if r2 > r1 || c2 > c1 {
-        Some(format_a1_rect(r1, c1, r2, c2))
-      } else {
-        None
-      }
-    None => None
   }
 }
 
@@ -468,28 +438,17 @@ fn build_sheet_calc_plan(
   dirty_formulas : Map[(String, @store.CellCoord), String?],
   tracked_extra_coords : Map[(String, @store.CellCoord), Bool],
   stale_formula_overrides : Map[(String, @store.CellCoord), @store.CellValue],
+  cancel? : @base.CancellationToken,
 ) -> (Array[@store.CellRecord], Map[@store.CellCoord, FormulaSaveState]) raise @base.CoreError {
   let calc_wb = hydrated.workbook
   let sname = loaded_sheet.name
   let formula_states : Map[@store.CellCoord, FormulaSaveState] = Map([])
   let live_dirty_map : Map[@store.CellCoord, @store.CellRecord] = Map([])
   let use_session_style = session_sheet.has_structural_change()
-  let manual_cleared_spill : Map[@store.CellCoord, Bool] = Map([])
-  if is_manual {
-    dirty_f_set.each((anchor, _) => {
-      if calc_wb.spill_range_of(sname, anchor) is Some((r1, c1, r2, c2)) {
-        for r in r1..<=r2 {
-          for c in c1..<=c2 {
-            if r != anchor.row || c != anchor.col {
-              if (Some(@store.CellCoord::new(row=r, col=c)) catch { _ => None })
-                is Some(ck) {
-                manual_cleared_spill[ck] = true
-              }
-            }
-          }
-        }
-      }
-    })
+  let manual_cleared_spill = if is_manual {
+    collect_manual_cleared_spills(calc_wb, sname, dirty_f_set, cancel?)
+  } else {
+    Map([])
   }
   if calc_wb.has_structural_change(sname) ||
     session_sheet.has_structural_change() {
@@ -647,7 +606,7 @@ fn build_sheet_calc_plan(
     let anchors : Array[@store.CellCoord] = []
     candidates.each((c, _) => anchors.push(c))
     for anchor in anchors {
-      expand_spill_coords(calc_wb, sname, anchor, candidates)
+      expand_spill_coords(calc_wb, sname, anchor, candidates, cancel?)
     }
     candidates.each((coord, _) => {
       if calc_wb.get_formula_text(sname, coord) is Some(_) {
@@ -720,6 +679,10 @@ pub fn XlsxContainer::save_with_calc(
   ),
   cancel? : @base.CancellationToken,
 ) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError {
+  match cancel {
+    Some(tok) => tok.check()
+    None => ()
+  }
   let supported = supported_ooxml_uris()
   let calc_wb = hydrated.workbook
   let is_manual = calc_wb.calc_env().mode == @formula.CalcMode::Manual
@@ -787,8 +750,18 @@ pub fn XlsxContainer::save_with_calc(
       cleared_spill_set[sc] = true
     }
     let (live_dirty, formula_states) = build_sheet_calc_plan(
-      loaded_sheet, sheet_header, hydrated, is_manual, dirty_f_set, ext_recalc_set,
-      cleared_spill_set, dirty_values, dirty_formulas, tracked_extra_coords, stale_formula_overrides,
+      loaded_sheet,
+      sheet_header,
+      hydrated,
+      is_manual,
+      dirty_f_set,
+      ext_recalc_set,
+      cleared_spill_set,
+      dirty_values,
+      dirty_formulas,
+      tracked_extra_coords,
+      stale_formula_overrides,
+      cancel?,
     )
     let merges_changed = sheet_header.merge_ranges() !=
       loaded_sheet.merge_ranges()

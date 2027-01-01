@@ -428,69 +428,6 @@ fn DocxPaginator::apply_numpages_patch(
 }
 
 ///|
-fn sort_unique_ints(values : Array[Int32]) -> Array[Int32] {
-  if values.length() <= 1 {
-    return values
-  }
-  values.sort()
-  let out : Array[Int32] = [values[0]]
-  for i in 1..<values.length() {
-    if values[i] != values[i - 1] {
-      out.push(values[i])
-    }
-  }
-  out
-}
-
-///|
-fn sorted_array_contains(sorted : Array[Int32], target : Int32) -> Bool {
-  let mut lo = 0
-  let mut hi = sorted.length() - 1
-  while lo <= hi {
-    let mid = lo + (hi - lo) / 2
-    let v = sorted[mid]
-    if v == target {
-      return true
-    } else if v < target {
-      lo = mid + 1
-    } else {
-      hi = mid - 1
-    }
-  }
-  false
-}
-
-///|
-fn has_dirty_in_range(
-  sorted_dirty : Array[Int32],
-  start_idx : Int32,
-  end_idx : Int32,
-) -> Bool {
-  if sorted_dirty.is_empty() || end_idx < start_idx {
-    return false
-  }
-  let mut lo = 0
-  let mut hi = sorted_dirty.length()
-  while lo < hi {
-    let mid = lo + (hi - lo) / 2
-    if sorted_dirty[mid] < start_idx {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  lo < sorted_dirty.length() && sorted_dirty[lo] <= end_idx
-}
-
-///|
-fn has_dirty_after(sorted_dirty : Array[Int32], end_idx : Int32) -> Bool {
-  if sorted_dirty.is_empty() {
-    return false
-  }
-  sorted_dirty[sorted_dirty.length() - 1] > end_idx
-}
-
-///|
 fn is_done_state(state : PageContinuationState, total_blocks : Int32) -> Bool {
   state.block_index >= total_blocks &&
   state.pending_footnote_ids.is_empty() &&
@@ -550,35 +487,6 @@ fn skip_leading_section_breaks(
 }
 
 ///|
-fn page_is_dirty(
-  doc : DocxLayoutDoc,
-  page : PageLayout,
-  sorted_dirty : Array[Int32],
-  structural_from : Int32?,
-) -> Bool {
-  if structural_from is Some(sf) && page.block_end_idx >= sf {
-    return true
-  }
-  if has_dirty_in_range(sorted_dirty, page.block_start_idx, page.block_end_idx) {
-    return true
-  }
-  // A keep_next paragraph at the end of a page depends on the next block's height.
-  if page.block_end_idx >= 0 && page.block_end_idx < doc.blocks.length() {
-    match doc_block_at(doc, page.block_end_idx) {
-      Paragraph(keep_next=true, ..) => {
-        let next_idx = page.block_end_idx + 1
-        if (structural_from is Some(sf) && next_idx >= sf) ||
-          sorted_array_contains(sorted_dirty, next_idx) {
-          return true
-        }
-      }
-      _ => ()
-    }
-  }
-  false
-}
-
-///|
 fn DocxPaginator::write_page_at(
   self : DocxPaginator,
   page_seq : @sequence.PersistentSeq[PageLayout],
@@ -626,6 +534,7 @@ fn DocxPaginator::run_loop(
   initial_reshaped : Int32,
   initial_relayed : Int32,
   initial_reused : Int32,
+  initial_prefix_checked : Int32,
   initial_stopped : Int32,
   initial_cascade : Int32,
   full_summary_rebuilds : Int32,
@@ -645,11 +554,33 @@ fn DocxPaginator::run_loop(
   let mut reshaped_paragraphs = initial_reshaped
   let mut relayed_pages = initial_relayed
   let mut reused_pages = initial_reused
+  let mut prefix_checked_pages = initial_prefix_checked
   let mut stopped_at_page = initial_stopped
   let mut cascade_pages = initial_cascade
   let mut pages_this_call = 0
   let mut visited_this_call = 0
   let cached_len = self.cached_pages.length()
+  // O(log P) clean-prefix skip on the initial incremental pass when env and
+  // document structure are unchanged.
+  if allow_reuse &&
+    !env_changed &&
+    structural_from is None &&
+    !sorted_dirty.is_empty() &&
+    cached_len > 0 &&
+    start_page_index == 0 {
+    let (skip_pi, skip_state, probes) = find_clean_prefix_skip(
+      doc,
+      self.cached_pages,
+      sorted_dirty,
+      cur_state,
+    )
+    prefix_checked_pages += probes
+    if skip_pi > 0 {
+      pi = skip_pi
+      reused_pages += skip_pi
+      cur_state = skip_state
+    }
+  }
   while !is_done_state(cur_state, total_blocks) {
     if (budget.max_pages > 0 && pages_this_call >= budget.max_pages) ||
       (budget.max_blocks > 0 && visited_this_call >= budget.max_blocks) {
@@ -692,6 +623,7 @@ fn DocxPaginator::run_loop(
         reshaped_paragraphs,
         relayed_pages,
         reused_pages,
+        prefix_checked_pages,
         copied_page_entries: 0,
         numpages_scanned_pages: 0,
         identity_hashed_blocks: 0,
@@ -705,6 +637,7 @@ fn DocxPaginator::run_loop(
     }
     let page_num = pi + 1
     if allow_reuse && pi < cached_len {
+      prefix_checked_pages += 1
       let cp = self.cached_pages.get_by_rank(pi).unwrap().payload
       let dirty = page_is_dirty(doc, cp, sorted_dirty, structural_from)
       let env_ok = !env_changed || page_env_valid(cp, env)
@@ -719,6 +652,7 @@ fn DocxPaginator::run_loop(
           !has_dirty_after(sorted_dirty, cp.block_end_idx) {
           let total_len = page_seq.length()
           reused_pages += total_len - pi
+          prefix_checked_pages += 1
           if page_seq.get_by_rank(total_len - 1) is Some(last_entry) {
             cur_state = last_entry.payload.exit_state
           }
@@ -772,6 +706,7 @@ fn DocxPaginator::run_loop(
     reshaped_paragraphs,
     relayed_pages,
     reused_pages,
+    prefix_checked_pages,
     copied_page_entries: 0,
     numpages_scanned_pages,
     identity_hashed_blocks: 0,
@@ -805,6 +740,7 @@ pub fn DocxPaginator::paginate_cold(
     false,
     None,
     budget,
+    0,
     0,
     0,
     0,
@@ -869,6 +805,7 @@ pub fn DocxPaginator::paginate_incremental(
         reshaped_paragraphs: 0,
         relayed_pages: 0,
         reused_pages: 0,
+        prefix_checked_pages: 0,
         copied_page_entries: 0,
         numpages_scanned_pages: 0,
         identity_hashed_blocks: 0,
@@ -898,6 +835,7 @@ pub fn DocxPaginator::paginate_incremental(
     dirty_hint.env_changed,
     structural_from,
     budget,
+    0,
     0,
     0,
     0,
@@ -988,6 +926,7 @@ pub fn DocxPaginator::resume_pagination(
     prev.reshaped_paragraphs,
     prev.relayed_pages,
     prev.reused_pages,
+    prev.prefix_checked_pages,
     prev.stopped_at_page,
     prev.cascade_pages,
     prev.full_summary_rebuilds,

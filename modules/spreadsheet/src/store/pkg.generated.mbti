@@ -110,16 +110,20 @@ pub struct DerivedDependency {
 pub fn DerivedDependency::matches(Self, target_sheet~ : String, target_coord~ : CellCoord) -> Bool
 pub fn DerivedDependency::new(kind~ : DerivedDepKind, source_sheet~ : String, refs~ : ReadOnlyArray[FormulaRef], conservative_unresolved~ : Bool) -> Self
 
-#derive(Eq, @debug.Debug)
 pub struct DerivedDependencyIndex {
   entries : ReadOnlyArray[DerivedDependency]
+  // private fields
 }
 pub fn DerivedDependencyIndex::empty() -> Self
-pub fn DerivedDependencyIndex::find_blocker(Self, target_sheet~ : String, target_coord~ : CellCoord) -> DerivedDepKind?
+pub fn DerivedDependencyIndex::find_blocker(Self, target_sheet~ : String, target_coord~ : CellCoord, metrics? : GuardLookupMetrics) -> DerivedDepKind?
+pub fn DerivedDependencyIndex::find_sheet_blocker(Self, String, metrics? : GuardLookupMetrics) -> DerivedDepKind?
 pub fn DerivedDependencyIndex::from_array(Array[DerivedDependency]) -> Self
 pub fn DerivedDependencyIndex::is_empty(Self) -> Bool
 pub fn DerivedDependencyIndex::length(Self) -> Int32
 pub fn DerivedDependencyIndex::merge(Self, Self) -> Self
+pub fn DerivedDependencyIndex::with_sheet_renamed(Self, String, String) -> Self
+pub impl Eq for DerivedDependencyIndex
+pub impl @debug.Debug for DerivedDependencyIndex
 
 #derive(Eq, @debug.Debug)
 pub struct FormulaCell {
@@ -134,6 +138,7 @@ pub struct FormulaCell {
 pub fn FormulaCell::depends_on(Self, formula_sheet~ : String, target_sheet~ : String, target~ : CellCoord) -> Bool
 pub fn FormulaCell::from_shared_master(master_expr~ : String, master_coord~ : CellCoord, slave_coord~ : CellCoord, raw_f_xml~ : String, cached_value~ : CellValue) -> Self
 pub fn FormulaCell::from_xml(expr~ : String, raw_f_xml~ : String, cached_value~ : CellValue, unresolved_override? : Bool, formula_type? : String?, array_ref? : String?) -> Self
+pub fn FormulaCell::with_renamed_sheet(Self, String, String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FormulaRef {
@@ -143,12 +148,21 @@ pub(all) enum FormulaRef {
   Rows(sheet~ : String?, start_row~ : Int32, end_row~ : Int32)
 }
 pub fn FormulaRef::matches(Self, formula_sheet~ : String, target_sheet~ : String, target~ : CellCoord) -> Bool
+pub fn FormulaRef::with_renamed_sheet(Self, String, String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct GridWriteStats {
   touched_strips : Int32
   touched_axis_nodes : Int32
 }
+
+pub struct GuardLookupMetrics {
+  mut checked_formulas : Int32
+  mut index_candidates : Int32
+}
+pub fn GuardLookupMetrics::new() -> Self
+pub fn GuardLookupMetrics::record_hit(Self, Int32, Int32) -> Unit
+pub fn GuardLookupMetrics::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct LiveCell {
@@ -167,14 +181,15 @@ pub fn LiveSpanCursor::has_any_beyond_bounds(SheetGrid, Int32, Int32) -> Bool
 pub fn LiveSpanCursor::has_any_in_range(SheetGrid, Int32, Int32, Int32, Int32) -> Bool
 pub fn LiveSpanCursor::new(SheetGrid, Int32, Int32, Int32) -> Self
 
-#derive(Eq)
 pub struct LoadedSheetBaseline {
   is_protected : Bool
   cells : @hashmap.HashMap[CellCoord, CellRecord]
   formulas : ReadOnlyArray[(CellCoord, FormulaCell)]
   merge_ranges : ReadOnlyArray[MergeRange]
+  // private fields
 }
 pub fn LoadedSheetBaseline::new(@hashmap.HashMap[CellCoord, CellRecord], is_protected~ : Bool, formulas? : ReadOnlyArray[(CellCoord, FormulaCell)], merge_ranges? : ReadOnlyArray[MergeRange]) -> Self
+pub impl Eq for LoadedSheetBaseline
 
 #derive(Eq, @debug.Debug)
 pub struct MergeRange {
@@ -214,6 +229,19 @@ pub fn SheetAxisOpLog::is_empty(Self) -> Bool
 pub fn SheetAxisOpLog::length(Self) -> Int32
 pub fn SheetAxisOpLog::push(Self, SheetAxisOp) -> Self
 pub fn SheetAxisOpLog::to_array(Self) -> Array[SheetAxisOp]
+
+type SheetFormulaIndex
+pub fn SheetFormulaIndex::empty() -> Self
+pub fn SheetFormulaIndex::find_blocker(Self, owner_sheet_name~ : String, target_sheet~ : String, target_coord~ : CellCoord, metrics? : GuardLookupMetrics) -> CellCoord?
+pub fn SheetFormulaIndex::find_sheet_blocker(Self, String, metrics? : GuardLookupMetrics) -> CellCoord?
+pub fn SheetFormulaIndex::first_formula(Self) -> CellCoord?
+pub fn SheetFormulaIndex::formula_count(Self) -> Int32
+pub fn SheetFormulaIndex::from_formulas(ReadOnlyArray[(CellCoord, FormulaCell)]) -> Self
+pub fn SheetFormulaIndex::is_empty(Self) -> Bool
+pub fn SheetFormulaIndex::owners_for_sheet(Self, String) -> Array[CellCoord]
+pub fn SheetFormulaIndex::references_sheet(Self, String) -> Bool
+pub fn SheetFormulaIndex::replace_formula(Self, CellCoord, FormulaCell?, FormulaCell?) -> Self
+pub fn SheetFormulaIndex::with_sheet_renamed(Self, String, String) -> Self
 
 pub struct SheetGrid {
   config : StripConfig
@@ -266,6 +294,7 @@ pub fn SheetState::collect_rows(Self, Int32, Int32) -> ReadOnlyArray[CellRecord]
 pub fn SheetState::each_cell(Self, (CellCoord, CellRecord) -> Unit) -> Unit
 pub fn SheetState::effective_cells(Self) -> @hashmap.HashMap[CellCoord, CellRecord]
 pub fn SheetState::find_non_master_merge(Self, CellCoord) -> MergeRange?
+pub fn SheetState::formula_index(Self) -> SheetFormulaIndex
 pub fn SheetState::formulas(Self) -> ReadOnlyArray[(CellCoord, FormulaCell)]
 pub fn SheetState::has_live_cell_in_cols(Self, Int32, Int32) -> Bool
 pub fn SheetState::has_live_cell_in_rows(Self, Int32, Int32) -> Bool
@@ -288,6 +317,8 @@ pub fn SheetState::with_insert_rows(Self, Int32, Int32) -> Self
 pub fn SheetState::with_loaded(Self, @hashmap.HashMap[CellCoord, CellRecord], is_protected~ : Bool, formulas? : ReadOnlyArray[(CellCoord, FormulaCell)], merge_ranges? : ReadOnlyArray[MergeRange]) -> Self
 pub fn SheetState::with_move_cols(Self, Int32, Int32, Int32) -> Self
 pub fn SheetState::with_move_rows(Self, Int32, Int32, Int32) -> Self
+pub fn SheetState::with_name(Self, String) -> Self
+pub fn SheetState::with_target_sheet_renamed(Self, String, String) -> Self
 pub impl Eq for SheetState
 
 #derive(Eq, @debug.Debug)
@@ -334,6 +365,7 @@ pub fn WorkbookState::sheets_array(Self) -> ReadOnlyArray[SheetState]
 pub fn WorkbookState::with_derived_deps(Self, DerivedDependencyIndex) -> Self
 pub fn WorkbookState::with_loaded_shared_strings(Self, ReadOnlyArray[SharedStringEntry]) -> Self
 pub fn WorkbookState::with_sheet_at(Self, Int32, SheetState) -> Self raise @base.CoreError
+pub fn WorkbookState::with_sheet_renamed(Self, Int32, String) -> Self raise @base.CoreError
 pub impl Eq for WorkbookState
 
 // Type aliases

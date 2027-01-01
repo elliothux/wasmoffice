@@ -1,17 +1,17 @@
 export {
-  comparePngRoi,
+  NodeRasterSession,
   renderWoscToPng,
-  verify26Ops,
-  verifyG06Atomic,
+  renderWoscToRgba,
 } from "./raster.js";
 export type {
-  ComparePngResult,
-  OpcodeRoiReport,
-  PixelRoi,
+  NodeApplyOutcome,
+  NodeAssetBudget,
+  NodeResourceKind,
+  NodeResourceRef,
   RenderFontInput,
   RenderImageInput,
   RenderWoscOptions,
-  RenderWoscResult,
-  Verify26OpsResult,
-  VerifyG06AtomicResult,
+  RenderWoscPngOptions,
+  RenderWoscPngResult,
+  RenderWoscRgbaResult,
 } from "./raster.js";

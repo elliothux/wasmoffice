@@ -1,8 +1,8 @@
 ///|
 /// O(visible cells) windowed scene projector for XLSX worksheets.
-/// Reads live cells exclusively through `@store.LiveSpanCursor::for_each_range`
-/// (when backed by a `SheetGrid`) or visible-coordinate `SheetState::cell`
-/// lookups — never scans all rows in the worksheet.
+/// Reads live physical and dynamic-array spilled cells exclusively through
+/// `@formula.EffectiveSheetView::for_each_range` — never scans all rows in the
+/// worksheet and never drops spilled cells lacking physical grid records.
 
 ///|
 let xlsx_cell_bg : @scene.Rgba8 = {
@@ -45,128 +45,17 @@ let xlsx_text_color : @scene.Rgba8 = {
 }
 
 ///|
-let xlsx_selection_fill : @scene.Rgba8 = {
-  r: b'\x25',
-  g: b'\x63',
-  b: b'\xEB',
-  a: b'\x30',
-}
-
-///|
-let xlsx_active_border : @scene.Rgba8 = {
-  r: b'\x25',
-  g: b'\x63',
-  b: b'\xEB',
-  a: b'\xFF',
-}
-
-///|
-/// Geometry and tiling specification for projecting a worksheet window.
-#derive(Eq, Debug)
-pub(all) struct SheetViewSpec {
-  default_row_height : Double
-  default_col_width : Double
-  max_rows : Int32
-  max_cols : Int32
-  region_rows : Int32
-  region_cols : Int32
-  text_style : @text.TextStyle
-}
-
-///|
-pub fn SheetViewSpec::default() -> SheetViewSpec {
-  {
-    default_row_height: 20.0,
-    default_col_width: 88.0,
-    max_rows: @store.MAX_ROW,
-    max_cols: @store.MAX_COL,
-    region_rows: 32,
-    region_cols: 16,
-    text_style: @text.TextStyle::default(),
-  }
-}
-
-///|
-/// Volatile selection state rendered solely via `OverlayItem`s (0 content bytes).
-#derive(Eq, Debug)
-pub(all) struct SheetSelection {
-  active : @store.CellCoord
-  range_start : @store.CellCoord
-  range_end : @store.CellCoord
-}
-
-///|
-pub fn SheetSelection::single(coord : @store.CellCoord) -> SheetSelection {
-  { active: coord, range_start: coord, range_end: coord, }
-}
-
-///|
-pub fn SheetSelection::range(
-  start : @store.CellCoord,
-  end : @store.CellCoord,
-  active~ : @store.CellCoord = start,
-) -> SheetSelection {
-  { active, range_start: start, range_end: end, }
-}
-
-///|
-/// Converts a cell selection into volatile `OverlayItem`s in sheet coordinates.
-pub fn SheetSelection::to_overlays(
-  self : SheetSelection,
-  spec : SheetViewSpec,
-) -> ReadOnlyArray[@scene.OverlayItem] {
-  let r1 = self.range_start.row.min(self.range_end.row).max(1)
-  let r2 = self.range_start.row.max(self.range_end.row).min(spec.max_rows)
-  let c1 = self.range_start.col.min(self.range_end.col).max(1)
-  let c2 = self.range_start.col.max(self.range_end.col).min(spec.max_cols)
-  let items : Array[@scene.OverlayItem] = []
-  if r1 <= r2 && c1 <= c2 {
-    items.push({
-      kind: @scene.Selection,
-      x: (c1 - 1).to_double() * spec.default_col_width,
-      y: (r1 - 1).to_double() * spec.default_row_height,
-      w: (c2 - c1 + 1).to_double() * spec.default_col_width,
-      h: (r2 - r1 + 1).to_double() * spec.default_row_height,
-      color: xlsx_selection_fill,
-    })
-  }
-  items.push({
-    kind: @scene.Caret,
-    x: (self.active.col - 1).to_double() * spec.default_col_width,
-    y: (self.active.row - 1).to_double() * spec.default_row_height,
-    w: spec.default_col_width,
-    h: spec.default_row_height,
-    color: xlsx_active_border,
-  })
-  ReadOnlyArray::from_array(items)
-}
-
-///|
-/// Converts a cell selection into volatile `OverlayItem`s in screen-space
-/// viewport coordinates. Do not pass the result to
-/// `XlsxWindowProjector::project_*`, which expects document-space overlays and
-/// applies `viewport` itself.
-pub fn SheetSelection::to_overlays_for_viewport(
-  self : SheetSelection,
-  spec : SheetViewSpec,
-  viewport : @scene.ViewportSpec,
-) -> ReadOnlyArray[@scene.OverlayItem] {
-  let doc_items = self.to_overlays(spec)
-  let out : Array[@scene.OverlayItem] = Array(capacity=doc_items.length())
-  for item in doc_items {
-    out.push(item.transform_by_viewport(viewport))
-  }
-  ReadOnlyArray::from_array(out)
-}
-
-///|
 /// Stateful windowed worksheet projector emitting WOSC v2 deltas.
 pub struct XlsxWindowProjector {
   spec : SheetViewSpec
   mut prev_window : @scene.WindowedScene?
+  priv mut prev_overlays : ReadOnlyArray[@scene.OverlayItem]
+  priv mut published_key : PublishedWindowKey?
   mut generation : UInt64
   mut last_visited_cells : Int32
   mut last_visited_tiles : Int32
+  mut last_shape_calls : Int32
+  mut last_built_content_nodes : Int32
   mut last_visible_rows : (Int32, Int32)
   mut last_visible_cols : (Int32, Int32)
 }
@@ -178,9 +67,13 @@ pub fn XlsxWindowProjector::new(
   {
     spec,
     prev_window: None,
+    prev_overlays: [],
+    published_key: None,
     generation: 0UL,
     last_visited_cells: 0,
     last_visited_tiles: 0,
+    last_shape_calls: 0,
+    last_built_content_nodes: 0,
     last_visible_rows: (0, -1),
     last_visible_cols: (0, -1),
   }
@@ -208,6 +101,20 @@ pub fn XlsxWindowProjector::last_visited_tiles(
 }
 
 ///|
+pub fn XlsxWindowProjector::last_shape_calls(
+  self : XlsxWindowProjector,
+) -> Int32 {
+  self.last_shape_calls
+}
+
+///|
+pub fn XlsxWindowProjector::last_built_content_nodes(
+  self : XlsxWindowProjector,
+) -> Int32 {
+  self.last_built_content_nodes
+}
+
+///|
 pub fn XlsxWindowProjector::last_visible_rows(
   self : XlsxWindowProjector,
 ) -> (Int32, Int32) {
@@ -224,9 +131,13 @@ pub fn XlsxWindowProjector::last_visible_cols(
 ///|
 pub fn XlsxWindowProjector::reset(self : XlsxWindowProjector) -> Unit {
   self.prev_window = None
+  self.prev_overlays = []
+  self.published_key = None
   self.generation = 0UL
   self.last_visited_cells = 0
   self.last_visited_tiles = 0
+  self.last_shape_calls = 0
+  self.last_built_content_nodes = 0
   self.last_visible_rows = (0, -1)
   self.last_visible_cols = (0, -1)
 }
@@ -316,32 +227,12 @@ fn format_cell_value(value : @store.CellValue) -> String {
 }
 
 ///|
-fn resolve_display_value(
-  rec : @store.CellRecord,
-  calc : @formula.CalcWorkbook?,
-  sheet_name : String,
-) -> @store.CellValue {
-  match calc {
-    Some(wb) =>
-      if rec.formula is Some(_) {
-        let v = wb.get_value(sheet_name, rec.coord)
-        if !(v is Empty) {
-          v
-        } else {
-          rec.value
-        }
-      } else {
-        rec.value
-      }
-    None => rec.value
-  }
-}
-
-///|
 fn add_tile_node(
   bucket : Map[UInt64, Array[@scene.DrawNode]],
   node : @scene.DrawNode,
+  stats : BuildStats,
 ) -> Unit {
+  stats.built_content_nodes += 1
   match bucket.get(node.region_id) {
     Some(list) => list.push(node)
     None => bucket[node.region_id] = [node]
@@ -375,6 +266,9 @@ fn emit_cell_text_nodes(
   font_env : @fonts.LayoutFontEnv,
   tile_nodes : Map[UInt64, Array[@scene.DrawNode]],
   tile_resources : Map[UInt64, Map[@scene.ResourceRef, Bool]],
+  used_faces_map : Map[@fonts.FontFaceRef, Bool],
+  missed_cps_map : Map[UInt32, Bool],
+  stats : BuildStats,
 ) -> Result[Unit, String] {
   if text.is_empty() {
     return Ok(())
@@ -382,6 +276,7 @@ fn emit_cell_text_nodes(
   let tile_r = (row - 1) / spec.region_rows.max(1)
   let tile_c = (col - 1) / spec.region_cols.max(1)
   let region_id = tile_region_id(tile_r, tile_c)
+  stats.shape_calls += 1
   let shaped = @text.shape_and_break_paragraph(
     text,
     spec.text_style,
@@ -389,6 +284,12 @@ fn emit_cell_text_nodes(
     font_env,
   ) catch {
     err => return Err("shape_failed: \{Repr(err)}")
+  }
+  for fref in shaped.used_faces {
+    used_faces_map[fref] = true
+  }
+  for cp in shaped.missed_codepoints {
+    missed_cps_map[cp] = true
   }
   let cell_x = (col - 1).to_double() * spec.default_col_width + 2.0
   let cell_y = (row - 1).to_double() * spec.default_row_height + 2.0
@@ -426,29 +327,33 @@ fn emit_cell_text_nodes(
       }
       let res_ref = @scene.ResourceRef::new(face_id, face_ver, @scene.FontFace)
       add_tile_resource(tile_resources, region_id, res_ref)
-      add_tile_node(tile_nodes, {
-        id: make_cell_node_id(6UL, row, col, sub),
-        region_id,
-        spatial_id: 1U,
-        clip_id: 0U,
-        style_id: 0U,
-        z_order: 10,
-        bounds: {
-          x: min_x,
-          y: cur_y,
-          w: (max_x - min_x).max(0.0),
-          h: line.height.max(1.0),
+      add_tile_node(
+        tile_nodes,
+        {
+          id: make_cell_node_id(6UL, row, col, sub),
+          region_id,
+          spatial_id: 1U,
+          clip_id: 0U,
+          style_id: 0U,
+          z_order: 10,
+          bounds: {
+            x: min_x,
+            y: cur_y,
+            w: (max_x - min_x).max(0.0),
+            h: line.height.max(1.0),
+          },
+          resource_refs: [res_ref],
+          op: @scene.Glyphs(
+            face_id~,
+            face_ver~,
+            font_size~,
+            color=xlsx_text_color,
+            integer_snap=true,
+            glyphs=ReadOnlyArray::from_array(run),
+          ),
         },
-        resource_refs: [res_ref],
-        op: @scene.Glyphs(
-          face_id~,
-          face_ver~,
-          font_size~,
-          color=xlsx_text_color,
-          integer_snap=true,
-          glyphs=ReadOnlyArray::from_array(run),
-        ),
-      })
+        stats,
+      )
       sub += 1
     }
     cur_y += line.height
@@ -459,20 +364,27 @@ fn emit_cell_text_nodes(
 ///|
 fn build_xlsx_window_core(
   spec : SheetViewSpec,
+  view : @formula.EffectiveSheetView,
   viewport : @scene.ViewportSpec,
   font_env : @fonts.LayoutFontEnv,
-  merges : ReadOnlyArray[@store.MergeRange],
-  calc : @formula.CalcWorkbook?,
-  sheet_name : String,
   overlays : ReadOnlyArray[@scene.OverlayItem],
   budget : @scene.WindowBudget,
-  visit_cells : (Int32, Int32, Int32, Int32, (@store.CellRecord) -> Unit) -> Unit,
 ) -> Result[
-  (@scene.WindowedScene, Int32, Int32, (Int32, Int32), (Int32, Int32)),
+  (
+    @scene.WindowedScene,
+    FontEnvSignature,
+    WindowBudgetFootprint,
+    BuildStats,
+    (Int32, Int32),
+    (Int32, Int32),
+  ),
   String,
 ] {
   if !viewport.is_valid() {
     return Err("invalid_viewport")
+  }
+  if !view.is_fresh() {
+    return Err("stale_effective_sheet_view")
   }
   let rect = viewport.prefetch_rect()
   let (r1, r2) = visible_span(
@@ -491,8 +403,9 @@ fn build_xlsx_window_core(
   spatials[1U] = viewport.to_spatial_matrix()
   let tile_nodes : Map[UInt64, Array[@scene.DrawNode]] = Map([])
   let tile_resources : Map[UInt64, Map[@scene.ResourceRef, Bool]] = Map([])
-  let mut visited_tiles = 0
-  let mut visited_cells = 0
+  let used_faces_map : Map[@fonts.FontFaceRef, Bool] = Map([])
+  let missed_cps_map : Map[UInt32, Bool] = Map([])
+  let stats = BuildStats::new()
   if r1 <= r2 && c1 <= c2 {
     let reg_r = spec.region_rows.max(1)
     let reg_c = spec.region_cols.max(1)
@@ -502,7 +415,7 @@ fn build_xlsx_window_core(
     let tc_hi = (c2 - 1) / reg_c
     for tr in tr_lo..<=tr_hi {
       for tc in tc_lo..<=tc_hi {
-        visited_tiles += 1
+        stats.visited_tiles += 1
         let region_id = tile_region_id(tr, tc)
         let row_start = tr * reg_r + 1
         let row_end = ((tr + 1) * reg_r).min(spec.max_rows)
@@ -513,69 +426,82 @@ fn build_xlsx_window_core(
         let w = (col_end - col_start + 1).to_double() * spec.default_col_width
         let h = (row_end - row_start + 1).to_double() * spec.default_row_height
         let tile_rect : @scene.Rect = { x: x0, y: y0, w, h, }
-        add_tile_node(tile_nodes, {
-          id: make_tile_node_id(1UL, tr, tc, 0),
-          region_id,
-          spatial_id: 1U,
-          clip_id: 0U,
-          style_id: 0U,
-          z_order: 0,
-          bounds: tile_rect,
-          resource_refs: [],
-          op: @scene.FillRect(rect=tile_rect, color=xlsx_cell_bg),
-        })
-        let mut h_idx = 0
-        for row in row_start..<=row_end {
-          let gy = row.to_double() * spec.default_row_height
-          add_tile_node(tile_nodes, {
-            id: make_tile_node_id(2UL, tr, tc, h_idx),
+        add_tile_node(
+          tile_nodes,
+          {
+            id: make_tile_node_id(1UL, tr, tc, 0),
             region_id,
             spatial_id: 1U,
             clip_id: 0U,
             style_id: 0U,
-            z_order: 1,
-            bounds: { x: x0, y: gy, w, h: 1.0, },
+            z_order: 0,
+            bounds: tile_rect,
             resource_refs: [],
-            op: @scene.TextRule(
-              x0~,
-              y0=gy,
-              x1=x0 + w,
-              y1=gy,
-              thickness=0.5,
-              color=xlsx_grid_color,
-              integer_snap=true,
-            ),
-          })
+            op: @scene.FillRect(rect=tile_rect, color=xlsx_cell_bg),
+          },
+          stats,
+        )
+        let mut h_idx = 0
+        for row in row_start..<=row_end {
+          let gy = row.to_double() * spec.default_row_height
+          add_tile_node(
+            tile_nodes,
+            {
+              id: make_tile_node_id(2UL, tr, tc, h_idx),
+              region_id,
+              spatial_id: 1U,
+              clip_id: 0U,
+              style_id: 0U,
+              z_order: 1,
+              bounds: { x: x0, y: gy, w, h: 1.0, },
+              resource_refs: [],
+              op: @scene.TextRule(
+                x0~,
+                y0=gy,
+                x1=x0 + w,
+                y1=gy,
+                thickness=0.5,
+                color=xlsx_grid_color,
+                integer_snap=true,
+              ),
+            },
+            stats,
+          )
           h_idx += 1
         }
         let mut v_idx = 0
         for col in col_start..<=col_end {
           let gx = col.to_double() * spec.default_col_width
-          add_tile_node(tile_nodes, {
-            id: make_tile_node_id(3UL, tr, tc, v_idx),
-            region_id,
-            spatial_id: 1U,
-            clip_id: 0U,
-            style_id: 0U,
-            z_order: 1,
-            bounds: { x: gx, y: y0, w: 1.0, h, },
-            resource_refs: [],
-            op: @scene.TextRule(
-              x0=gx,
-              y0~,
-              x1=gx,
-              y1=y0 + h,
-              thickness=0.5,
-              color=xlsx_grid_color,
-              integer_snap=true,
-            ),
-          })
+          add_tile_node(
+            tile_nodes,
+            {
+              id: make_tile_node_id(3UL, tr, tc, v_idx),
+              region_id,
+              spatial_id: 1U,
+              clip_id: 0U,
+              style_id: 0U,
+              z_order: 1,
+              bounds: { x: gx, y: y0, w: 1.0, h, },
+              resource_refs: [],
+              op: @scene.TextRule(
+                x0=gx,
+                y0~,
+                x1=gx,
+                y1=y0 + h,
+                thickness=0.5,
+                color=xlsx_grid_color,
+                integer_snap=true,
+              ),
+            },
+            stats,
+          )
           v_idx += 1
         }
       }
     }
     let merge_master_size : Map[@store.CellCoord, (Double, Double)] = Map([])
     let active_merges : Array[@store.MergeRange] = []
+    let merges = view.merge_ranges()
     for mr in merges {
       if mr.end.row >= r1 &&
         mr.start.row <= r2 &&
@@ -596,44 +522,54 @@ fn build_xlsx_window_core(
         let tile_r = (mr.start.row - 1) / reg_r
         let tile_c = (mr.start.col - 1) / reg_c
         let region_id = tile_region_id(tile_r, tile_c)
-        add_tile_node(tile_nodes, {
-          id: make_cell_node_id(4UL, mr.start.row, mr.start.col, 0),
-          region_id,
-          spatial_id: 1U,
-          clip_id: 0U,
-          style_id: 0U,
-          z_order: 2,
-          bounds: mrect,
-          resource_refs: [],
-          op: @scene.FillRect(rect=mrect, color=xlsx_merge_bg),
-        })
-        add_tile_node(tile_nodes, {
-          id: make_cell_node_id(5UL, mr.start.row, mr.start.col, 0),
-          region_id,
-          spatial_id: 1U,
-          clip_id: 0U,
-          style_id: 0U,
-          z_order: 3,
-          bounds: mrect,
-          resource_refs: [],
-          op: @scene.StrokeRect(
-            rect=mrect,
-            stroke_w=1.0,
-            color=xlsx_merge_border,
-            raster_mode=@scene.Integer,
-          ),
-        })
+        add_tile_node(
+          tile_nodes,
+          {
+            id: make_cell_node_id(4UL, mr.start.row, mr.start.col, 0),
+            region_id,
+            spatial_id: 1U,
+            clip_id: 0U,
+            style_id: 0U,
+            z_order: 2,
+            bounds: mrect,
+            resource_refs: [],
+            op: @scene.FillRect(rect=mrect, color=xlsx_merge_bg),
+          },
+          stats,
+        )
+        add_tile_node(
+          tile_nodes,
+          {
+            id: make_cell_node_id(5UL, mr.start.row, mr.start.col, 0),
+            region_id,
+            spatial_id: 1U,
+            clip_id: 0U,
+            style_id: 0U,
+            z_order: 3,
+            bounds: mrect,
+            resource_refs: [],
+            op: @scene.StrokeRect(
+              rect=mrect,
+              stroke_w=1.0,
+              color=xlsx_merge_border,
+              raster_mode=@scene.Integer,
+            ),
+          },
+          stats,
+        )
       }
     }
-    let collected : Array[@store.CellRecord] = []
-    visit_cells(r1, c1, r2, c2, rec => {
-      visited_cells += 1
-      collected.push(rec)
-    })
-    for rec in collected {
+    let collected : Array[@formula.EffectiveCell] = []
+    view.for_each_range(r1, c1, r2, c2, cell => {
+      stats.visited_cells += 1
+      collected.push(cell)
+    }) catch {
+      _ => return Err("stale_effective_sheet_view")
+    }
+    for cell in collected {
       let mut covered_non_master = false
       for mr in active_merges {
-        if mr.contains_non_master(rec.coord) {
+        if mr.contains_non_master(cell.coord) {
           covered_non_master = true
           break
         }
@@ -641,26 +577,28 @@ fn build_xlsx_window_core(
       if covered_non_master {
         continue
       }
-      let display_val = resolve_display_value(rec, calc, sheet_name)
-      let text = format_cell_value(display_val)
+      let text = format_cell_value(cell.value)
       if text.is_empty() {
         continue
       }
-      let (cell_w, cell_h) = match merge_master_size.get(rec.coord) {
+      let (cell_w, cell_h) = match merge_master_size.get(cell.coord) {
         Some(sz) => sz
         None => (spec.default_col_width, spec.default_row_height)
       }
       match
         emit_cell_text_nodes(
           spec,
-          rec.coord.row,
-          rec.coord.col,
+          cell.coord.row,
+          cell.coord.col,
           text,
           cell_w,
           cell_h,
           font_env,
           tile_nodes,
           tile_resources,
+          used_faces_map,
+          missed_cps_map,
+          stats,
         ) {
         Err(e) => return Err(e)
         Ok(_) => ()
@@ -669,6 +607,10 @@ fn build_xlsx_window_core(
   }
   let all_nodes : Map[UInt64, @scene.DrawNode] = Map([])
   let window_resources : Map[@scene.ResourceRef, Bool] = Map([])
+  let mut max_tile_region_id = 0UL
+  let mut max_tile_nodes = 0
+  let mut max_tile_resources = 0
+  let mut max_tile_bytes = 0
   let mut tile_error : String? = None
   tile_nodes.each((region_id, list) => {
     if tile_error is Some(_) {
@@ -681,6 +623,22 @@ fn build_xlsx_window_core(
     let res_count = match tile_resources.get(region_id) {
       Some(set) => set.length()
       None => 0
+    }
+    if list.length() > max_tile_nodes {
+      max_tile_nodes = list.length()
+      max_tile_region_id = region_id
+    }
+    if res_count > max_tile_resources {
+      max_tile_resources = res_count
+      if max_tile_region_id == 0UL {
+        max_tile_region_id = region_id
+      }
+    }
+    if tile_bytes > max_tile_bytes {
+      max_tile_bytes = tile_bytes
+      if max_tile_region_id == 0UL {
+        max_tile_region_id = region_id
+      }
     }
     if (
         budget.max_resident_nodes > 0 &&
@@ -739,49 +697,132 @@ fn build_xlsx_window_core(
       "window_over_budget: bytes=\{window.estimated_bytes}/\{budget.max_resident_bytes}",
     )
   }
-  Ok((window, visited_cells, visited_tiles, (r1, r2), (c1, c2)))
+  let font_sig = build_font_env_signature(
+    font_env,
+    spec.text_style,
+    used_faces_map,
+    missed_cps_map,
+  )
+  let footprint = WindowBudgetFootprint::{
+    max_tile_region_id,
+    max_tile_nodes,
+    max_tile_resources,
+    max_tile_bytes,
+    total_nodes: window.nodes.length(),
+    total_resources: window_resources.length(),
+    total_bytes: window.estimated_bytes,
+  }
+  Ok((window, font_sig, footprint, stats, (r1, r2), (c1, c2)))
 }
 
 ///|
-fn XlsxWindowProjector::commit_window(
+fn calc_version_of(calc : @formula.CalcWorkbook?) -> UInt64 {
+  match calc {
+    Some(wb) => wb.read_epoch()
+    None => 0UL
+  }
+}
+
+///|
+fn XlsxWindowProjector::project_effective_with_cache(
   self : XlsxWindowProjector,
-  next_window : @scene.WindowedScene,
-  visited_cells : Int32,
-  visited_tiles : Int32,
-  vis_rows : (Int32, Int32),
-  vis_cols : (Int32, Int32),
-  doc_version : UInt64,
+  view : @formula.EffectiveSheetView,
+  viewport : @scene.ViewportSpec,
+  font_env : @fonts.LayoutFontEnv,
+  overlays : ReadOnlyArray[@scene.OverlayItem],
   budget : @scene.WindowBudget,
 ) -> Result[@scene.SceneFrame, String] {
-  let next_gen = self.generation + 1UL
-  let frame = match self.prev_window {
-    None => next_window.to_reset_frame(generation=next_gen, doc_version~)
-    Some(prev) =>
-      @scene.diff_windowed_scene(
-        prev,
-        next_window,
-        doc_version~,
-        base_generation=self.generation,
-        target_generation=next_gen,
-      )
+  if !view.is_fresh() {
+    return Err("stale_effective_sheet_view")
   }
-  if budget.max_ops_per_frame > 0 &&
-    frame.ops().length() > budget.max_ops_per_frame {
-    return Err(
-      "ops_per_frame_over_budget: ops=\{frame.ops().length()}/\{budget.max_ops_per_frame}",
+  if self.prev_window is Some(_) &&
+    self.published_key is Some(key) &&
+    key.matches_request(view, viewport, self.spec.text_style, font_env) {
+    return self.project_overlays_only(
+      overlays,
+      doc_version=view.content_version(),
+      budget~,
     )
   }
-  self.last_visited_cells = visited_cells
-  self.last_visited_tiles = visited_tiles
-  self.last_visible_rows = vis_rows
-  self.last_visible_cols = vis_cols
-  self.prev_window = Some(next_window)
-  self.generation = next_gen
-  Ok(frame)
+  let (next_window, font_sig, footprint, stats, vis_r, vis_c) = match
+    build_xlsx_window_core(
+      self.spec,
+      view,
+      viewport,
+      font_env,
+      overlays,
+      budget,
+    ) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  let next_key = PublishedWindowKey::{
+    source_view: view,
+    sheet_name: view.sheet_name(),
+    content_version: view.content_version(),
+    calc_version: view.calc_version(),
+    is_stale_manual: view.is_stale_manual(),
+    viewport,
+    merge_ranges: view.merge_ranges(),
+    font_sig,
+    footprint,
+  }
+  self.commit_window(
+    next_window,
+    next_key,
+    stats,
+    vis_r,
+    vis_c,
+    view.content_version(),
+    budget,
+  )
 }
 
 ///|
-/// Incrementally projects visible cells of `grid` via `LiveSpanCursor::for_each_range`.
+/// Primary incremental projection entry point consuming an authoritative
+/// `@formula.EffectiveSheetView` (merges physical cells, formula values, and spills).
+pub fn XlsxWindowProjector::project_effective_window(
+  self : XlsxWindowProjector,
+  view : @formula.EffectiveSheetView,
+  viewport : @scene.ViewportSpec,
+  font_env : @fonts.LayoutFontEnv,
+  overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
+  budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
+) -> Result[@scene.SceneFrame, String] {
+  self.project_effective_with_cache(view, viewport, font_env, overlays, budget)
+}
+
+///|
+/// Primary stateless full projection entry point consuming an authoritative
+/// `@formula.EffectiveSheetView` for parity verification.
+pub fn XlsxWindowProjector::project_effective_full_window(
+  self : XlsxWindowProjector,
+  view : @formula.EffectiveSheetView,
+  viewport : @scene.ViewportSpec,
+  font_env : @fonts.LayoutFontEnv,
+  overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
+  budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
+) -> Result[@scene.SceneFrame, String] {
+  if !view.is_fresh() {
+    return Err("stale_effective_sheet_view")
+  }
+  let (window, _, _, _, _, _) = match
+    build_xlsx_window_core(
+      self.spec,
+      view,
+      viewport,
+      font_env,
+      overlays,
+      budget,
+    ) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  Ok(window.to_reset_frame(generation=1UL, doc_version=view.content_version()))
+}
+
+///|
+/// Incrementally projects visible cells of `grid` via `EffectiveSheetView`.
 pub fn XlsxWindowProjector::project_grid_window(
   self : XlsxWindowProjector,
   grid : @store.SheetGrid,
@@ -793,32 +834,18 @@ pub fn XlsxWindowProjector::project_grid_window(
   overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
   budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
 ) -> Result[@scene.SceneFrame, String] {
-  let (next_window, cells, tiles, vis_r, vis_c) = match
-    build_xlsx_window_core(
-      self.spec,
-      viewport,
-      font_env,
-      grid.merge_ranges,
-      calc,
-      sheet_name,
-      overlays,
-      budget,
-      (r1, c1, r2, c2, emit) => {
-        @store.LiveSpanCursor::for_each_range(grid, r1, c1, r2, c2, cell => {
-          emit(cell.record)
-        })
-      },
-    ) {
-    Err(e) => return Err(e)
-    Ok(v) => v
-  }
-  self.commit_window(
-    next_window, cells, tiles, vis_r, vis_c, doc_version, budget,
+  let view = @formula.EffectiveSheetView::from_grid(
+    sheet_name,
+    grid,
+    calc~,
+    content_version=doc_version,
+    calc_version=calc_version_of(calc),
   )
+  self.project_effective_with_cache(view, viewport, font_env, overlays, budget)
 }
 
 ///|
-/// Stateless full projection of `grid`'s visible window for parity verification.
+/// Stateless full projection of `grid`'s visible window via `EffectiveSheetView`.
 pub fn XlsxWindowProjector::project_grid_full_window(
   self : XlsxWindowProjector,
   grid : @store.SheetGrid,
@@ -830,58 +857,24 @@ pub fn XlsxWindowProjector::project_grid_full_window(
   overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
   budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
 ) -> Result[@scene.SceneFrame, String] {
-  let (window, _, _, _, _) = match
-    build_xlsx_window_core(
-      self.spec,
-      viewport,
-      font_env,
-      grid.merge_ranges,
-      calc,
-      sheet_name,
-      overlays,
-      budget,
-      (r1, c1, r2, c2, emit) => {
-        @store.LiveSpanCursor::for_each_range(grid, r1, c1, r2, c2, cell => {
-          emit(cell.record)
-        })
-      },
-    ) {
-    Err(e) => return Err(e)
-    Ok(v) => v
-  }
-  Ok(window.to_reset_frame(generation=1UL, doc_version~))
+  let view = @formula.EffectiveSheetView::from_grid(
+    sheet_name,
+    grid,
+    calc~,
+    content_version=doc_version,
+    calc_version=calc_version_of(calc),
+  )
+  self.project_effective_full_window(
+    view,
+    viewport,
+    font_env,
+    overlays~,
+    budget~,
+  )
 }
 
 ///|
-fn visit_sheet_window(
-  sheet : @store.SheetState,
-  r1 : Int32,
-  c1 : Int32,
-  r2 : Int32,
-  c2 : Int32,
-  emit : (@store.CellRecord) -> Unit,
-) -> Unit {
-  match sheet.structural_grid_opt() {
-    Some(grid) =>
-      @store.LiveSpanCursor::for_each_range(grid, r1, c1, r2, c2, cell => {
-        emit(cell.record)
-      })
-    None =>
-      for row in r1..<=r2 {
-        for col in c1..<=c2 {
-          let coord = @store.CellCoord::new(row~, col~) catch { _ => continue }
-          match sheet.cell(coord) {
-            Some(rec) => emit(rec)
-            None => ()
-          }
-        }
-      }
-  }
-}
-
-///|
-/// Incrementally projects visible cells of `sheet`, using `LiveSpanCursor` when
-/// structurally materialized and O(visible cells) coordinate lookups otherwise.
+/// Incrementally projects visible cells of `sheet` via `EffectiveSheetView`.
 pub fn XlsxWindowProjector::project_window(
   self : XlsxWindowProjector,
   sheet : @store.SheetState,
@@ -892,28 +885,17 @@ pub fn XlsxWindowProjector::project_window(
   overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
   budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
 ) -> Result[@scene.SceneFrame, String] {
-  let (next_window, cells, tiles, vis_r, vis_c) = match
-    build_xlsx_window_core(
-      self.spec,
-      viewport,
-      font_env,
-      sheet.merge_ranges(),
-      calc,
-      sheet.name,
-      overlays,
-      budget,
-      (r1, c1, r2, c2, emit) => visit_sheet_window(sheet, r1, c1, r2, c2, emit),
-    ) {
-    Err(e) => return Err(e)
-    Ok(v) => v
-  }
-  self.commit_window(
-    next_window, cells, tiles, vis_r, vis_c, doc_version, budget,
+  let view = @formula.EffectiveSheetView::from_sheet(
+    sheet,
+    calc~,
+    content_version=doc_version,
+    calc_version=calc_version_of(calc),
   )
+  self.project_effective_with_cache(view, viewport, font_env, overlays, budget)
 }
 
 ///|
-/// Stateless full projection of `sheet`'s visible window for parity verification.
+/// Stateless full projection of `sheet`'s visible window via `EffectiveSheetView`.
 pub fn XlsxWindowProjector::project_full_window(
   self : XlsxWindowProjector,
   sheet : @store.SheetState,
@@ -924,20 +906,17 @@ pub fn XlsxWindowProjector::project_full_window(
   overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
   budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
 ) -> Result[@scene.SceneFrame, String] {
-  let (window, _, _, _, _) = match
-    build_xlsx_window_core(
-      self.spec,
-      viewport,
-      font_env,
-      sheet.merge_ranges(),
-      calc,
-      sheet.name,
-      overlays,
-      budget,
-      (r1, c1, r2, c2, emit) => visit_sheet_window(sheet, r1, c1, r2, c2, emit),
-    ) {
-    Err(e) => return Err(e)
-    Ok(v) => v
-  }
-  Ok(window.to_reset_frame(generation=1UL, doc_version~))
+  let view = @formula.EffectiveSheetView::from_sheet(
+    sheet,
+    calc~,
+    content_version=doc_version,
+    calc_version=calc_version_of(calc),
+  )
+  self.project_effective_full_window(
+    view,
+    viewport,
+    font_env,
+    overlays~,
+    budget~,
+  )
 }

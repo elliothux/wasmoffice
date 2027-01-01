@@ -1,19 +1,22 @@
 {
   "name": "@wasmoffice/node",
   "version": "0.0.6",
-  "description": "Node.js native raster CLI adapter for wasmoffice.",
+  "description": "In-process Node.js Wasm CPU raster SDK for wasmoffice.",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "dependencies": {},
   "scripts": {
+    "build:wasm": "wasm-pack build ../../native/crates/wasmoffice-raster --target nodejs --release --out-dir \"$PWD/dist/wasm\" -- --no-default-features --features cpu,node-wasm",
+    "build:ts": "tsc --project tsconfig.build.json",
+    "build": "bun run build:wasm && bun run build:ts",
     "typecheck": "tsc --project tsconfig.json"
   }
 }

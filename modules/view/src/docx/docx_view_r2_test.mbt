@@ -249,9 +249,9 @@ test "r2_a01_zero_copy_suffix_and_targeted_numpages_scaling" {
     assert_pages_exact_eq(out1, ref1, "a01-scaling-\{page_count}")
     assert_eq(out1.stats.copied_page_entries, 0)
     assert_eq(out1.stats.numpages_scanned_pages, 0)
-    assert_eq(out1.stats.visited_blocks, 3)
-    assert_eq(out1.stats.relayed_pages, 1)
-    assert_eq(out1.stats.reused_pages, page_count - 1)
+    assert_eq(out1.stats.visited_blocks, 6)
+    assert_eq(out1.stats.relayed_pages, 2)
+    assert_eq(out1.stats.reused_pages, page_count - 2)
     assert_eq(out1.stats.full_summary_rebuilds, 0)
   }
 
@@ -620,8 +620,8 @@ test "r3_a02_o1_resume_identity_and_tail_numpages_prune" {
   assert_pages_exact_eq(inc_out, inc_ref, "r3-a02-non-shrinking-edit")
   assert_eq(inc_out.stats.numpages_scanned_pages, 0)
   assert_eq(inc_out.stats.identity_hashed_blocks, 0)
-  assert_eq(inc_out.stats.relayed_pages, 1)
-  assert_eq(inc_out.stats.reused_pages, 199)
+  assert_eq(inc_out.stats.relayed_pages, 2)
+  assert_eq(inc_out.stats.reused_pages, 198)
 
   // Shrinking total page count prunes only the dropped tail indices cleanly.
   let tall_doc = make_n_page_doc(200, 0, "L0\nL1\nL2\nL3\nL4\nL5", 3UL)

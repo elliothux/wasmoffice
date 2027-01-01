@@ -78,6 +78,8 @@ pub fn DocumentState::dirty_paragraph_count(Self) -> Int32
 pub fn DocumentState::dirty_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentState::extensions(Self) -> ExtensionSummary
 pub fn DocumentState::has_dirty_paragraphs(Self) -> Bool
+pub fn DocumentState::is_paragraph_dirty(Self, @base.NodeId) -> Bool
+pub fn DocumentState::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentState::layout_snapshot(Self) -> DocLayoutSnapshot?
 pub fn DocumentState::locate_paragraph(Self, @base.NodeId) -> Int32?
 pub fn DocumentState::new(paragraphs~ : Array[Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : ProtectionState, extensions? : ExtensionSummary, content_rev? : @base.ContentRevision, layout_snapshot? : DocLayoutSnapshot?) -> Self raise @base.CoreError

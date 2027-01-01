@@ -6,12 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use vello_common::color::AlphaColor;
 
 use crate::asset_store::{AssetBudget, AssetStats, AssetStore, RenderMetrics, SceneView};
-use crate::cpu_ops::clamp_pixel_bbox;
 use crate::cpu_renderer::render_region_cpu;
 use crate::error::RasterError;
 use crate::player_dirty::{
-    ShadowScene, apply_overlay_patches, apply_scene_delta_ops, compute_effective_transforms,
-    compute_overlay_dirty_rects, node_effective_dirty_rect, stage_overlay_patches,
+    ShadowScene, apply_overlay_patches, apply_scene_delta_ops, compute_effective_states,
+    compute_overlay_dirty_rects, node_effective_dirty_rect_with_style, stage_overlay_patches,
     validate_overlay_items,
 };
 pub use crate::player_dirty::{
@@ -19,6 +18,10 @@ pub use crate::player_dirty::{
 };
 pub(crate) use crate::player_dirty::{
     CommitStats, PendingCpuFrame, PendingCpuPixels, StagedContent, StagedFrame, StagedTables,
+};
+use crate::player_index::{
+    SceneIndex, can_use_local_delta, mark_rect_tiles, prepare_local_delta,
+    render_full_content_cpu, render_partial_tiles_cpu,
 };
 use crate::wosc::*;
 use crate::wosc_decode::decode_wosc_frame;
@@ -46,6 +49,7 @@ pub struct WindowedPlayer {
     styles: BTreeMap<u32, StyleSpec>,
     nodes: BTreeMap<u64, DrawNode>,
     overlays: Vec<OverlayItem>,
+    index: SceneIndex,
     presented_content_rgba: Vec<u8>,
     presented_rgba: Vec<u8>,
     pending: Option<PendingCpuFrame>,
@@ -71,6 +75,7 @@ impl WindowedPlayer {
             styles: BTreeMap::new(),
             nodes: BTreeMap::new(),
             overlays: Vec::new(),
+            index: SceneIndex::default(),
             presented_content_rgba: white.clone(),
             presented_rgba: white,
             pending: None,
@@ -131,17 +136,34 @@ impl WindowedPlayer {
         &self.presented_content_rgba
     }
 
+    pub fn pending_is_noop(&self) -> bool {
+        matches!(
+            self.pending.as_ref().map(|p| &p.pixels),
+            Some(PendingCpuPixels::NoOp)
+        )
+    }
+
     pub fn pending_rgba(&self) -> Option<&[u8]> {
         match self.pending.as_ref()?.pixels {
             PendingCpuPixels::Full { ref presented, .. } => Some(presented.as_slice()),
-            PendingCpuPixels::OverlayPatches(_) => None,
+            PendingCpuPixels::NoOp
+            | PendingCpuPixels::PartialTiles { .. }
+            | PendingCpuPixels::OverlayPatches(_) => None,
         }
     }
 
     pub fn pending_overlay_patches(&self) -> Option<&[OverlayPatch]> {
         match self.pending.as_ref()?.pixels {
             PendingCpuPixels::OverlayPatches(ref patches) => Some(patches.as_slice()),
-            PendingCpuPixels::Full { .. } => None,
+            PendingCpuPixels::PartialTiles {
+                ref content_tiles,
+                ref presented_patches,
+            } => Some(
+                presented_patches
+                    .as_deref()
+                    .unwrap_or(content_tiles.as_slice()),
+            ),
+            PendingCpuPixels::NoOp | PendingCpuPixels::Full { .. } => None,
         }
     }
 
@@ -177,6 +199,30 @@ impl WindowedPlayer {
         self.clear_color
     }
 
+    #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn split_for_gpu_local_delta(
+        &mut self,
+    ) -> (
+        &SceneIndex,
+        &BTreeMap<u32, Mat2D>,
+        &BTreeMap<u32, ClipSpec>,
+        &BTreeMap<u32, StyleSpec>,
+        &BTreeMap<u64, DrawNode>,
+        &[OverlayItem],
+        &mut AssetStore,
+    ) {
+        (
+            &self.index,
+            &self.spatials,
+            &self.clips,
+            &self.styles,
+            &self.nodes,
+            &self.overlays,
+            &mut self.assets,
+        )
+    }
+
     #[cfg(all(feature = "gpu", feature = "wasm", target_arch = "wasm32"))]
     pub(crate) fn snapshot_for_cold_redraw(&self) -> OwnedSceneSnapshot {
         let mut nodes: Vec<DrawNode> = self.nodes.values().cloned().collect();
@@ -194,23 +240,6 @@ impl WindowedPlayer {
         let tx = u32::from(self.width).div_ceil(u32::from(TILE_SIZE));
         let ty = u32::from(self.height).div_ceil(u32::from(TILE_SIZE));
         (tx, ty)
-    }
-
-    fn mark_rect_tiles(&self, rect: Rect, tiles: &mut BTreeSet<(u32, u32)>) {
-        let canvas = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
-        let Some([x, y, w, h]) = clamp_pixel_bbox(rect, canvas) else {
-            return;
-        };
-        let ts = u32::from(TILE_SIZE);
-        let tx0 = u32::from(x) / ts;
-        let ty0 = u32::from(y) / ts;
-        let tx1 = (u32::from(x) + u32::from(w) - 1) / ts;
-        let ty1 = (u32::from(y) + u32::from(h) - 1) / ts;
-        for ty in ty0..=ty1 {
-            for tx in tx0..=tx1 {
-                tiles.insert((tx, ty));
-            }
-        }
     }
 
     /// Decode, validate, stage, rasterize, and atomically commit a WOSC v2 frame.
@@ -271,6 +300,20 @@ impl WindowedPlayer {
         let (grid_w, grid_h) = self.total_tile_grid();
         let total_tiles = grid_w * grid_h;
 
+        // Empty Delta fast path: zero clones, scans, sorts, or pixel work; preserves overlays.
+        if !is_reset && frame.required_resources().is_empty() && frame.ops().is_empty() {
+            return Ok(StagedFrame {
+                target_gen,
+                doc_ver,
+                tables: StagedTables::NoOp,
+                dirty_tiles: BTreeSet::new(),
+                total_tiles,
+                full_dirty: false,
+                prepare_visited_nodes: 0,
+                dirty_sorted_nodes: 0,
+            });
+        }
+
         // Pure overlay-only Delta fast path: zero BTreeMap clones, zero node scans, zero sorts.
         if !is_reset
             && frame.required_resources().is_empty()
@@ -296,6 +339,31 @@ impl WindowedPlayer {
                 full_dirty: false,
                 prepare_visited_nodes: 0,
                 dirty_sorted_nodes: 0,
+            });
+        }
+
+        // Local-delta fast path: zero full-scene clones, sorts, or scans when no state ops exist.
+        if can_use_local_delta(self.index.state_op_count, is_reset, frame.ops()) {
+            let local = prepare_local_delta(
+                &self.nodes,
+                &self.spatials,
+                &self.clips,
+                &self.styles,
+                &self.index,
+                &self.assets,
+                self.width,
+                self.height,
+                frame,
+            )?;
+            return Ok(StagedFrame {
+                target_gen,
+                doc_ver,
+                tables: StagedTables::LocalDelta(Box::new(local.delta)),
+                dirty_tiles: local.dirty_tiles,
+                total_tiles,
+                full_dirty: false,
+                prepare_visited_nodes: local.prepare_visited_nodes,
+                dirty_sorted_nodes: local.dirty_sorted_nodes,
             });
         }
 
@@ -427,36 +495,30 @@ impl WindowedPlayer {
             {
                 full_dirty = true;
             } else {
-                let old_effective = compute_effective_transforms(&old_sorted, &self.spatials);
-                let new_effective = compute_effective_transforms(&new_sorted, &s_spatials);
-
+                let old_effective =
+                    compute_effective_states(&old_sorted, &self.spatials, &self.styles);
+                let new_effective = compute_effective_states(&new_sorted, &s_spatials, &s_styles);
                 for id in &changed_ids {
                     if let Some(old) = self.nodes.get(id) {
-                        let mat = old_effective.get(id).copied().unwrap_or_default();
-                        self.mark_rect_tiles(node_effective_dirty_rect(old, mat), &mut dirty_tiles);
+                        let (mat, st) = old_effective.get(id).copied().unwrap_or_default();
+                        mark_rect_tiles(node_effective_dirty_rect_with_style(old, mat, &st), self.width, self.height, &mut dirty_tiles);
                     }
                     if let Some(new) = s_nodes.get(id) {
-                        let mat = new_effective.get(id).copied().unwrap_or_default();
-                        self.mark_rect_tiles(node_effective_dirty_rect(new, mat), &mut dirty_tiles);
+                        let (mat, st) = new_effective.get(id).copied().unwrap_or_default();
+                        mark_rect_tiles(node_effective_dirty_rect_with_style(new, mat, &st), self.width, self.height, &mut dirty_tiles);
                     }
                 }
                 for (id, new_node) in &s_nodes {
                     if changed_ids.contains(id) {
                         continue;
                     }
-                    let om = old_effective.get(id).copied().unwrap_or_default();
-                    let nm = new_effective.get(id).copied().unwrap_or_default();
-                    if om != nm {
+                    let (om, os) = old_effective.get(id).copied().unwrap_or_default();
+                    let (nm, ns) = new_effective.get(id).copied().unwrap_or_default();
+                    if om != nm || os != ns {
                         if let Some(old_node) = self.nodes.get(id) {
-                            self.mark_rect_tiles(
-                                node_effective_dirty_rect(old_node, om),
-                                &mut dirty_tiles,
-                            );
+                            mark_rect_tiles(node_effective_dirty_rect_with_style(old_node, om, &os), self.width, self.height, &mut dirty_tiles);
                         }
-                        self.mark_rect_tiles(
-                            node_effective_dirty_rect(new_node, nm),
-                            &mut dirty_tiles,
-                        );
+                        mark_rect_tiles(node_effective_dirty_rect_with_style(new_node, nm, &ns), self.width, self.height, &mut dirty_tiles);
                     }
                 }
             }
@@ -487,6 +549,7 @@ impl WindowedPlayer {
                 new_sorted_ids,
                 active_refs,
                 active_glyphs,
+                frame_required_resources: frame.required_resources().to_vec(),
             })),
             dirty_tiles,
             total_tiles,
@@ -505,11 +568,21 @@ impl WindowedPlayer {
         let target_gen = staged.target_gen;
         let doc_ver = staged.doc_ver;
         let evicted_images = match staged.tables {
+            StagedTables::NoOp => {
+                self.assets.clear_staged_pins();
+                Vec::new()
+            }
             StagedTables::OverlayOnly(overlays) => {
                 self.overlays = overlays;
                 self.assets.clear_staged_pins();
                 Vec::new()
             }
+            StagedTables::LocalDelta(delta) => self.index.commit_local_delta(
+                *delta,
+                &mut self.nodes,
+                &mut self.overlays,
+                &mut self.assets,
+            ),
             StagedTables::Content(content) => {
                 let StagedContent {
                     viewport,
@@ -518,9 +591,10 @@ impl WindowedPlayer {
                     styles,
                     nodes,
                     overlays,
+                    new_sorted_ids,
                     active_refs,
                     active_glyphs,
-                    ..
+                    frame_required_resources,
                 } = *content;
                 self.viewport = viewport;
                 self.spatials = spatials;
@@ -528,6 +602,16 @@ impl WindowedPlayer {
                 self.styles = styles;
                 self.nodes = nodes;
                 self.overlays = overlays;
+                self.index.rebuild(
+                    &new_sorted_ids,
+                    &self.nodes,
+                    &self.spatials,
+                    &self.styles,
+                    &self.assets,
+                    self.width,
+                    self.height,
+                    &frame_required_resources,
+                );
                 self.assets
                     .reconcile_resident_resources(&active_refs, &active_glyphs)
             }
@@ -630,63 +714,47 @@ impl WindowedPlayer {
             }
         };
 
-        // Overlay-only fast path: patch ONLY dirty overlay rects (zero full-frame or table clone!).
-        if let StagedTables::OverlayOnly(ref next_overlays) = staged.tables {
-            if matches!(self.fault_hook, FaultHook::FailOnAlloc) {
-                return Err(RasterError::InjectedFault(
-                    "allocation fault on overlay".into(),
-                ));
+        // Empty Delta and overlay-only fast paths: zero full-frame or table clone.
+        let (pixels, commit) = match staged.tables {
+            StagedTables::NoOp => {
+                if matches!(self.fault_hook, FaultHook::FailOnAlloc) {
+                    return Err(RasterError::InjectedFault("allocation fault on empty delta".into()));
+                }
+                if matches!(self.fault_hook, FaultHook::FailOnCommit) {
+                    return Err(RasterError::InjectedFault("commit fault on empty delta".into()));
+                }
+                (Some(PendingCpuPixels::NoOp), CommitStats::zero(false))
             }
-            let rects = compute_overlay_dirty_rects(
-                &self.overlays,
-                next_overlays,
-                self.width,
-                self.height,
-            );
-            let (patches, stage_copied) =
-                stage_overlay_patches(&self.presented_content_rgba, self.width, &rects, next_overlays);
-            if matches!(self.fault_hook, FaultHook::FailOnCommit) {
-                return Err(RasterError::InjectedFault("commit fault on overlay".into()));
+            StagedTables::OverlayOnly(ref next_overlays) => {
+                if matches!(self.fault_hook, FaultHook::FailOnAlloc) {
+                    return Err(RasterError::InjectedFault("allocation fault on overlay".into()));
+                }
+                let rects = compute_overlay_dirty_rects(
+                    &self.overlays,
+                    next_overlays,
+                    self.width,
+                    self.height,
+                );
+                let (patches, stage_copied) = stage_overlay_patches(
+                    &self.presented_content_rgba,
+                    self.width,
+                    &rects,
+                    next_overlays,
+                );
+                if matches!(self.fault_hook, FaultHook::FailOnCommit) {
+                    return Err(RasterError::InjectedFault("commit fault on overlay".into()));
+                }
+                let mut c = CommitStats::zero(true);
+                c.copied_bytes = stage_copied.saturating_mul(2);
+                c.peak_staging_bytes = stage_copied;
+                c.peak_alloc_bytes = stage_copied;
+                (Some(PendingCpuPixels::OverlayPatches(patches)), c)
             }
-            let copied_bytes = stage_copied.saturating_mul(2);
-            let ready = StageRenderOutcome::Ready {
-                generation: staged.target_gen,
-                doc_version: staged.doc_ver,
-                resident_nodes: self.nodes.len(),
-                dirty_tiles: 0,
-                total_tiles: staged.total_tiles,
-                redrawn_pixels: 0,
-                gpu_redrawn_pixels: 0,
-                copied_bytes,
-                visited_nodes: 0,
-                sorted_nodes: 0,
-                prepare_visited_nodes: 0,
-                dirty_sorted_nodes: 0,
-                raster_visited_nodes: 0,
-                overlay_only: true,
-                peak_mask_bytes: 0,
-                peak_staging_bytes: stage_copied,
-                peak_alloc_bytes: stage_copied,
-            };
-            self.pending = Some(PendingCpuFrame {
-                staged,
-                pixels: PendingCpuPixels::OverlayPatches(patches),
-                commit: CommitStats {
-                    redrawn_pixels: 0,
-                    gpu_redrawn_pixels: 0,
-                    copied_bytes,
-                    visited_nodes: 0,
-                    sorted_nodes: 0,
-                    prepare_visited_nodes: 0,
-                    dirty_sorted_nodes: 0,
-                    raster_visited_nodes: 0,
-                    dirty_tiles: 0,
-                    overlay_only: true,
-                    peak_mask_bytes: 0,
-                    peak_staging_bytes: stage_copied,
-                    peak_alloc_bytes: stage_copied,
-                },
-            });
+            _ => (None, CommitStats::zero(false)),
+        };
+        if let Some(pixels) = pixels {
+            let ready = commit.to_ready(staged.target_gen, staged.doc_ver, self.nodes.len(), staged.total_tiles);
+            self.pending = Some(PendingCpuFrame { staged, pixels, commit });
             return Ok(ready);
         }
 
@@ -704,130 +772,96 @@ impl WindowedPlayer {
             return Err(RasterError::InjectedFault("staging allocation fault".into()));
         }
 
-        let StagedTables::Content(ref content) = staged.tables else {
-            unreachable!()
-        };
-        let StagedContent {
-            spatials,
-            clips,
-            styles,
-            nodes,
-            overlays,
-            new_sorted_ids,
-            ..
-        } = content.as_ref();
-        let sorted_nodes: Vec<&DrawNode> = new_sorted_ids
-            .iter()
-            .filter_map(|id| nodes.get(id))
-            .collect();
-        let view = SceneView {
-            spatials,
-            clips,
-            styles,
-            nodes: &sorted_nodes,
-        };
         let fault_region = match self.fault_hook {
             FaultHook::FailOnRegionDraw(r) => Some(r),
             _ => None,
         };
-
-        let full_len = self.presented_content_rgba.len();
-        let (mut staging_content, mut copied_bytes) = if staged.full_dirty {
-            (vec![0u8; full_len], 0u64)
-        } else {
-            (self.presented_content_rgba.clone(), full_len as u64)
-        };
-        let mut frame_metrics = RenderMetrics::default();
-        let mut redrawn_pixels = 0u64;
-        let stride = usize::from(self.width) * 4;
-
-        for &(tx, ty) in &staged.dirty_tiles {
-            let ox = (tx * u32::from(TILE_SIZE)) as u16;
-            let oy = (ty * u32::from(TILE_SIZE)) as u16;
-            let tw = u32::from(TILE_SIZE).min(u32::from(self.width - ox)) as u16;
-            let th = u32::from(TILE_SIZE).min(u32::from(self.height - oy)) as u16;
-            let (tile_rgba, tm) = render_region_cpu(
-                &view,
+        let fail_on_commit = matches!(self.fault_hook, FaultHook::FailOnCommit);
+        let rendered = if staged.full_dirty {
+            let StagedTables::Content(ref content) = staged.tables else {
+                unreachable!("full_dirty always uses StagedTables::Content")
+            };
+            render_full_content_cpu(
+                content,
+                &staged.dirty_tiles,
                 &mut self.assets,
-                ox,
-                oy,
-                tw,
-                th,
+                self.width,
+                self.height,
+                self.presented_content_rgba.len(),
                 self.clear_color,
                 fault_region,
-            )?;
-            frame_metrics.merge_from(&tm);
-            redrawn_pixels += u64::from(tw) * u64::from(th);
-
-            let tile_stride = usize::from(tw) * 4;
-            for row in 0..usize::from(th) {
-                let dst_off = (usize::from(oy) + row) * stride + usize::from(ox) * 4;
-                let src_off = row * tile_stride;
-                staging_content[dst_off..dst_off + tile_stride]
-                    .copy_from_slice(&tile_rgba[src_off..src_off + tile_stride]);
-            }
-            copied_bytes = copied_bytes.saturating_add(tile_rgba.len() as u64);
-        }
-
-        // Commit fault check right before storing candidate frame.
-        if matches!(self.fault_hook, FaultHook::FailOnCommit) {
-            return Err(RasterError::InjectedFault("atomic commit fault".into()));
-        }
-
-        let mut staging_presented = staging_content.clone();
-        copied_bytes = copied_bytes.saturating_add(full_len as u64);
-        composite_overlays(&mut staging_presented, self.width, self.height, overlays);
+                fail_on_commit,
+            )?
+        } else {
+            let (local_delta, full_content) = match staged.tables {
+                StagedTables::LocalDelta(ref d) => (Some(d.as_ref()), None),
+                StagedTables::Content(ref c) => (None, Some(c.as_ref())),
+                StagedTables::NoOp | StagedTables::OverlayOnly(_) => unreachable!(),
+            };
+            render_partial_tiles_cpu(
+                &self.index,
+                &self.spatials,
+                &self.clips,
+                &self.styles,
+                &self.nodes,
+                &self.overlays,
+                &self.presented_content_rgba,
+                local_delta,
+                full_content,
+                &staged.dirty_tiles,
+                &mut self.assets,
+                self.width,
+                self.height,
+                self.clear_color,
+                fault_region,
+                fail_on_commit,
+            )?
+        };
 
         let dirty_count = staged.dirty_tiles.len() as u32;
-        let resident_nodes = nodes.len();
         let prepare_visited_nodes = staged.prepare_visited_nodes;
         let dirty_sorted_nodes = staged.dirty_sorted_nodes;
-        let raster_visited_nodes = frame_metrics.visited_nodes;
+        // CPU LocalDelta uses pre-bucketed BTreeSets and a 4-way linear merge (zero sort_unstable).
+        let sorted_nodes = match staged.tables {
+            StagedTables::LocalDelta(_) | StagedTables::NoOp | StagedTables::OverlayOnly(_) => 0,
+            StagedTables::Content(_) => staged.dirty_sorted_nodes,
+        };
+        let raster_visited_nodes = rendered.raster_visited_nodes;
         let visited_nodes = prepare_visited_nodes.saturating_add(raster_visited_nodes);
-        let ready = StageRenderOutcome::Ready {
-            generation: staged.target_gen,
-            doc_version: staged.doc_ver,
-            resident_nodes,
-            dirty_tiles: dirty_count,
-            total_tiles: staged.total_tiles,
-            redrawn_pixels,
+        let commit = CommitStats {
+            redrawn_pixels: rendered.redrawn_pixels,
             gpu_redrawn_pixels: 0,
-            copied_bytes,
+            copied_bytes: rendered.copied_bytes,
             visited_nodes,
-            sorted_nodes: dirty_sorted_nodes,
+            sorted_nodes,
             prepare_visited_nodes,
             dirty_sorted_nodes,
             raster_visited_nodes,
+            dirty_tiles: dirty_count,
             overlay_only: false,
-            peak_mask_bytes: frame_metrics.peak_mask_bytes,
-            peak_staging_bytes: frame_metrics.peak_staging_bytes,
-            peak_alloc_bytes: frame_metrics.peak_alloc_bytes,
+            peak_mask_bytes: rendered.peak_mask_bytes,
+            peak_staging_bytes: rendered.peak_staging_bytes,
+            peak_alloc_bytes: rendered.peak_alloc_bytes,
         };
-        if let StagedTables::Content(ref content) = staged.tables {
-            self.assets
-                .set_staged_pins(&content.active_refs, &content.active_glyphs);
+        let ready = commit.to_ready(staged.target_gen, staged.doc_ver, rendered.resident_nodes, staged.total_tiles);
+        match staged.tables {
+            StagedTables::Content(ref content) => {
+                self.assets
+                    .set_staged_pins(&content.active_refs, &content.active_glyphs);
+            }
+            StagedTables::LocalDelta(ref delta) => {
+                self.assets.set_staged_pins_delta(
+                    &delta.added_refs,
+                    &delta.extra_pinned_refs,
+                    &delta.added_glyphs,
+                );
+            }
+            StagedTables::NoOp | StagedTables::OverlayOnly(_) => {}
         }
         self.pending = Some(PendingCpuFrame {
             staged,
-            pixels: PendingCpuPixels::Full {
-                content: staging_content,
-                presented: staging_presented,
-            },
-            commit: CommitStats {
-                redrawn_pixels,
-                gpu_redrawn_pixels: 0,
-                copied_bytes,
-                visited_nodes,
-                sorted_nodes: dirty_sorted_nodes,
-                prepare_visited_nodes,
-                dirty_sorted_nodes,
-                raster_visited_nodes,
-                dirty_tiles: dirty_count,
-                overlay_only: false,
-                peak_mask_bytes: frame_metrics.peak_mask_bytes,
-                peak_staging_bytes: frame_metrics.peak_staging_bytes,
-                peak_alloc_bytes: frame_metrics.peak_alloc_bytes,
-            },
+            pixels: rendered.pixels,
+            commit,
         });
         Ok(ready)
     }
@@ -850,9 +884,22 @@ impl WindowedPlayer {
             return Err(RasterError::InjectedFault("atomic commit fault".into()));
         }
         match pending.pixels {
+            PendingCpuPixels::NoOp => {}
             PendingCpuPixels::Full { content, presented } => {
                 self.presented_content_rgba = content;
                 self.presented_rgba = presented;
+            }
+            PendingCpuPixels::PartialTiles {
+                content_tiles,
+                presented_patches,
+            } => {
+                let _ = apply_overlay_patches(
+                    &mut self.presented_content_rgba,
+                    self.width,
+                    &content_tiles,
+                );
+                let target_patches = presented_patches.as_deref().unwrap_or(&content_tiles);
+                let _ = apply_overlay_patches(&mut self.presented_rgba, self.width, target_patches);
             }
             PendingCpuPixels::OverlayPatches(patches) => {
                 let _ = apply_overlay_patches(&mut self.presented_rgba, self.width, &patches);

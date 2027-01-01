@@ -47,6 +47,26 @@ pub fn FormulaRef::matches(
 }
 
 ///|
+/// Return a copy of this reference with explicit matches for `old_name` rewritten to `new_name`.
+pub fn FormulaRef::with_renamed_sheet(
+  self : FormulaRef,
+  old_name : String,
+  new_name : String,
+) -> FormulaRef {
+  match self {
+    Cell(sheet=Some(s), coord~) if eq_sheet_name(s, old_name) =>
+      Cell(sheet=Some(new_name), coord~)
+    Range(sheet=Some(s), start~, end~) if eq_sheet_name(s, old_name) =>
+      Range(sheet=Some(new_name), start~, end~)
+    Cols(sheet=Some(s), start_col~, end_col~) if eq_sheet_name(s, old_name) =>
+      Cols(sheet=Some(new_name), start_col~, end_col~)
+    Rows(sheet=Some(s), start_row~, end_row~) if eq_sheet_name(s, old_name) =>
+      Rows(sheet=Some(new_name), start_row~, end_row~)
+    _ => self
+  }
+}
+
+///|
 /// Immutable formula cell metadata preserving raw XML, cached value, and dependency summary.
 #derive(Debug, Eq)
 pub struct FormulaCell {
@@ -57,6 +77,38 @@ pub struct FormulaCell {
   conservative_volatile_or_unresolved : Bool
   formula_type : String?
   array_ref : String?
+}
+
+///|
+/// Return a copy of this formula metadata with explicit sheet references to `old_name`
+/// updated to `new_name`.
+pub fn FormulaCell::with_renamed_sheet(
+  self : FormulaCell,
+  old_name : String,
+  new_name : String,
+) -> FormulaCell {
+  let mut changed = false
+  let next_refs : Array[FormulaRef] = Array(capacity=self.refs.length())
+  for r in self.refs {
+    let nr = r.with_renamed_sheet(old_name, new_name)
+    if nr != r {
+      changed = true
+    }
+    next_refs.push(nr)
+  }
+  if !changed {
+    self
+  } else {
+    FormulaCell::{
+      expr: self.expr,
+      raw_f_xml: self.raw_f_xml,
+      cached_value: self.cached_value,
+      refs: ReadOnlyArray::from_array(next_refs),
+      conservative_volatile_or_unresolved: self.conservative_volatile_or_unresolved,
+      formula_type: self.formula_type,
+      array_ref: self.array_ref,
+    }
+  }
 }
 
 ///|

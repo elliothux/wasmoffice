@@ -517,6 +517,11 @@ fn chart_values_equal(
 }
 
 ///|
+
+///|
+/// Parse an A1 rectangle with coordinate bounds enforced by `CellCoord::parse_a1`.
+/// Callers must pass the returned bounds through `@formula.checked_rect_area` and
+/// `@formula.DynamicArrayBudget::check_area` before any allocation or iteration.
 fn parse_a1_rect(ref_str : String) -> (Int32, Int32, Int32, Int32)? {
   let trimmed = ref_str.trim().to_owned()
   if trimmed.is_empty() {

@@ -7,12 +7,16 @@ fn make_bytes(s : String) -> Bytes {
 }
 
 ///|
-fn open_test_session() -> (@base.DocumentId, @transaction.Session) raise @base.CoreError {
+fn open_test_session() -> (
+  @base.DocumentId,
+  @transaction.DomainSession[String, String],
+) raise @base.CoreError {
   let doc_id = @base.DocumentId::new(42UL)
-  let session = @transaction.Session::new(
+  let session : @transaction.DomainSession[String, String] = @transaction.DomainSession::new(
     doc_id~,
     origin_digest="sha256:fixture-origin",
-    initial_texts=["alpha", "beta"],
+    initial_state="alpha",
+    initial_state_digest="text:alpha",
   )
   (doc_id, session)
 }
@@ -29,49 +33,44 @@ fn test_budget() -> @base.Budget raise @base.CoreError {
 
 ///|
 fn edit_first_block(
-  session : @transaction.Session,
+  session : @transaction.DomainSession[String, String],
   text : String,
-) -> @transaction.Snapshot raise @base.CoreError {
-  let cur = session.snapshot()
-  let first = cur.get_block(0).unwrap()
+) -> @transaction.DomainSnapshot[String] raise @base.CoreError {
   let cancel = @base.CancellationToken::new()
-  let outcome = @transaction.commit_batch(
-    session,
-    [
-      @transaction.ReplaceText(
-        node_id=first.id,
-        offset=0,
-        length=first.payload.length(),
-        text~,
-      ),
-    ],
+  let outcome = session.commit(
     permissions=@base.PermissionSet::all(),
     budget=test_budget(),
     cancel~,
+    (_state, _crev, _usage, _tok) => {
+      @transaction.DomainDraft::new(
+        next_state=text,
+        change=text,
+        semantic_delta_digest="content:\{text}",
+        mutates_content=true,
+      )
+    },
   )
   outcome.snapshot()
 }
 
 ///|
 fn set_caret(
-  session : @transaction.Session,
+  session : @transaction.DomainSession[String, String],
   offset : Int32,
-) -> @transaction.Snapshot raise @base.CoreError {
-  let cur = session.snapshot()
-  let first = cur.get_block(0).unwrap()
-  let anchor = @transaction.TextAnchor::new(
-    node_id=first.id,
-    offset~,
-    affinity=@transaction.Before,
-    captured_rev=first.rev,
-  )
+) -> @transaction.DomainSnapshot[String] raise @base.CoreError {
   let cancel = @base.CancellationToken::new()
-  let outcome = @transaction.commit_batch(
-    session,
-    [@transaction.SetSelection(selection=@transaction.Selection::caret(anchor))],
+  let outcome = session.commit(
     permissions=@base.PermissionSet::all(),
     budget=test_budget(),
     cancel~,
+    (state, _crev, _usage, _tok) => {
+      @transaction.DomainDraft::new(
+        next_state=state,
+        change="sel:\{offset}",
+        semantic_delta_digest="selection:\{offset}",
+        mutates_content=false,
+      )
+    },
   )
   outcome.snapshot()
 }
@@ -398,8 +397,8 @@ test "selection-only change and undo accurately drive dirty state" {
     state_identity=sel1.state_identity(),
   )
   assert_true(coord.is_dirty())
-  let back_to_v1 = @transaction.undo(session).unwrap()
-  let back_to_sel0 = @transaction.undo(session).unwrap()
+  let back_to_v1 = session.undo().unwrap()
+  let back_to_sel0 = session.undo().unwrap()
   assert_eq(back_to_v1.content_revision(), v1.content_revision())
   coord.on_document_changed(
     version_id=back_to_sel0.version_id(),
@@ -409,7 +408,7 @@ test "selection-only change and undo accurately drive dirty state" {
   assert_false(coord.is_dirty())
 
   // Confirm V1; then undoing back to V0 makes doc dirty relative to confirmed V1.
-  let redone_v1 = @transaction.redo(session).unwrap()
+  let redone_v1 = session.redo().unwrap()
   coord.on_document_changed(
     version_id=redone_v1.version_id(),
     content_revision=redone_v1.content_revision(),
@@ -427,7 +426,7 @@ test "selection-only change and undo accurately drive dirty state" {
     @common.DirtyCleared,
   )
   assert_false(coord.is_dirty())
-  let undone_v0 = @transaction.undo(session).unwrap()
+  let undone_v0 = session.undo().unwrap()
   coord.on_document_changed(
     version_id=undone_v0.version_id(),
     content_revision=undone_v0.content_revision(),

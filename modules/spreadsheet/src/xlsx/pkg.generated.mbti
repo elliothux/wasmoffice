@@ -90,8 +90,58 @@ pub struct HydratedCalcWorkbook {
   chart_str_refs : ReadOnlyArray[ChartSeriesRef]
 }
 
+pub(all) enum XlsxCalcEditOp {
+  SetNumber(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Double)
+  SetString(sheet_name~ : String, coord~ : @store.CellCoord, value~ : String)
+  SetBool(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Bool)
+  ClearCell(sheet_name~ : String, coord~ : @store.CellCoord)
+  SetFormula(sheet_name~ : String, coord~ : @store.CellCoord, expr~ : String)
+  InsertRows(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  DeleteRows(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  MoveRows(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
+  MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+}
+
+type XlsxCalcEngine
+pub fn XlsxCalcEngine::calc_mode(Self) -> @formula.CalcMode
+pub fn XlsxCalcEngine::cell_value(Self, String, @store.CellCoord) -> @store.CellValue
+pub fn XlsxCalcEngine::chart_series_values(Self, String, Int32) -> ReadOnlyArray[@store.CellValue]
+pub fn XlsxCalcEngine::check_structural_capacity(Self, String, XlsxCalcStructuralOp) -> Unit raise @base.CoreError
+pub fn XlsxCalcEngine::check_unresolved_formula_guard(Self, @store.WorkbookState, String, @store.CellCoord?) -> Unit raise @base.CoreError
+pub fn XlsxCalcEngine::dirty_formula_coords(Self, String) -> Array[@store.CellCoord]
+pub fn XlsxCalcEngine::effective_sheet_view(Self, @store.SheetState, content_version~ : UInt64) -> @formula.EffectiveSheetView
+pub fn XlsxCalcEngine::formula_text(Self, String, @store.CellCoord) -> String?
+pub fn XlsxCalcEngine::has_dirty_outputs(Self) -> Bool
+pub fn XlsxCalcEngine::has_external_recalc_needed(Self) -> Bool
+pub fn XlsxCalcEngine::hydrate(XlsxContainer, @store.WorkbookState, mode? : @formula.CalcMode, from_baseline? : Bool, dynamic_array_budget? : @formula.DynamicArrayBudget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn XlsxCalcEngine::last_structural_metrics(Self) -> @formula.StructuralTransformMetrics
+pub fn XlsxCalcEngine::last_structural_visited_formulas(Self) -> Int32
+pub fn XlsxCalcEngine::recalculate(Self) -> @formula.CalcStats
+pub fn XlsxCalcEngine::save_with_calc(Self, XlsxContainer, @store.WorkbookState, cancel~ : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
+pub fn XlsxCalcEngine::set_calc_mode(Self, @formula.CalcMode) -> Bool
+pub fn XlsxCalcEngine::sync_clear_cell(Self, String, @store.CellCoord) -> Unit
+pub fn XlsxCalcEngine::sync_redo(Self, XlsxCalcEditOp, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_set_bool(Self, String, @store.CellCoord, Bool) -> Unit
+pub fn XlsxCalcEngine::sync_set_formula(Self, String, @store.CellCoord, String) -> Unit
+pub fn XlsxCalcEngine::sync_set_number(Self, String, @store.CellCoord, Double) -> Unit
+pub fn XlsxCalcEngine::sync_set_string(Self, String, @store.CellCoord, String) -> Unit
+pub fn XlsxCalcEngine::sync_structural_transform(Self, String, XlsxCalcStructuralOp, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_undo(Self, @store.WorkbookState, XlsxCalcEditOp, prev_record~ : @store.CellRecord?, deleted_cells~ : ReadOnlyArray[@store.CellRecord], prev_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::validate_formula_expr(String) -> String raise @base.CoreError
+pub fn XlsxCalcEngine::workbook(Self) -> @formula.CalcWorkbook
+
+pub(all) enum XlsxCalcStructuralOp {
+  InsertRows(at~ : Int32, count~ : Int32)
+  DeleteRows(at~ : Int32, count~ : Int32)
+  MoveRows(from~ : Int32, count~ : Int32, to~ : Int32)
+  InsertCols(at~ : Int32, count~ : Int32)
+  DeleteCols(at~ : Int32, count~ : Int32)
+}
+
 type XlsxContainer
-pub fn XlsxContainer::build_calc_workbook(Self, @store.WorkbookState, calc_mode? : @formula.CalcMode, from_baseline? : Bool) -> HydratedCalcWorkbook raise @base.CoreError
+pub fn XlsxContainer::build_calc_workbook(Self, @store.WorkbookState, calc_mode? : @formula.CalcMode, from_baseline? : Bool, dynamic_array_budget? : @formula.DynamicArrayBudget, cancel? : @base.CancellationToken) -> HydratedCalcWorkbook raise @base.CoreError
 pub fn XlsxContainer::bytes_read(Self) -> Int32
 pub fn XlsxContainer::check_structural_edit_policy(Self, @store.SheetState, Int32, @store.SheetAxisOp) -> Unit raise @base.CoreError
 pub fn XlsxContainer::ensure_derived_deps(Self, ReadOnlyArray[@store.SheetState]) -> @store.DerivedDependencyIndex raise @base.CoreError

@@ -1,56 +1,113 @@
 ///|
-/// Structural row/column edit entry points for `XlsxSession`, enforcing
-/// P0-01 capacity/bounds checks and P0-02 allowlist policy pre-commit.
+/// Thin structural row/column edit delegators for `XlsxSession`.
+/// Pre-commit capacity checks and post-commit calculation sync live in
+/// `@spxlsx.XlsxCalcEngine`.
 
 ///|
-fn check_calc_structural_capacity(
-  engine : CalcEngineState,
-  sname : String,
-  is_row : Bool,
-  at : Int32,
-  count : Int32,
+fn XlsxSession::apply_structural_edit(
+  self : XlsxSession,
+  sheet_name : String,
+  axis_op : @store.SheetAxisOp,
+  calc_op : @spxlsx.XlsxCalcStructuralOp,
+  permissions : @base.PermissionSet,
+  cancel : @base.CancellationToken?,
 ) -> Unit raise @base.CoreError {
-  let limit = if is_row { @store.MAX_ROW } else { @store.MAX_COL }
-  if at < 1 || at > limit || count <= 0 || count > limit - at + 1 {
-    raise @base.InvalidTarget(
-      reason="invalid structural edit bounds: at=\{at}, count=\{count}",
+  self.ensure_open()
+  self.prepare_for_edit(sheet_name)
+  let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
+  let sname = target_sheet.name
+  self.container.check_structural_edit_policy(target_sheet, sheet_idx, axis_op)
+  if self.calc_engine is Some(engine) {
+    engine.check_unresolved_formula_guard(self.session.state(), sname, None)
+    engine.check_structural_capacity(sname, calc_op)
+    match calc_op {
+      InsertRows(at~, count~) =>
+        ignore(
+          self.session.insert_rows(
+            sname,
+            at,
+            count,
+            permissions~,
+            cancel?,
+            allow_derived_edit=true,
+          ),
+        )
+      DeleteRows(at~, count~) =>
+        ignore(
+          self.session.delete_rows(
+            sname,
+            at,
+            count,
+            permissions~,
+            cancel?,
+            allow_derived_edit=true,
+          ),
+        )
+      MoveRows(from~, count~, to~) =>
+        ignore(
+          self.session.move_rows(
+            sname,
+            from,
+            count,
+            to,
+            permissions~,
+            cancel?,
+            allow_derived_edit=true,
+          ),
+        )
+      InsertCols(at~, count~) =>
+        ignore(
+          self.session.insert_cols(
+            sname,
+            at,
+            count,
+            permissions~,
+            cancel?,
+            allow_derived_edit=true,
+          ),
+        )
+      DeleteCols(at~, count~) =>
+        ignore(
+          self.session.delete_cols(
+            sname,
+            at,
+            count,
+            permissions~,
+            cancel?,
+            allow_derived_edit=true,
+          ),
+        )
+    }
+    engine.sync_structural_transform(
+      sname,
+      calc_op,
+      undo_depth=self.session.undo_depth(),
     )
-  }
-  let eject_start = (limit - count + 1).max(at)
-  let calc_wb = engine.hydrated.workbook
-  let grid_overflow = match calc_wb.sheet_grid(sname) {
-    Some(g) =>
-      if is_row {
-        @store.LiveSpanCursor::has_any_in_range(
-          g,
-          eject_start,
-          1,
-          g.row_axis.len(),
-          g.col_axis.len(),
-        )
-      } else {
-        @store.LiveSpanCursor::has_any_in_range(
-          g,
-          1,
-          eject_start,
-          g.row_axis.len(),
-          g.col_axis.len(),
-        )
-      }
-    None => false
-  }
-  let chart_overflow = if is_row {
-    calc_wb.has_chart_binding_in_rows(sname, eject_start, limit)
   } else {
-    calc_wb.has_chart_binding_in_cols(sname, eject_start, limit)
+    match calc_op {
+      InsertRows(at~, count~) =>
+        ignore(
+          self.session.insert_rows(sname, at, count, permissions~, cancel?),
+        )
+      DeleteRows(at~, count~) =>
+        ignore(
+          self.session.delete_rows(sname, at, count, permissions~, cancel?),
+        )
+      MoveRows(from~, count~, to~) =>
+        ignore(
+          self.session.move_rows(sname, from, count, to, permissions~, cancel?),
+        )
+      InsertCols(at~, count~) =>
+        ignore(
+          self.session.insert_cols(sname, at, count, permissions~, cancel?),
+        )
+      DeleteCols(at~, count~) =>
+        ignore(
+          self.session.delete_cols(sname, at, count, permissions~, cancel?),
+        )
+    }
   }
-  if grid_overflow || chart_overflow {
-    let axis = if is_row { "row" } else { "col" }
-    raise @base.ResourceViolation(
-      reason="sheet_capacity_overflow: inserting \{count} \{axis}(s) at \{at} on \{sname} would eject non-empty data past \{axis} \{limit}",
-      resource=None,
-    )
-  }
+  self.sync_coordinator()
 }
 
 ///|
@@ -63,37 +120,13 @@ pub fn XlsxSession::insert_rows(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
-  self.ensure_open()
-  self.prepare_for_edit(sheet_name)
-  let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
-  let sname = target_sheet.name
-  self.container.check_structural_edit_policy(
-    target_sheet,
-    sheet_idx,
+  self.apply_structural_edit(
+    sheet_name,
     @store.SheetAxisOp::InsertRows(at~, count~),
+    @spxlsx.XlsxCalcStructuralOp::InsertRows(at~, count~),
+    permissions,
+    cancel,
   )
-  if self.calc_engine is Some(engine) {
-    self.check_unresolved_formula_guard(engine, sname, None)
-    check_calc_structural_capacity(engine, sname, true, at, count)
-    ignore(
-      self.session.insert_rows(
-        sname,
-        at,
-        count,
-        permissions~,
-        cancel?,
-        allow_derived_edit=true,
-      ),
-    )
-    let delta = engine.hydrated.workbook.insert_rows_with_delta(
-      sname, at, count,
-    )
-    engine.struct_undo_deltas[self.session.undo_depth()] = delta
-    engine.record_last_eval_outputs()
-  } else {
-    ignore(self.session.insert_rows(sname, at, count, permissions~, cancel?))
-  }
-  self.sync_coordinator()
 }
 
 ///|
@@ -106,36 +139,13 @@ pub fn XlsxSession::delete_rows(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
-  self.ensure_open()
-  self.prepare_for_edit(sheet_name)
-  let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
-  let sname = target_sheet.name
-  self.container.check_structural_edit_policy(
-    target_sheet,
-    sheet_idx,
+  self.apply_structural_edit(
+    sheet_name,
     @store.SheetAxisOp::DeleteRows(at~, count~),
+    @spxlsx.XlsxCalcStructuralOp::DeleteRows(at~, count~),
+    permissions,
+    cancel,
   )
-  if self.calc_engine is Some(engine) {
-    self.check_unresolved_formula_guard(engine, sname, None)
-    ignore(
-      self.session.delete_rows(
-        sname,
-        at,
-        count,
-        permissions~,
-        cancel?,
-        allow_derived_edit=true,
-      ),
-    )
-    let delta = engine.hydrated.workbook.delete_rows_with_delta(
-      sname, at, count,
-    )
-    engine.struct_undo_deltas[self.session.undo_depth()] = delta
-    engine.record_last_eval_outputs()
-  } else {
-    ignore(self.session.delete_rows(sname, at, count, permissions~, cancel?))
-  }
-  self.sync_coordinator()
 }
 
 ///|
@@ -149,39 +159,13 @@ pub fn XlsxSession::move_rows(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
-  self.ensure_open()
-  self.prepare_for_edit(sheet_name)
-  let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
-  let sname = target_sheet.name
-  self.container.check_structural_edit_policy(
-    target_sheet,
-    sheet_idx,
+  self.apply_structural_edit(
+    sheet_name,
     @store.SheetAxisOp::MoveRows(from~, count~, to~),
+    @spxlsx.XlsxCalcStructuralOp::MoveRows(from~, count~, to~),
+    permissions,
+    cancel,
   )
-  if self.calc_engine is Some(engine) {
-    self.check_unresolved_formula_guard(engine, sname, None)
-    ignore(
-      self.session.move_rows(
-        sname,
-        from,
-        count,
-        to,
-        permissions~,
-        cancel?,
-        allow_derived_edit=true,
-      ),
-    )
-    let delta = engine.hydrated.workbook.move_rows_with_delta(
-      sname, from, count, to,
-    )
-    engine.struct_undo_deltas[self.session.undo_depth()] = delta
-    engine.record_last_eval_outputs()
-  } else {
-    ignore(
-      self.session.move_rows(sname, from, count, to, permissions~, cancel?),
-    )
-  }
-  self.sync_coordinator()
 }
 
 ///|
@@ -194,37 +178,13 @@ pub fn XlsxSession::insert_cols(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
-  self.ensure_open()
-  self.prepare_for_edit(sheet_name)
-  let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
-  let sname = target_sheet.name
-  self.container.check_structural_edit_policy(
-    target_sheet,
-    sheet_idx,
+  self.apply_structural_edit(
+    sheet_name,
     @store.SheetAxisOp::InsertCols(at~, count~),
+    @spxlsx.XlsxCalcStructuralOp::InsertCols(at~, count~),
+    permissions,
+    cancel,
   )
-  if self.calc_engine is Some(engine) {
-    self.check_unresolved_formula_guard(engine, sname, None)
-    check_calc_structural_capacity(engine, sname, false, at, count)
-    ignore(
-      self.session.insert_cols(
-        sname,
-        at,
-        count,
-        permissions~,
-        cancel?,
-        allow_derived_edit=true,
-      ),
-    )
-    let delta = engine.hydrated.workbook.insert_cols_with_delta(
-      sname, at, count,
-    )
-    engine.struct_undo_deltas[self.session.undo_depth()] = delta
-    engine.record_last_eval_outputs()
-  } else {
-    ignore(self.session.insert_cols(sname, at, count, permissions~, cancel?))
-  }
-  self.sync_coordinator()
 }
 
 ///|
@@ -237,36 +197,13 @@ pub fn XlsxSession::delete_cols(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
-  self.ensure_open()
-  self.prepare_for_edit(sheet_name)
-  let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
-  let sname = target_sheet.name
-  self.container.check_structural_edit_policy(
-    target_sheet,
-    sheet_idx,
+  self.apply_structural_edit(
+    sheet_name,
     @store.SheetAxisOp::DeleteCols(at~, count~),
+    @spxlsx.XlsxCalcStructuralOp::DeleteCols(at~, count~),
+    permissions,
+    cancel,
   )
-  if self.calc_engine is Some(engine) {
-    self.check_unresolved_formula_guard(engine, sname, None)
-    ignore(
-      self.session.delete_cols(
-        sname,
-        at,
-        count,
-        permissions~,
-        cancel?,
-        allow_derived_edit=true,
-      ),
-    )
-    let delta = engine.hydrated.workbook.delete_cols_with_delta(
-      sname, at, count,
-    )
-    engine.struct_undo_deltas[self.session.undo_depth()] = delta
-    engine.record_last_eval_outputs()
-  } else {
-    ignore(self.session.delete_cols(sname, at, count, permissions~, cancel?))
-  }
-  self.sync_coordinator()
 }
 
 ///|

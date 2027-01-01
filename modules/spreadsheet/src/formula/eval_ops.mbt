@@ -17,6 +17,9 @@ priv struct EvalCtx {
   deps : Array[FacetDep]
   visiting : Map[CellKey, Bool]
   stats_eval : Array[Int32] // [evaluated, cutoffs, spills]
+  current_anchor : CellKey?
+  cancel : @base.CancellationToken?
+  mut array_error : @base.CoreError?
 }
 
 ///|
@@ -315,7 +318,12 @@ fn EvalCtx::read_cell_value(
 ) -> @store.CellValue {
   let key = CellKey::{ sheet_id, row, col, }
   if self.wb.formulas.contains(key) {
-    self.wb.ensure_fresh(key, self.visiting, self.stats_eval)
+    self.wb.ensure_fresh(
+      key,
+      self.visiting,
+      self.stats_eval,
+      cancel?=self.cancel,
+    )
   }
   self.record_dep(DepTarget::Cell(sheet_id~, row~, col~), DepFacet::Value)
   match self.wb.formulas.get(key) {
@@ -518,7 +526,12 @@ fn EvalCtx::eval_spill_ref(
   }
   let key = CellKey::{ sheet_id: sid, row: r, col: c, }
   if self.wb.formulas.contains(key) {
-    self.wb.ensure_fresh(key, self.visiting, self.stats_eval)
+    self.wb.ensure_fresh(
+      key,
+      self.visiting,
+      self.stats_eval,
+      cancel?=self.cancel,
+    )
   }
   self.record_dep(
     DepTarget::Cell(sheet_id=sid, row=r, col=c),

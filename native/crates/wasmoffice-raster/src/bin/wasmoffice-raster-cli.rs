@@ -8,6 +8,7 @@ use std::process::ExitCode;
 mod cli_extra;
 
 use serde_json::{Value, json};
+#[cfg(feature = "test-hooks")]
 use vello_common::kurbo::BezPath;
 use wasmoffice_raster::*;
 
@@ -33,8 +34,19 @@ fn run() -> Result<Value, String> {
     let sub = args.get(1).map(String::as_str).unwrap_or("");
     match sub {
         "render-wosc" => cmd_render_wosc(&args[2..]),
+        #[cfg(feature = "test-hooks")]
         "verify-26-ops" => cmd_verify_26_ops(&args[2..]),
+        #[cfg(not(feature = "test-hooks"))]
+        "verify-26-ops" => Err(
+            "verify-26-ops requires building wasmoffice-raster with --features test-hooks".into(),
+        ),
+        #[cfg(feature = "test-hooks")]
         "verify-g06-atomic" => cmd_verify_g06_atomic(),
+        #[cfg(not(feature = "test-hooks"))]
+        "verify-g06-atomic" => Err(
+            "verify-g06-atomic requires building wasmoffice-raster with --features test-hooks"
+                .into(),
+        ),
         "compare-png" => cmd_compare_png(&args[2..]),
         "check-corpus" => cli_extra::cmd_check_corpus(&args[2..]),
         "render-sequence" => cli_extra::cmd_render_sequence(&args[2..]),
@@ -211,6 +223,7 @@ fn cmd_render_wosc(args: &[String]) -> Result<Value, String> {
     }
 }
 
+#[cfg(feature = "test-hooks")]
 fn node(id: u64, region_id: u64, z_order: i32, bounds: Rect, op: DrawOp) -> DrawNode {
     DrawNode {
         id,
@@ -225,6 +238,7 @@ fn node(id: u64, region_id: u64, z_order: i32, bounds: Rect, op: DrawOp) -> Draw
     }
 }
 
+#[cfg(feature = "test-hooks")]
 fn register_cli_assets(assets: &mut AssetStore) -> Result<(), String> {
     // Bold 'H'-like vector glyph outline in 1000 UPM design space (Y-up).
     let mut bp = BezPath::new();
@@ -287,6 +301,7 @@ fn non_white_pixels(rgba: &[u8], w: u16, roi: PixelRoi) -> u64 {
     count
 }
 
+#[cfg(feature = "test-hooks")]
 fn cmd_verify_26_ops(args: &[String]) -> Result<Value, String> {
     let out_dir = PathBuf::from(flag_val(args, "--out-dir")?);
     fs::create_dir_all(&out_dir).map_err(|e| format!("create out-dir: {e}"))?;
@@ -736,6 +751,7 @@ fn cmd_verify_26_ops(args: &[String]) -> Result<Value, String> {
     }))
 }
 
+#[cfg(feature = "test-hooks")]
 fn cmd_verify_g06_atomic() -> Result<Value, String> {
     let w = 512u16;
     let h = 256u16;

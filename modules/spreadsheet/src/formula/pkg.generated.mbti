@@ -3,11 +3,14 @@ package "wasmoffice/spreadsheet/formula"
 
 import {
   "moonbitlang/core/debug",
+  "wasmoffice/core/base",
   "wasmoffice/spreadsheet/store",
 }
 
 // Values
 pub const KULISCH_LIMBS : Int32 = 36
+
+pub fn checked_rect_area(Int32, Int32, Int32, Int32) -> (Int64, Int64, Int64) raise @base.CoreError
 
 pub fn classify_formula(String) -> FormulaCapability
 
@@ -49,6 +52,9 @@ pub struct AxisTransformUndoDelta {
   affected_formulas : Array[(String, @store.CellCoord, String)]
   affected_charts : Array[(ChartSeriesBinding, Bool)]
   visited_formula_count : Int32
+  target_sheet_formulas : Int32
+  cross_sheet_candidates : Int32
+  rewritten_formulas : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -75,14 +81,6 @@ pub struct CalcEnv {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum CalcFaultInjection {
-  None
-  DropDepInvalidation(source_sheet~ : String, source_coord~ : @store.CellCoord, target_sheet~ : String, target_coord~ : @store.CellCoord)
-  SkipEvalCell(sheet~ : String, coord~ : @store.CellCoord)
-  OmitFormulaFromGraph(sheet~ : String, coord~ : @store.CellCoord)
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) enum CalcMode {
   Automatic
   Manual
@@ -104,6 +102,7 @@ pub fn CalcWorkbook::aggregates(Self) -> TieredAggregateRegistry
 pub fn CalcWorkbook::apply_formula_delta(Self, String, @store.CellCoord, String?, value_if_cleared? : @store.CellValue, initial_cached_value? : @store.CellValue, is_initial_from_file? : Bool) -> Result[Unit, String]
 pub fn CalcWorkbook::apply_value_delta(Self, String, @store.CellCoord, @store.CellValue) -> Unit
 pub fn CalcWorkbook::calc_env(Self) -> CalcEnv
+pub fn CalcWorkbook::calc_revision(Self) -> UInt64
 pub fn CalcWorkbook::cell_evaluated_count(Self, String, @store.CellCoord) -> Int32
 pub fn CalcWorkbook::chart_binding(Self, String, Int32) -> ChartSeriesBinding?
 pub fn CalcWorkbook::clear_cell(Self, String, @store.CellCoord) -> Unit
@@ -115,6 +114,7 @@ pub fn CalcWorkbook::delete_rows(Self, String, Int32, Int32) -> Unit
 pub fn CalcWorkbook::delete_rows_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
 pub fn CalcWorkbook::dirty_chart_parts(Self) -> Array[String]
 pub fn CalcWorkbook::dirty_formula_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::dynamic_array_budget(Self) -> DynamicArrayBudget
 pub fn CalcWorkbook::evaluate_chart_series(Self, String, Int32) -> ReadOnlyArray[@store.CellValue]
 pub fn CalcWorkbook::formula_capability(Self, String, @store.CellCoord) -> FormulaCapability
 pub fn CalcWorkbook::get_formula_text(Self, String, @store.CellCoord) -> String?
@@ -122,6 +122,9 @@ pub fn CalcWorkbook::get_spill_region(Self, String, @store.CellCoord) -> SpillRe
 pub fn CalcWorkbook::get_value(Self, String, @store.CellCoord) -> @store.CellValue
 pub fn CalcWorkbook::has_chart_binding_in_cols(Self, String, Int32, Int32) -> Bool
 pub fn CalcWorkbook::has_chart_binding_in_rows(Self, String, Int32, Int32) -> Bool
+pub fn CalcWorkbook::has_dirty_formulas(Self, String) -> Bool
+pub fn CalcWorkbook::has_dirty_outputs(Self) -> Bool
+pub fn CalcWorkbook::has_external_recalc_needed(Self) -> Bool
 pub fn CalcWorkbook::has_structural_change(Self, String) -> Bool
 pub fn CalcWorkbook::has_unresolved_formulas(Self, String) -> Bool
 pub fn CalcWorkbook::insert_cols(Self, String, Int32, Int32) -> Unit
@@ -131,26 +134,31 @@ pub fn CalcWorkbook::insert_rows_with_delta(Self, String, Int32, Int32) -> AxisT
 pub fn CalcWorkbook::is_chart_series_invalidated(Self, String, Int32) -> Bool
 pub fn CalcWorkbook::is_needs_external_recalc(Self, String, @store.CellCoord) -> Bool
 pub fn CalcWorkbook::is_spill_derived_cell(Self, String, @store.CellCoord) -> Bool
+pub fn CalcWorkbook::last_array_error(Self) -> @base.CoreError?
+pub fn CalcWorkbook::last_array_visited_coords(Self) -> Int64
 pub fn CalcWorkbook::last_recalc_evaluated_coords(Self) -> Array[(String, @store.CellCoord)]
 pub fn CalcWorkbook::last_recalc_touched_formula_count(Self) -> Int32
 pub fn CalcWorkbook::last_stats(Self) -> CalcStats
+pub fn CalcWorkbook::last_structural_metrics(Self) -> StructuralTransformMetrics
 pub fn CalcWorkbook::last_structural_visited_formulas(Self) -> Int32
 pub fn CalcWorkbook::min_structural_col(Self, String) -> Int32?
 pub fn CalcWorkbook::min_structural_row(Self, String) -> Int32?
 pub fn CalcWorkbook::move_rows(Self, String, Int32, Int32, Int32) -> Unit
 pub fn CalcWorkbook::move_rows_with_delta(Self, String, Int32, Int32, Int32) -> AxisTransformUndoDelta
 pub fn CalcWorkbook::needs_external_recalc_coords(Self, String) -> Array[@store.CellCoord]
-pub fn CalcWorkbook::new(max_accumulators? : Int32) -> Self
+pub fn CalcWorkbook::new(max_accumulators? : Int32, dynamic_array_budget? : DynamicArrayBudget) -> Self
+pub fn CalcWorkbook::read_epoch(Self) -> UInt64
 pub fn CalcWorkbook::recalculate(Self) -> CalcStats
+pub fn CalcWorkbook::recalculate_checked(Self, cancel? : @base.CancellationToken) -> CalcStats raise @base.CoreError
 pub fn CalcWorkbook::recalculate_cold(Self) -> Map[(String, @store.CellCoord), @store.CellValue]
 pub fn CalcWorkbook::register_chart_series(Self, ChartSeriesBinding) -> Unit
-pub fn CalcWorkbook::register_initial_spill_footprint(Self, String, @store.CellCoord, Int32, Int32, Int32, Int32) -> Unit
+pub fn CalcWorkbook::register_initial_spill_footprint(Self, String, @store.CellCoord, Int32, Int32, Int32, Int32, budget? : DynamicArrayBudget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn CalcWorkbook::replace_sheet_grid_incremental(Self, String, @store.SheetGrid, Array[@store.CellCoord]) -> Unit
 pub fn CalcWorkbook::restore(Self, CalcWorkbookSnapshot) -> Unit
 pub fn CalcWorkbook::restore_chart_bindings(Self, Array[(ChartSeriesBinding, Bool)]) -> Unit
 pub fn CalcWorkbook::set_calc_mode(Self, CalcMode) -> Unit
 pub fn CalcWorkbook::set_date_system(Self, DateSystem) -> Unit
-pub fn CalcWorkbook::set_fault_injection(Self, CalcFaultInjection) -> Unit
+pub fn CalcWorkbook::set_dynamic_array_budget(Self, DynamicArrayBudget) -> Unit
 pub fn CalcWorkbook::set_formula(Self, String, @store.CellCoord, String, initial_cached_value? : @store.CellValue, is_initial_from_file? : Bool) -> Result[Unit, String]
 pub fn CalcWorkbook::set_row_hidden(Self, String, Int32, Bool) -> Unit
 pub fn CalcWorkbook::set_shared_formula(Self, String, Int32, Int32, Int32, Int32, String) -> Result[Unit, String]
@@ -161,7 +169,9 @@ pub fn CalcWorkbook::sheet_grid(Self, String) -> @store.SheetGrid?
 pub fn CalcWorkbook::snapshot(Self) -> CalcWorkbookSnapshot
 pub fn CalcWorkbook::spill_owner_of(Self, String, @store.CellCoord) -> @store.CellCoord?
 pub fn CalcWorkbook::spill_range_of(Self, String, @store.CellCoord) -> (Int32, Int32, Int32, Int32)?
+pub fn CalcWorkbook::total_array_cells(Self) -> Int64
 pub fn CalcWorkbook::unresolved_formula_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::workbook_id(Self) -> UInt64
 
 type CalcWorkbookSnapshot
 
@@ -216,6 +226,39 @@ pub(all) enum DepTarget {
   SheetStructure(sheet_id~ : Int32)
   Env
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DynamicArrayBudget {
+  max_cells_per_array : Int64
+  max_total_array_cells : Int64
+}
+pub fn DynamicArrayBudget::check_area(Self, Int64, existing_total? : Int64, cancel? : @base.CancellationToken) -> Int64 raise @base.CoreError
+pub fn DynamicArrayBudget::default() -> Self
+pub fn DynamicArrayBudget::new(max_cells_per_array~ : Int64, max_total_array_cells~ : Int64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct EffectiveCell {
+  coord : @store.CellCoord
+  value : @store.CellValue
+  has_formula : Bool
+  is_spill_derived : Bool
+}
+
+type EffectiveSheetView
+pub fn EffectiveSheetView::calc_version(Self) -> UInt64
+pub fn EffectiveSheetView::cell_display(Self, @store.CellCoord) -> @store.CellValue raise @base.CoreError
+pub fn EffectiveSheetView::content_version(Self) -> UInt64
+pub fn EffectiveSheetView::for_each_range(Self, Int32, Int32, Int32, Int32, (EffectiveCell) -> Unit) -> Unit raise @base.CoreError
+pub fn EffectiveSheetView::from_grid(String, @store.SheetGrid, calc? : CalcWorkbook?, content_version~ : UInt64, calc_version~ : UInt64) -> Self
+pub fn EffectiveSheetView::from_sheet(@store.SheetState, calc? : CalcWorkbook?, content_version~ : UInt64, calc_version~ : UInt64) -> Self
+pub fn EffectiveSheetView::is_fresh(Self) -> Bool
+pub fn EffectiveSheetView::is_stale_manual(Self) -> Bool
+pub fn EffectiveSheetView::last_visited_spill_regions(Self) -> Int32
+pub fn EffectiveSheetView::merge_ranges(Self) -> ReadOnlyArray[@store.MergeRange]
+pub fn EffectiveSheetView::require_fresh(Self) -> Unit raise @base.CoreError
+pub fn EffectiveSheetView::same_source(Self, Self) -> Bool
+pub fn EffectiveSheetView::sheet_name(Self) -> String
+pub fn EffectiveSheetView::workbook_id(Self) -> UInt64?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Expr {
@@ -311,6 +354,13 @@ pub struct SpillRegion {
   rows : Int32
   cols : Int32
   values : ReadOnlyArray[@store.CellValue]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct StructuralTransformMetrics {
+  target_sheet_formulas : Int32
+  cross_sheet_candidates : Int32
+  rewritten_formulas : Int32
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)

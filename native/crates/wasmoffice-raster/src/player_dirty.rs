@@ -6,8 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::asset_store::{AssetStats, RenderMetrics};
-use crate::cpu_ops::{clamp_pixel_bbox, transform_rect_bbox};
+use crate::cpu_ops::transform_rect_bbox;
 use crate::glyph_cache::GlyphCacheStats;
+use crate::player_index::StagedLocalDelta;
+pub(crate) use crate::player_overlay::{
+    apply_overlay_patches, composite_overlays_in_rect, compute_overlay_dirty_rects,
+    stage_overlay_patches, stage_partial_presented_patches,
+};
 use crate::wosc::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -31,8 +36,10 @@ pub enum ApplyOutcome {
         gpu_redrawn_pixels: u64,
         copied_bytes: u64,
         visited_nodes: u32,
+        /// Nodes actually passed to a sort algorithm (`0` on linear merges, removals-only, `NoOp`, or `OverlayOnly`).
         sorted_nodes: u32,
         prepare_visited_nodes: u32,
+        /// Draw-order membership mutations (insert, remove, or z-order change) or full-shadow sort inputs.
         dirty_sorted_nodes: u32,
         raster_visited_nodes: u32,
         overlay_only: bool,
@@ -64,8 +71,10 @@ pub enum StageRenderOutcome {
         gpu_redrawn_pixels: u64,
         copied_bytes: u64,
         visited_nodes: u32,
+        /// Nodes actually passed to a sort algorithm (`0` on linear merges, removals-only, `NoOp`, or `OverlayOnly`).
         sorted_nodes: u32,
         prepare_visited_nodes: u32,
+        /// Draw-order membership mutations (insert, remove, or z-order change) or full-shadow sort inputs.
         dirty_sorted_nodes: u32,
         raster_visited_nodes: u32,
         overlay_only: bool,
@@ -175,7 +184,55 @@ pub(crate) struct CommitStats {
     pub(crate) peak_alloc_bytes: u64,
 }
 
-/// Staged content scene tables boxed so `OverlayOnly` stays tiny on the stack.
+impl CommitStats {
+    pub(crate) const fn zero(overlay_only: bool) -> Self {
+        Self {
+            redrawn_pixels: 0,
+            gpu_redrawn_pixels: 0,
+            copied_bytes: 0,
+            visited_nodes: 0,
+            sorted_nodes: 0,
+            prepare_visited_nodes: 0,
+            dirty_sorted_nodes: 0,
+            raster_visited_nodes: 0,
+            dirty_tiles: 0,
+            overlay_only,
+            peak_mask_bytes: 0,
+            peak_staging_bytes: 0,
+            peak_alloc_bytes: 0,
+        }
+    }
+
+    pub(crate) const fn to_ready(
+        &self,
+        generation: u64,
+        doc_version: u64,
+        resident_nodes: usize,
+        total_tiles: u32,
+    ) -> StageRenderOutcome {
+        StageRenderOutcome::Ready {
+            generation,
+            doc_version,
+            resident_nodes,
+            dirty_tiles: self.dirty_tiles,
+            total_tiles,
+            redrawn_pixels: self.redrawn_pixels,
+            gpu_redrawn_pixels: self.gpu_redrawn_pixels,
+            copied_bytes: self.copied_bytes,
+            visited_nodes: self.visited_nodes,
+            sorted_nodes: self.sorted_nodes,
+            prepare_visited_nodes: self.prepare_visited_nodes,
+            dirty_sorted_nodes: self.dirty_sorted_nodes,
+            raster_visited_nodes: self.raster_visited_nodes,
+            overlay_only: self.overlay_only,
+            peak_mask_bytes: self.peak_mask_bytes,
+            peak_staging_bytes: self.peak_staging_bytes,
+            peak_alloc_bytes: self.peak_alloc_bytes,
+        }
+    }
+}
+
+/// Staged content scene tables boxed so `OverlayOnly` and `NoOp` stay tiny on the stack.
 pub(crate) struct StagedContent {
     pub(crate) viewport: Option<ViewportSpec>,
     pub(crate) spatials: BTreeMap<u32, Mat2D>,
@@ -186,11 +243,14 @@ pub(crate) struct StagedContent {
     pub(crate) new_sorted_ids: Vec<u64>,
     pub(crate) active_refs: BTreeSet<ResourceRef>,
     pub(crate) active_glyphs: BTreeSet<(u64, u64, u32)>,
+    pub(crate) frame_required_resources: Vec<ResourceRef>,
 }
 
-/// Staged scene tables; overlay-only deltas skip cloning all retained content maps.
+/// Staged scene tables; overlay-only and local-delta paths skip cloning retained maps.
 pub(crate) enum StagedTables {
+    NoOp,
     OverlayOnly(Vec<OverlayItem>),
+    LocalDelta(Box<StagedLocalDelta>),
     Content(Box<StagedContent>),
 }
 
@@ -210,7 +270,8 @@ pub(crate) struct StagedFrame {
 impl StagedFrame {
     pub(crate) fn resident_nodes(&self, current_len: usize) -> usize {
         match &self.tables {
-            StagedTables::OverlayOnly(_) => current_len,
+            StagedTables::NoOp | StagedTables::OverlayOnly(_) => current_len,
+            StagedTables::LocalDelta(delta) => delta.next_resident_nodes,
             StagedTables::Content(content) => content.nodes.len(),
         }
     }
@@ -386,9 +447,17 @@ pub(crate) fn apply_scene_delta_ops(
 pub type OverlayPatch = (u16, u16, u16, u16, Vec<u8>);
 
 pub(crate) enum PendingCpuPixels {
+    NoOp,
     Full {
         content: Vec<u8>,
         presented: Vec<u8>,
+    },
+    PartialTiles {
+        content_tiles: Vec<OverlayPatch>,
+        /// `None` when overlays are unchanged and do not intersect any dirty tile
+        /// (commit copies `content_tiles` into BOTH `presented_content_rgba` and `presented_rgba`),
+        /// or `Some(patches)` containing merged dirty-tile + dirty-overlay presented patches.
+        presented_patches: Option<Vec<OverlayPatch>>,
     },
     OverlayPatches(Vec<OverlayPatch>),
 }
@@ -403,40 +472,62 @@ pub(crate) struct PendingCpuFrame {
 #[allow(dead_code)]
 pub(crate) fn _assert_metrics_used(_: &RenderMetrics) {}
 
-/// Walk `nodes` sorted by `(z_order, id)` maintaining the exact same transform stack as
-/// `cpu_renderer.rs` and `gpu_ops.rs` (push on `Transform`, `ClipRect`, `ClipPath`, `Layer`,
-/// `Mask`; `Style`, `PixelCenters`, and `IntegerScreenGlyphs` do not push; pop on `Restore`).
-pub fn compute_effective_transforms(
+/// Walk `nodes` sorted by `(z_order, id)` maintaining the exact transform and style stack of
+/// `cpu_renderer.rs` (push on `Transform`, `ClipRect`, `ClipPath`, `Layer`, `Mask`; `Style`,
+/// `PixelCenters`, and `IntegerScreenGlyphs` mutate in place; pop on `Restore`).
+pub(crate) fn compute_effective_states(
     nodes: &[&DrawNode],
     spatials: &BTreeMap<u32, Mat2D>,
-) -> BTreeMap<u64, Mat2D> {
+    styles: &BTreeMap<u32, StyleSpec>,
+) -> BTreeMap<u64, (Mat2D, StyleSpec)> {
     let mut out = BTreeMap::new();
-    let mut stack: Vec<Mat2D> = Vec::new();
+    let mut stack: Vec<(Mat2D, StyleSpec)> = Vec::new();
     let mut top = Mat2D::identity();
-
+    let mut cur_style = StyleSpec::default();
     for &node in nodes {
         let sp = spatials.get(&node.spatial_id).copied().unwrap_or_default();
-        out.insert(node.id, top.multiply(sp));
+        let eff_style = styles.get(&node.style_id).copied().unwrap_or(cur_style);
+        out.insert(node.id, (top.multiply(sp), eff_style));
         match &node.op {
             DrawOp::Transform(m) => {
-                stack.push(top);
+                stack.push((top, cur_style));
                 top = top.multiply(*m);
             }
             DrawOp::ClipRect(_)
             | DrawOp::ClipPath { .. }
             | DrawOp::Layer { .. }
-            | DrawOp::Mask { .. } => {
-                stack.push(top);
+            | DrawOp::Mask { .. } => stack.push((top, cur_style)),
+            DrawOp::Style {
+                fill_alpha,
+                stroke_alpha,
+                blend_mode,
+            } => {
+                cur_style.fill_alpha = *fill_alpha;
+                cur_style.stroke_alpha = *stroke_alpha;
+                cur_style.blend_mode = *blend_mode;
             }
             DrawOp::Restore => {
-                if let Some(prev) = stack.pop() {
-                    top = prev;
+                if let Some((pm, ps)) = stack.pop() {
+                    top = pm;
+                    cur_style = ps;
                 }
             }
             _ => {}
         }
     }
     out
+}
+
+/// Walk `nodes` sorted by `(z_order, id)` returning each node's effective canvas transform.
+pub fn compute_effective_transforms(
+    nodes: &[&DrawNode],
+    spatials: &BTreeMap<u32, Mat2D>,
+) -> BTreeMap<u64, Mat2D> {
+    let empty = BTreeMap::new();
+    compute_effective_states(nodes, spatials, &empty)
+        .into_iter()
+        .map(|(id, (m, _))| (id, m))
+        .collect()
 }
 
 fn segs_bbox(segs: &[PathSeg]) -> Option<Rect> {
@@ -625,17 +716,24 @@ fn op_stroke_width(op: &DrawOp) -> f64 {
     }
 }
 
-/// Exact device-space dirty bbox for `node` under `effective_mat`, preserving degenerate
-/// horizontal/vertical stroked paths and rules before expanding by stroke/AA outset.
-pub fn node_effective_dirty_rect(node: &DrawNode, effective_mat: Mat2D) -> Rect {
+const HUGE_DIRTY_RECT: Rect = Rect::new(-1.0e9, -1.0e9, 2.0e9, 2.0e9);
+
+/// Exact device-space dirty bbox for `node` under `effective_mat` and effective `style`,
+/// accounting for miter limit, square caps, 2x2 spectral norm (scale/rotation/shear), and
+/// preserving degenerate horizontal/vertical stroked paths and rules.
+pub fn node_effective_dirty_rect_with_style(
+    node: &DrawNode,
+    effective_mat: Mat2D,
+    style: &StyleSpec,
+) -> Rect {
     let op_b = op_local_bounds_opt(&node.op);
-    let stroke_w = op_stroke_width(&node.op);
+    let w = op_stroke_width(&node.op);
     let local = match (node.bounds.is_empty(), op_b) {
         (true, Some(b)) => b,
         (false, Some(b)) => union_finite_extents(node.bounds, b),
         (false, None) => node.bounds,
         (true, None) => {
-            if stroke_w > 0.0
+            if w > 0.0
                 && node.bounds.is_finite()
                 && node.bounds.w >= 0.0
                 && node.bounds.h >= 0.0
@@ -647,186 +745,52 @@ pub fn node_effective_dirty_rect(node: &DrawNode, effective_mat: Mat2D) -> Rect 
             }
         }
     };
-    if !local.is_finite() || (stroke_w <= 0.0 && local.is_empty()) {
+    if !local.is_finite() || (w <= 0.0 && local.is_empty()) {
         return Rect::new(0.0, 0.0, 0.0, 0.0);
     }
     let bb = transform_rect_bbox(effective_mat, local);
-    let sx = (effective_mat.a * effective_mat.a + effective_mat.b * effective_mat.b).sqrt();
-    let sy = (effective_mat.c * effective_mat.c + effective_mat.d * effective_mat.d).sqrt();
-    let max_scale = sx.max(sy);
-    let outset = if stroke_w > 0.0 {
-        stroke_w * max_scale + 4.0
+    if !bb.is_finite() {
+        return HUGE_DIRTY_RECT;
+    }
+    let outset = if w > 0.0 {
+        let miter_limit = if style.miter_limit.is_finite() {
+            style.miter_limit.max(1.0)
+        } else {
+            10.0
+        };
+        let join_mult = match style.join {
+            1 | 2 => 0.5,
+            _ => 0.5 * miter_limit,
+        };
+        let cap_mult = match style.cap {
+            2 => 0.5 * std::f64::consts::SQRT_2,
+            _ => 0.5,
+        };
+        let local_outset = w * join_mult.max(cap_mult);
+        let m = effective_mat;
+        let (a2, b2, c2, d2) = (m.a * m.a, m.b * m.b, m.c * m.c, m.d * m.d);
+        let p = a2 + b2 + c2 + d2;
+        let diff = (a2 + b2) - (c2 + d2);
+        let cross = m.a * m.c + m.b * m.d;
+        let q = diff * diff + 4.0 * cross * cross;
+        let sigma_max = (0.5 * (p + q.sqrt())).sqrt();
+        local_outset * sigma_max + 4.0
     } else {
         4.0
     };
-    Rect::new(
+    if !outset.is_finite() {
+        return HUGE_DIRTY_RECT;
+    }
+    let res = Rect::new(
         bb.x - outset,
         bb.y - outset,
         bb.w + 2.0 * outset,
         bb.h + 2.0 * outset,
-    )
+    );
+    if res.is_finite() { res } else { HUGE_DIRTY_RECT }
 }
 
-/// Compute non-overlapping pixel dirty rects covering both `prev` and `next` overlay lists.
-pub(crate) fn compute_overlay_dirty_rects(
-    prev: &[OverlayItem],
-    next: &[OverlayItem],
-    canvas_w: u16,
-    canvas_h: u16,
-) -> Vec<[u16; 4]> {
-    let canvas = Rect::new(0.0, 0.0, f64::from(canvas_w), f64::from(canvas_h));
-    let mut rects: Vec<[u16; 4]> = Vec::new();
-    for ov in prev.iter().chain(next.iter()) {
-        if ov.rect.is_empty() || ov.color.a == 0 {
-            continue;
-        }
-        if let Some(clamped) = clamp_pixel_bbox(ov.rect, canvas) {
-            rects.push(clamped);
-        }
-    }
-    if rects.is_empty() {
-        return rects;
-    }
-    if rects.len() > 64 {
-        let mut x0 = rects[0][0];
-        let mut y0 = rects[0][1];
-        let mut x1 = rects[0][0].saturating_add(rects[0][2]);
-        let mut y1 = rects[0][1].saturating_add(rects[0][3]);
-        for &[rx, ry, rw, rh] in &rects[1..] {
-            x0 = x0.min(rx);
-            y0 = y0.min(ry);
-            x1 = x1.max(rx.saturating_add(rw));
-            y1 = y1.max(ry.saturating_add(rh));
-        }
-        return vec![[x0, y0, x1 - x0, y1 - y0]];
-    }
-
-    // Merge overlapping or touching rects until fixed point so each pixel is patched at most once.
-    let mut merged = true;
-    while merged {
-        merged = false;
-        let mut i = 0;
-        while i < rects.len() {
-            let mut j = i + 1;
-            while j < rects.len() {
-                let a = rects[i];
-                let b = rects[j];
-                let ax1 = a[0].saturating_add(a[2]);
-                let ay1 = a[1].saturating_add(a[3]);
-                let bx1 = b[0].saturating_add(b[2]);
-                let by1 = b[1].saturating_add(b[3]);
-                if a[0] <= bx1 && b[0] <= ax1 && a[1] <= by1 && b[1] <= ay1 {
-                    let nx0 = a[0].min(b[0]);
-                    let ny0 = a[1].min(b[1]);
-                    let nx1 = ax1.max(bx1);
-                    let ny1 = ay1.max(by1);
-                    rects[i] = [nx0, ny0, nx1 - nx0, ny1 - ny0];
-                    rects.swap_remove(j);
-                    merged = true;
-                } else {
-                    j += 1;
-                }
-            }
-            i += 1;
-        }
-    }
-    rects
-}
-
-/// Extract clean background patches for `rects` from `content_rgba`, composite `overlays` only
-/// inside those rects, and return `(patches, copied_bytes_during_stage)`.
-pub(crate) fn stage_overlay_patches(
-    content_rgba: &[u8],
-    canvas_w: u16,
-    rects: &[[u16; 4]],
-    overlays: &[OverlayItem],
-) -> (Vec<OverlayPatch>, u64) {
-    let canvas_stride = usize::from(canvas_w) * 4;
-    let mut patches = Vec::with_capacity(rects.len());
-    let mut bytes = 0u64;
-    for &[rx, ry, rw, rh] in rects {
-        let patch_stride = usize::from(rw) * 4;
-        let patch_len = patch_stride * usize::from(rh);
-        let mut patch = vec![0u8; patch_len];
-        for row in 0..usize::from(rh) {
-            let src_off = (usize::from(ry) + row) * canvas_stride + usize::from(rx) * 4;
-            let dst_off = row * patch_stride;
-            patch[dst_off..dst_off + patch_stride]
-                .copy_from_slice(&content_rgba[src_off..src_off + patch_stride]);
-        }
-        composite_overlays_in_rect(&mut patch, rx, ry, rw, rh, overlays);
-        bytes = bytes.saturating_add(patch_len as u64);
-        patches.push((rx, ry, rw, rh, patch));
-    }
-    (patches, bytes)
-}
-
-/// Alpha-blend overlays clipped to patch `[ox, oy, pw, ph]` onto straight RGBA8 `patch`.
-pub(crate) fn composite_overlays_in_rect(
-    patch: &mut [u8],
-    ox: u16,
-    oy: u16,
-    pw: u16,
-    ph: u16,
-    overlays: &[OverlayItem],
-) {
-    let px0 = i32::from(ox);
-    let py0 = i32::from(oy);
-    let px1 = px0 + i32::from(pw);
-    let py1 = py0 + i32::from(ph);
-    let stride = usize::from(pw) * 4;
-    for ov in overlays {
-        if ov.rect.is_empty() || ov.color.a == 0 {
-            continue;
-        }
-        let x0 = (ov.rect.x.floor() as i32).max(px0);
-        let y0 = (ov.rect.y.floor() as i32).max(py0);
-        let x1 = (ov.rect.right().ceil() as i32).min(px1);
-        let y1 = (ov.rect.bottom().ceil() as i32).min(py1);
-        if x1 <= x0 || y1 <= y0 {
-            continue;
-        }
-        let sa = f64::from(ov.color.a) / 255.0;
-        let inv = 1.0 - sa;
-        let sr = f64::from(ov.color.r);
-        let sg = f64::from(ov.color.g);
-        let sb = f64::from(ov.color.b);
-        for y in y0..y1 {
-            let row = (y - py0) as usize * stride;
-            for x in x0..x1 {
-                let i = row + (x - px0) as usize * 4;
-                patch[i] = (sr * sa + f64::from(patch[i]) * inv).round().clamp(0.0, 255.0) as u8;
-                patch[i + 1] = (sg * sa + f64::from(patch[i + 1]) * inv)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
-                patch[i + 2] = (sb * sa + f64::from(patch[i + 2]) * inv)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
-                patch[i + 3] = ((sa + (f64::from(patch[i + 3]) / 255.0) * inv) * 255.0)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
-            }
-        }
-    }
-}
-
-/// Apply staged overlay patches into the full presented RGBA8 buffer; returns bytes copied.
-pub(crate) fn apply_overlay_patches(
-    presented_rgba: &mut [u8],
-    canvas_w: u16,
-    patches: &[OverlayPatch],
-) -> u64 {
-    let canvas_stride = usize::from(canvas_w) * 4;
-    let mut copied = 0u64;
-    for (rx, ry, rw, rh, patch) in patches {
-        let patch_stride = usize::from(*rw) * 4;
-        for row in 0..usize::from(*rh) {
-            let dst_off = (usize::from(*ry) + row) * canvas_stride + usize::from(*rx) * 4;
-            let src_off = row * patch_stride;
-            presented_rgba[dst_off..dst_off + patch_stride]
-                .copy_from_slice(&patch[src_off..src_off + patch_stride]);
-        }
-        copied = copied.saturating_add(patch.len() as u64);
-    }
-    copied
+/// Exact device-space dirty bbox for `node` under `effective_mat` using `StyleSpec::default()`.
+pub fn node_effective_dirty_rect(node: &DrawNode, effective_mat: Mat2D) -> Rect {
+    node_effective_dirty_rect_with_style(node, effective_mat, &StyleSpec::default())
 }

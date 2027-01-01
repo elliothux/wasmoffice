@@ -419,17 +419,17 @@ fn EvalCtx::eval_call(
       if args.length() < 1 || args.length() > 4 {
         return Scalar(Error("#VALUE!"))
       }
-      let rows = match coerce_number(self.eval_expr(args[0]).as_scalar()) {
-        Ok(n) => n.trunc().to_int()
+      let rows_d = match coerce_number(self.eval_expr(args[0]).as_scalar()) {
+        Ok(n) => n
         Err(e) => return Scalar(Error(e))
       }
-      let cols = if args.length() >= 2 && !(args[1] is EmptyArg) {
+      let cols_d = if args.length() >= 2 && !(args[1] is EmptyArg) {
         match coerce_number(self.eval_expr(args[1]).as_scalar()) {
-          Ok(n) => n.trunc().to_int()
+          Ok(n) => n
           Err(e) => return Scalar(Error(e))
         }
       } else {
-        1
+        1.0
       }
       let start = if args.length() >= 3 && !(args[2] is EmptyArg) {
         match coerce_number(self.eval_expr(args[2]).as_scalar()) {
@@ -447,16 +447,94 @@ fn EvalCtx::eval_call(
       } else {
         1.0
       }
-      if rows < 1 || cols < 1 {
-        return Scalar(Error("#CALC!"))
-      }
-      let total = rows.to_int64() * cols.to_int64()
-      if total > 100000L {
+      if rows_d.is_nan() ||
+        rows_d.is_inf() ||
+        cols_d.is_nan() ||
+        cols_d.is_inf() {
         return Scalar(Error("#NUM!"))
       }
+      let rows_t = rows_d.trunc()
+      let cols_t = cols_d.trunc()
+      if rows_t < 1.0 || cols_t < 1.0 {
+        return Scalar(Error("#CALC!"))
+      }
+      let budget = self.wb.dynamic_array_budget_val
+      if rows_t > @store.MAX_ROW.to_double() ||
+        cols_t > @store.MAX_COL.to_double() {
+        let est_area = rows_t * cols_t
+        let err = if est_area.is_inf() ||
+          est_area > budget.max_cells_per_array.to_double() {
+          @base.BudgetExceeded(
+            kind="dynamic_array_cells",
+            actual=if est_area.is_inf() || est_area > 2_147_483_647.0 {
+              2_147_483_647
+            } else {
+              est_area.to_int()
+            },
+            limit=clamp_i64_to_i32(budget.max_cells_per_array),
+          )
+        } else if rows_t > @store.MAX_ROW.to_double() {
+          @base.OutOfBounds(
+            index=if rows_t > 2_147_483_647.0 {
+              2_147_483_647
+            } else {
+              rows_t.to_int()
+            },
+            len=@store.MAX_ROW,
+          )
+        } else {
+          @base.OutOfBounds(
+            index=if cols_t > 2_147_483_647.0 {
+              2_147_483_647
+            } else {
+              cols_t.to_int()
+            },
+            len=@store.MAX_COL,
+          )
+        }
+        self.array_error = Some(err)
+        self.wb.last_array_visited_coords_val = 0L
+        self.wb.last_array_error_val = Some(err)
+        return Scalar(Error("#NUM!"))
+      }
+      let rows = rows_t.to_int()
+      let cols = cols_t.to_int()
+      let (_, _, total) = checked_rect_area(1, 1, rows, cols) catch {
+        err => {
+          self.array_error = Some(err)
+          self.wb.last_array_visited_coords_val = 0L
+          self.wb.last_array_error_val = Some(err)
+          return Scalar(Error("#NUM!"))
+        }
+      }
+      let existing_total = self.wb.current_total_array_cells(
+        excluding_anchor=self.current_anchor,
+      )
+      ignore(
+        budget.check_area(total, existing_total~, cancel?=self.cancel) catch {
+          err => {
+            self.array_error = Some(err)
+            self.wb.last_array_visited_coords_val = 0L
+            self.wb.last_array_error_val = Some(err)
+            return Scalar(Error("#NUM!"))
+          }
+        },
+      )
       let vals : Array[@store.CellValue] = []
       let n = total.to_int()
       for i in 0..<n {
+        match self.cancel {
+          Some(tok) if (i & 4095) == 0 =>
+            tok.check() catch {
+              err => {
+                self.array_error = Some(err)
+                self.wb.last_array_visited_coords_val = 0L
+                self.wb.last_array_error_val = Some(err)
+                return Scalar(Error("#NUM!"))
+              }
+            }
+          _ => ()
+        }
         vals.push(Number(start + i.to_double() * step))
       }
       Array(rows~, cols~, values=ReadOnlyArray::from_array(vals))

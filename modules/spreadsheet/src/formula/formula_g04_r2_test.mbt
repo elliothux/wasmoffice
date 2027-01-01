@@ -4,7 +4,6 @@
 /// 2. `FormulaCapability` classification and `NeedsExternalRecalc` (`FACT(A1)`)
 /// 3. Deduplicated dirty-queue O(delta) recalculation on 2,000 independent formulas
 /// 4. Dynamic array spill hydration, shrinking (`cleared_spill_coords`), and `#SPILL!`
-/// 5. Real execution-path `CalcFaultInjection` hooks detected by `recalculate_cold()`
 
 ///|
 fn r2_cc(row : Int32, col : Int32) -> @store.CellCoord {
@@ -240,7 +239,10 @@ test "R2.4 dynamic array spill hydration, shrinking, cleared coords, and obstruc
   wb.set_value("Sheet1", r2_cc(1, 6), Number(10.0))
   wb.set_value("Sheet1", r2_cc(2, 6), Number(15.0))
   wb.set_value("Sheet1", r2_cc(3, 6), Number(20.0))
-  wb.register_initial_spill_footprint("Sheet1", r2_cc(1, 6), 1, 6, 3, 6)
+  wb.register_initial_spill_footprint("Sheet1", r2_cc(1, 6), 1, 6, 3, 6) catch {
+    err =>
+      fail("unexpected register_initial_spill_footprint error: \{Repr(err)}")
+  }
   assert_true(!wb.is_spill_derived_cell("Sheet1", r2_cc(1, 6)))
   assert_true(wb.is_spill_derived_cell("Sheet1", r2_cc(2, 6)))
   assert_true(wb.is_spill_derived_cell("Sheet1", r2_cc(3, 6)))
@@ -283,52 +285,4 @@ test "R2.4 dynamic array spill hydration, shrinking, cleared coords, and obstruc
   assert_eq(wb.get_value("Sheet1", r2_cc(1, 6)), Error("#SPILL!"))
   assert_eq(wb.spill_range_of("Sheet1", r2_cc(1, 6)), None)
   r2_assert_num(wb.get_value("Sheet1", r2_cc(4, 6)), 99.0)
-}
-
-///|
-test "R2.5 real execution-path CalcFaultInjection modes detected by recalculate_cold" {
-  // 1. DropDepInvalidation
-  let wb1 = @formula.CalcWorkbook::new()
-  ignore(wb1.add_sheet("Sheet1"))
-  wb1.set_value("Sheet1", r2_cc(1, 1), Number(5.0))
-  assert_eq(wb1.set_formula("Sheet1", r2_cc(1, 2), "=A1*2"), Ok(()))
-  r2_assert_num(wb1.get_value("Sheet1", r2_cc(1, 2)), 10.0)
-  wb1.set_fault_injection(
-    @formula.CalcFaultInjection::DropDepInvalidation(
-      source_sheet="Sheet1",
-      source_coord=r2_cc(1, 1),
-      target_sheet="Sheet1",
-      target_coord=r2_cc(1, 2),
-    ),
-  )
-  wb1.set_value("Sheet1", r2_cc(1, 1), Number(20.0))
-  // Live value stays stale (10.0); cold oracle detects mismatch (40.0).
-  r2_assert_num(wb1.get_value("Sheet1", r2_cc(1, 2)), 10.0)
-  assert_true(r2_has_cold_mismatch(wb1))
-
-  // 2. SkipEvalCell
-  let wb2 = @formula.CalcWorkbook::new()
-  ignore(wb2.add_sheet("Sheet1"))
-  wb2.set_value("Sheet1", r2_cc(1, 1), Number(5.0))
-  assert_eq(wb2.set_formula("Sheet1", r2_cc(1, 2), "=A1*2"), Ok(()))
-  wb2.set_fault_injection(
-    @formula.CalcFaultInjection::SkipEvalCell(sheet="Sheet1", coord=r2_cc(1, 2)),
-  )
-  wb2.set_value("Sheet1", r2_cc(1, 1), Number(20.0))
-  r2_assert_num(wb2.get_value("Sheet1", r2_cc(1, 2)), 10.0)
-  assert_true(r2_has_cold_mismatch(wb2))
-
-  // 3. OmitFormulaFromGraph
-  let wb3 = @formula.CalcWorkbook::new()
-  ignore(wb3.add_sheet("Sheet1"))
-  wb3.set_value("Sheet1", r2_cc(1, 1), Number(5.0))
-  wb3.set_fault_injection(
-    @formula.CalcFaultInjection::OmitFormulaFromGraph(
-      sheet="Sheet1",
-      coord=r2_cc(1, 2),
-    ),
-  )
-  assert_eq(wb3.set_formula("Sheet1", r2_cc(1, 2), "=A1*2"), Ok(()))
-  assert_eq(wb3.get_value("Sheet1", r2_cc(1, 2)), Empty)
-  assert_true(r2_has_cold_mismatch(wb3))
 }

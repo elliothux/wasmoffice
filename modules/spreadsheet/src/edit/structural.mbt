@@ -122,34 +122,16 @@ fn encode_structural_digest(sheet_index : Int32, op : CellEditOp) -> String {
 }
 
 ///|
-fn ref_targets_sheet(
-  r : @store.FormulaRef,
-  formula_sheet : String,
-  target_sheet : String,
-) -> Bool {
-  let ref_sheet = match r {
-    Cell(sheet~, ..) => sheet
-    Range(sheet~, ..) => sheet
-    Cols(sheet~, ..) => sheet
-    Rows(sheet~, ..) => sheet
-  }
-  let effective_sheet = match ref_sheet {
-    Some(s) => s
-    None => formula_sheet
-  }
-  @store.eq_sheet_name(effective_sheet, target_sheet)
-}
-
-///|
 fn check_structural_guards(
   state : @store.WorkbookState,
   target_sheet : @store.SheetState,
+  metrics : @store.GuardLookupMetrics,
 ) -> Unit raise @base.CoreError {
-  let target_formulas = target_sheet.formulas()
-  if !target_formulas.is_empty() {
-    let first_a1 = target_formulas[0].0.to_a1()
+  if target_sheet.formula_index().first_formula() is Some(first_coord) {
+    metrics.record_hit(target_sheet.formula_index().formula_count(), 1)
+    let first_a1 = first_coord.to_a1()
     raise @base.ResourceViolation(
-      reason="formula_recalc_not_delivered: cannot perform structural edit on \{target_sheet.name} containing formula at \{target_sheet.name}!\{first_a1}",
+      reason="formula_recalc_not_delivered: cannot perform structural edit on \{target_sheet.name} containing formula at \{target_sheet.name}!\{first_a1}; enable calculation mode to recalculate formulas",
       resource=None,
     )
   }
@@ -158,55 +140,31 @@ fn check_structural_guards(
     if !sheet.is_loaded() || @store.eq_sheet_name(sheet.name, target_sheet.name) {
       continue
     }
-    for pair in sheet.formulas() {
-      let (fcoord, fc) = pair
-      let mut hits = fc.conservative_volatile_or_unresolved
-      if !hits {
-        for r in fc.refs {
-          if ref_targets_sheet(r, sheet.name, target_sheet.name) {
-            hits = true
-            break
-          }
-        }
-      }
-      if hits {
-        raise @base.ResourceViolation(
-          reason="formula_recalc_not_delivered: structural edit on \{target_sheet.name} is referenced by formula at \{sheet.name}!\{fcoord.to_a1()}",
-          resource=None,
-        )
-      }
+    if sheet.formula_index().find_sheet_blocker(target_sheet.name, metrics~)
+      is Some(fcoord) {
+      raise @base.ResourceViolation(
+        reason="formula_recalc_not_delivered: structural edit on \{target_sheet.name} is referenced by formula at \{sheet.name}!\{fcoord.to_a1()}; enable calculation mode to recalculate dependents",
+        resource=None,
+      )
     }
   }
-  for entry in state.derived_deps().entries {
-    let mut hits = entry.conservative_unresolved ||
-      @store.eq_sheet_name(entry.source_sheet, target_sheet.name)
-    if !hits {
-      for r in entry.refs {
-        if ref_targets_sheet(r, entry.source_sheet, target_sheet.name) {
-          hits = true
-          break
-        }
-      }
-    }
-    if hits {
-      match entry.kind {
-        @store.DerivedDepKind::Formula(sheet~, coord=fcoord) =>
-          raise @base.ResourceViolation(
-            reason="formula_recalc_not_delivered: structural edit on \{target_sheet.name} affects formula at \{sheet}!\{fcoord.to_a1()}",
-            resource=None,
-          )
-        @store.DerivedDepKind::Chart(part~, formula~) =>
-          raise @base.ResourceViolation(
-            reason="derived_cache_recalc_not_delivered: structural edit on \{target_sheet.name} affects chart \{part} (\{formula})",
-            resource=None,
-          )
-        @store.DerivedDepKind::ExternalOrOpaqueDerived(part~, detail~) =>
-          raise @base.ResourceViolation(
-            reason="derived_cache_recalc_not_delivered: structural edit on \{target_sheet.name} affects derived part \{part} (\{detail})",
-            resource=None,
-          )
-      }
-    }
+  match state.derived_deps().find_sheet_blocker(target_sheet.name, metrics~) {
+    Some(@store.DerivedDepKind::Formula(sheet~, coord=fcoord)) =>
+      raise @base.ResourceViolation(
+        reason="formula_recalc_not_delivered: structural edit on \{target_sheet.name} affects formula at \{sheet}!\{fcoord.to_a1()}; enable calculation mode to recalculate dependents",
+        resource=None,
+      )
+    Some(@store.DerivedDepKind::Chart(part~, formula~)) =>
+      raise @base.ResourceViolation(
+        reason="derived_cache_recalc_not_delivered: structural edit on \{target_sheet.name} affects chart \{part} (\{formula})",
+        resource=None,
+      )
+    Some(@store.DerivedDepKind::ExternalOrOpaqueDerived(part~, detail~)) =>
+      raise @base.ResourceViolation(
+        reason="derived_cache_recalc_not_delivered: structural edit on \{target_sheet.name} affects derived part \{part} (\{detail})",
+        resource=None,
+      )
+    None => ()
   }
 }
 
@@ -216,6 +174,7 @@ fn apply_structural_edit_detailed(
   op : CellEditOp,
   permissions : @base.PermissionSet,
   allow_derived_edit : Bool,
+  metrics : @store.GuardLookupMetrics,
 ) -> EditCommitDetail raise @base.CoreError {
   permissions.require(
     @base.Permission::EditContent,
@@ -244,7 +203,7 @@ fn apply_structural_edit_detailed(
     )
   }
   if !allow_derived_edit {
-    check_structural_guards(state, target_sheet)
+    check_structural_guards(state, target_sheet, metrics)
   }
   check_structural_capacity(target_sheet, op)
   let empty_deleted : ReadOnlyArray[@store.CellRecord] = ReadOnlyArray::from_array([],

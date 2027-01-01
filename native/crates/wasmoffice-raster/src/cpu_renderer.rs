@@ -17,7 +17,7 @@ use vello_cpu::{
 use crate::asset_store::{AssetStore, RenderMetrics, SceneView};
 use crate::cpu_ops::*;
 use crate::error::RasterError;
-use crate::player_dirty::node_effective_dirty_rect;
+use crate::player_dirty::node_effective_dirty_rect_with_style;
 use crate::wosc::*;
 
 #[derive(Clone)]
@@ -533,7 +533,7 @@ pub fn render_region_cpu(
         if let Some(st) = scene.styles.get(&node.style_id) {
             env.style = *st;
         }
-        let dirty = node_effective_dirty_rect(node, env.transform);
+        let dirty = node_effective_dirty_rect_with_style(node, env.transform, &env.style);
         if !dirty.is_empty() && !dirty.intersects(env.target_rect) {
             env.transform = saved_tf;
             env.style = saved_style;

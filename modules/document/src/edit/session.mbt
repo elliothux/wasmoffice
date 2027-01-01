@@ -22,13 +22,15 @@ pub(all) enum DocumentChange {
     end_utf16~ : Int32,
     new_text~ : String,
   )
-  AttachAnchor(paragraph_id~ : @base.NodeId, anchor_id~ : String)
+  AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
+  Batch(ops~ : ReadOnlyArray[DocxBatchOp])
 }
 
 ///|
 /// Stateful document editing session enforcing 4-tier extension safety and atomic undo/redo.
 struct DocumentSession {
   tx : @transaction.DomainSession[@model.DocumentState, DocumentChange]
+  mut last_changed_ids : ReadOnlyArray[@base.NodeId]
 }
 
 ///|
@@ -58,7 +60,7 @@ pub fn DocumentSession::new(
     initial_state=state,
     initial_state_digest~,
   )
-  { tx, }
+  { tx, last_changed_ids: ReadOnlyArray::from_array([]), }
 }
 
 ///|
@@ -101,6 +103,14 @@ pub fn DocumentSession::snapshot(
 /// Return whether this session has been closed.
 pub fn DocumentSession::is_closed(self : DocumentSession) -> Bool {
   self.tx.is_closed()
+}
+
+///|
+/// Return the paragraph `NodeId` values modified by the most recent commit, undo, or redo.
+pub fn DocumentSession::last_changed_paragraph_ids(
+  self : DocumentSession,
+) -> ReadOnlyArray[@base.NodeId] {
+  self.last_changed_ids
 }
 
 ///|
@@ -194,6 +204,7 @@ pub fn replace_text(
     ""
   }
   if old_slice == normalized_text {
+    session.last_changed_ids = ReadOnlyArray::from_array([])
     return cur_state
   }
   let outcome = session.tx.commit(
@@ -203,89 +214,28 @@ pub fn replace_text(
     cancel~,
     (state, next_content_rev, _usage, inner_cancel) => {
       inner_cancel.check()
-      check_document_mutable(state)
-      guard state.paragraph_by_id(paragraph_id) is Some(p) else {
-        raise @base.InvalidTarget(
-          reason="paragraph not found: \{paragraph_id.value()}",
-        )
-      }
-      if p.readonly_reason is Some(reason) {
-        raise @base.ResourceViolation(
-          reason="paragraph is read-only: \{reason}",
-          resource=None,
-        )
-      }
-      let len = p.text.length()
-      guard start_utf16 >= 0 && end_utf16 >= start_utf16 && end_utf16 <= len else {
-        raise @base.OutOfBounds(index=end_utf16, len~)
-      }
-      guard is_utf16_boundary(p.text, start_utf16) &&
-        is_utf16_boundary(p.text, end_utf16) else {
-        raise @base.InvalidTarget(
-          reason="edit range [\{start_utf16}, \{end_utf16}) splits a UTF-16 surrogate pair",
-        )
-      }
-      let step_edit = make_text_edit(
-        paragraph_id, start_utf16, end_utf16, normalized_text,
+      let step = apply_replace_text_to_state(
+        state, paragraph_id, start_utf16, end_utf16, normalized_text, next_content_rev,
+        budget,
       )
-      check_edit_against_spans_and_anchors(p, start_utf16, end_utf16, step_edit)
-      let updated_text = splice_string(
-        p.text,
-        start_utf16,
-        end_utf16,
-        normalized_text,
-      )
-      let updated_runs = update_runs_for_replace(
-        p, start_utf16, end_utf16, normalized_text,
-      )
-      let next_anchors : Array[@model.InlineAnchor] = Array(
-        capacity=p.anchors.length(),
-      )
-      for anchor in p.anchors {
-        next_anchors.push(
-          relocate_inline_anchor(paragraph_id, anchor, step_edit, start_utf16),
-        )
-      }
-      let next_spans : Array[@model.ProtectedSpan] = Array(
-        capacity=p.protected_spans.length(),
-      )
-      for span in p.protected_spans {
-        next_spans.push(relocate_protected_span(paragraph_id, span, step_edit))
-      }
-      check_anchor_serializability(updated_runs, next_anchors, next_spans)
-      let updated_paragraph = p.with_edit(
-        content_rev=next_content_rev,
-        text=updated_text,
-        runs=updated_runs,
-        anchors=ReadOnlyArray::from_array(next_anchors),
-        protected_spans=ReadOnlyArray::from_array(next_spans),
-        dirty=true,
-      )
-      let next_state = state.replace_paragraph(
-        updated_paragraph,
-        content_rev=next_content_rev,
-      )
-      let semantic_delta_digest = compute_replace_delta_digest(
-        paragraph_id, start_utf16, end_utf16, normalized_text, next_anchors,
-      )
-      let bytes_delta = utf16_bytes_delta(normalized_text, budget)
       @transaction.DomainDraft::new(
-        next_state~,
+        next_state=step.next_state,
         change=ReplaceText(
           paragraph_id~,
           start_utf16~,
           end_utf16~,
-          new_text=normalized_text,
+          new_text=step.normalized_text,
         ),
-        semantic_delta_digest~,
-        mutates_content=true,
+        semantic_delta_digest=step.delta_digest,
+        mutates_content=step.mutates_content,
         ops_used=1,
         nodes_delta=0,
-        bytes_delta~,
+        bytes_delta=step.bytes_delta,
         resources_delta=0,
       )
     },
   )
+  session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
   outcome.snapshot().state()
 }
 
@@ -334,63 +284,22 @@ pub fn attach_anchor(
     cancel~,
     (state, _next_content_rev, _usage, inner_cancel) => {
       inner_cancel.check()
-      if state.protection().is_protected() {
-        raise @base.ResourceViolation(
-          reason="cannot modify anchors on protected document",
-          resource=None,
-        )
-      }
-      guard state.paragraph_by_id(paragraph_id) is Some(paragraph) else {
-        raise @base.InvalidTarget(
-          reason="paragraph not found: \{paragraph_id.value()}",
-        )
-      }
-      guard anchor.end <= paragraph.text.length() else {
-        raise @base.InvalidTarget(
-          reason="anchor '\{anchor.id}' exceeds paragraph length \{paragraph.text.length()}",
-        )
-      }
-      guard is_utf16_boundary(paragraph.text, anchor.start) &&
-        is_utf16_boundary(paragraph.text, anchor.end) else {
-        raise @base.InvalidTarget(
-          reason="anchor '\{anchor.id}' range [\{anchor.start}, \{anchor.end}) splits a UTF-16 surrogate pair",
-        )
-      }
-      let next_anchors : Array[@model.InlineAnchor] = Array(
-        capacity=paragraph.anchors.length() + 1,
+      let step = apply_attach_anchor_to_state(
+        state, paragraph_id, anchor, budget,
       )
-      for existing in paragraph.anchors {
-        next_anchors.push(existing)
-      }
-      next_anchors.push(anchor)
-      let updated_p = paragraph.with_edit(
-        content_rev=paragraph.content_rev,
-        text=paragraph.text,
-        runs=paragraph.runs,
-        anchors=ReadOnlyArray::from_array(next_anchors),
-        protected_spans=paragraph.protected_spans,
-        dirty=paragraph.dirty,
-      )
-      let next_state = state.replace_paragraph(
-        updated_p,
-        content_rev=state.content_rev(),
-      )
-      let semantic_delta_digest = compute_attach_anchor_digest(
-        paragraph_id, anchor,
-      )
-      let bytes_delta = utf16_bytes_delta(anchor.id, budget)
       @transaction.DomainDraft::new(
-        next_state~,
-        change=AttachAnchor(paragraph_id~, anchor_id=anchor.id),
-        semantic_delta_digest~,
+        next_state=step.next_state,
+        change=AttachAnchor(paragraph_id~, anchor~),
+        semantic_delta_digest=step.delta_digest,
         mutates_content=false,
         ops_used=1,
         nodes_delta=0,
-        bytes_delta~,
+        bytes_delta=step.bytes_delta,
         resources_delta=0,
       )
     },
   )
+  session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
   outcome.snapshot().state()
 }
 
@@ -400,9 +309,17 @@ pub fn attach_anchor(
 pub fn undo(
   session : DocumentSession,
 ) -> @model.DocumentState? raise @base.CoreError {
+  let reverted_ids = if session.can_undo() {
+    session.tx.state().last_changed_paragraph_ids()
+  } else {
+    ReadOnlyArray::from_array([])
+  }
   match session.tx.undo() {
     None => None
-    Some(snap) => Some(snap.state())
+    Some(snap) => {
+      session.last_changed_ids = reverted_ids
+      Some(snap.state())
+    }
   }
 }
 
@@ -413,12 +330,17 @@ pub fn redo(
 ) -> @model.DocumentState? raise @base.CoreError {
   match session.tx.redo() {
     None => None
-    Some(snap) => Some(snap.state())
+    Some(snap) => {
+      let state = snap.state()
+      session.last_changed_ids = state.last_changed_paragraph_ids()
+      Some(state)
+    }
   }
 }
 
 ///|
 /// Close the editing session and release undo/redo state. Idempotent.
 pub fn close(session : DocumentSession) -> Unit {
+  session.last_changed_ids = ReadOnlyArray::from_array([])
   session.tx.close()
 }

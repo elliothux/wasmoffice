@@ -1,9 +1,7 @@
 //! Built-in WOSC v2 smoke/probe test scenes extracted from `wasm.rs` to keep modules concise.
 
-#[cfg(feature = "wasm")]
 use crate::wosc::*;
 
-#[cfg(feature = "wasm")]
 fn test_node(id: u64, region_id: u64, z_order: i32, bounds: Rect, op: DrawOp) -> DrawNode {
     DrawNode {
         id,
@@ -18,7 +16,6 @@ fn test_node(id: u64, region_id: u64, z_order: i32, bounds: Rect, op: DrawOp) ->
     }
 }
 
-#[cfg(feature = "wasm")]
 fn build_smoke_ops(with_assets: bool) -> Vec<SceneDeltaOp> {
     let mut ops = Vec::new();
     let mut id = 1u64;
@@ -374,8 +371,7 @@ fn build_smoke_ops(with_assets: bool) -> Vec<SceneDeltaOp> {
     ops
 }
 
-#[cfg(feature = "wasm")]
-pub(crate) fn build_test_frame(
+pub fn build_test_frame(
     kind: &str,
     generation: u64,
     doc_version: u64,

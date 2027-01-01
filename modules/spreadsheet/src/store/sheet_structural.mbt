@@ -198,6 +198,17 @@ fn SheetState::with_structural_state(
   min_col : Int32?,
   axis_op : SheetAxisOp,
 ) -> SheetState {
+  let next_formula_index = if self.formula_index().is_empty() {
+    Some(SheetFormulaIndex::empty())
+  } else {
+    let arr : Array[(CellCoord, FormulaCell)] = []
+    LiveSpanCursor::for_each_range(grid, 1, 1, MAX_ROW, MAX_COL, cell => {
+      if cell.record.formula is Some(fc) {
+        arr.push((cell.record.coord, fc))
+      }
+    })
+    Some(SheetFormulaIndex::from_formulas(ReadOnlyArray::from_array(arr)))
+  }
   SheetState::{
     id: self.id,
     sheet_id: self.sheet_id,
@@ -211,6 +222,7 @@ fn SheetState::with_structural_state(
     formula_overrides: self.formula_overrides,
     dirty_coords: self.dirty_coords,
     dirty: true,
+    local_formula_index: next_formula_index,
     structural_grid: Some(grid),
     min_struct_row: min_row,
     min_struct_col: min_col,

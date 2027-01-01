@@ -356,6 +356,26 @@ void main() {
             self.height
         }
 
+        /// Run a minimal clear + blit pass to verify WebGL2 init and error-free presentation.
+        pub fn probe_minimal(&self) -> Result<(), String> {
+            if self.destroyed {
+                return Err("webgl backend disposed".into());
+            }
+            let fbo = self.fbo.as_ref().ok_or("missing fbo")?;
+            let content = self.content_tex.as_ref().ok_or("missing content texture")?;
+            self.drain_gl_errors();
+            bind_color_target(&self.gl, fbo, content, self.width, self.height);
+            self.gl.disable(WebGl2RenderingContext::DEPTH_TEST);
+            self.gl.disable(WebGl2RenderingContext::SCISSOR_TEST);
+            self.gl.clear_color(1.0, 1.0, 1.0, 1.0);
+            self.gl.clear(WebGl2RenderingContext::COLOR_BUFFER_BIT);
+            self.blit_texture_to_target(content, None, true)
+                .map_err(|e| e.to_string())?;
+            self.gl.flush();
+            self.check_gl_error("probe_minimal")
+                .map_err(|e| e.to_string())
+        }
+
         pub fn has_image(&self, img_id: u64, img_ver: u64) -> bool {
             self.images.contains_key(&(img_id, img_ver))
         }

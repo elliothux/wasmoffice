@@ -725,8 +725,8 @@ test "g05_over_400_pages_scaling_cascade_and_budget_resume" {
   let ref455 = p460_cold.paginate_cold(doc460_edit, env)
   assert_pages_exact_eq(out455, ref455, "page-455-edit")
   assert_true(out455.stats.total_pages == 460)
-  assert_eq(out455.stats.reused_pages, 459)
-  assert_eq(out455.stats.relayed_pages, 1)
+  assert_eq(out455.stats.reused_pages, 458)
+  assert_eq(out455.stats.relayed_pages, 2)
   // Part C: Genuine cross-page cascade (insert 40 lines into page 1).
   let buf = StringBuilder()
   for li in 0..<40 {

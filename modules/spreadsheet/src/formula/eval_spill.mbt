@@ -46,6 +46,70 @@ fn CalcWorkbook::clear_spill_owned_by(
 }
 
 ///|
+
+///|
+priv enum SpillCommitOutcome {
+  Committed(@store.CellValue)
+  NonArray(@store.CellValue)
+}
+
+///|
+fn CalcWorkbook::finalize_formula_commit(
+  self : CalcWorkbook,
+  key : CellKey,
+  entry : FormulaEntry,
+  next_val : @store.CellValue,
+  deps : Array[FacetDep],
+  rev : UInt64,
+  stats_eval : Array[Int32],
+) -> Unit {
+  let old_val = entry.cached_value
+  entry.read_deps = deps
+  self.dep_index.replace_node_deps(entry.node_id, deps)
+  entry.cached_value = next_val
+  self.clear_formula_dirty(key, entry)
+  entry.force_eval = false
+  entry.verified_at = rev
+  entry.eval_count += 1
+  stats_eval[0] += 1
+  self.last_evaluated_coords.push(self.queue_item_of(key))
+  ignore(
+    self.write_grid_cell(
+      key.sheet_id,
+      key.row,
+      key.col,
+      next_val,
+      record_touched=false,
+    ),
+  )
+  if !same_cell_value(old_val, next_val) {
+    entry.changed_at = rev
+    self.notify_cell_facet(key, DepFacet::Value, rev)
+  }
+}
+
+///|
+fn CalcWorkbook::commit_non_array_result(
+  self : CalcWorkbook,
+  key : CellKey,
+  entry : FormulaEntry,
+  next_val : @store.CellValue,
+  deps : Array[FacetDep],
+  rev : UInt64,
+  stats_eval : Array[Int32],
+) -> Unit {
+  if self.spill_regions.contains(key) {
+    self.clear_spill_owned_by(key, rev, None)
+    self.remove_spill_region(key)
+    self.notify_cell_facet(key, DepFacet::SpillShape, rev)
+    self.notify_cell_facet(key, DepFacet::SpillValues, rev)
+    stats_eval[2] += 1
+  }
+  entry.spill_footprint = []
+  self.finalize_formula_commit(key, entry, next_val, deps, rev, stats_eval)
+}
+
+///|
 fn CalcWorkbook::apply_spill_result(
   self : CalcWorkbook,
   anchor : CellKey,
@@ -56,53 +120,85 @@ fn CalcWorkbook::apply_spill_result(
   deps : Array[FacetDep],
   rev : UInt64,
   stats_eval : Array[Int32],
-) -> @store.CellValue {
-  let footprint : Array[CellKey] = []
-  let mut obstructed = false
-  for dr in 0..<rows {
-    for dc in 0..<cols {
-      if dr == 0 && dc == 0 {
-        continue
-      }
-      let r = anchor.row + dr
-      let c = anchor.col + dc
-      if r > @store.MAX_ROW || c > @store.MAX_COL {
-        obstructed = true
-        break
-      }
-      let ck = CellKey::{ sheet_id: anchor.sheet_id, row: r, col: c, }
-      footprint.push(ck)
-      let f_rev = self.get_facet_rev(
-        DepTarget::Cell(sheet_id=ck.sheet_id, row=ck.row, col=ck.col),
-        DepFacet::Value,
+  cancel? : @base.CancellationToken,
+) -> SpillCommitOutcome raise @base.CoreError {
+  if rows < 1 || cols < 1 {
+    self.last_array_visited_coords_val = 0L
+    return NonArray(@store.CellValue::Error("#CALC!"))
+  }
+  let area = match checked_mul_nonneg_i64(rows.to_int64(), cols.to_int64()) {
+    Some(a) => a
+    None => {
+      let err = @base.BudgetExceeded(
+        kind="dynamic_array_area_overflow",
+        actual=2_147_483_647,
+        limit=clamp_i64_to_i32(
+          self.dynamic_array_budget_val.max_cells_per_array,
+        ),
       )
-      deps.push(FacetDep::{
-        target: DepTarget::Cell(sheet_id=ck.sheet_id, row=ck.row, col=ck.col),
-        facet: DepFacet::Value,
-        rev: f_rev,
-      })
-      if self.formulas.contains(ck) {
-        obstructed = true
-      } else {
-        match self.raw_grid_value(ck.sheet_id, ck.row, ck.col) {
-          Empty => ()
-          _ => if self.spill_owner.get(ck) != Some(anchor) { obstructed = true }
+      self.last_array_visited_coords_val = 0L
+      self.last_array_error_val = Some(err)
+      raise err
+    }
+  }
+  let existing_total = self.current_total_array_cells(
+    excluding_anchor=Some(anchor),
+  )
+  self.run_array_guard(() => {
+    ignore(
+      self.dynamic_array_budget_val.check_area(area, existing_total~, cancel?),
+    )
+  })
+  let footprint : Array[CellKey] = []
+  let mut obstructed = anchor.row.to_int64() + rows.to_int64() - 1L >
+    @store.MAX_ROW.to_int64() ||
+    anchor.col.to_int64() + cols.to_int64() - 1L > @store.MAX_COL.to_int64()
+  let mut visited = 0L
+  if !obstructed {
+    for dr in 0..<rows {
+      for dc in 0..<cols {
+        if dr == 0 && dc == 0 {
+          continue
+        }
+        match cancel {
+          Some(tok) if (visited & 4095L) == 0L =>
+            self.run_array_guard(() => tok.check())
+          _ => ()
+        }
+        visited += 1L
+        let r = anchor.row + dr
+        let c = anchor.col + dc
+        let ck = CellKey::{ sheet_id: anchor.sheet_id, row: r, col: c, }
+        footprint.push(ck)
+        let f_rev = self.get_facet_rev(
+          DepTarget::Cell(sheet_id=ck.sheet_id, row=ck.row, col=ck.col),
+          DepFacet::Value,
+        )
+        deps.push(FacetDep::{
+          target: DepTarget::Cell(sheet_id=ck.sheet_id, row=ck.row, col=ck.col),
+          facet: DepFacet::Value,
+          rev: f_rev,
+        })
+        if self.formulas.contains(ck) {
+          obstructed = true
+        } else {
+          match self.raw_grid_value(ck.sheet_id, ck.row, ck.col) {
+            Empty => ()
+            _ =>
+              if self.spill_owner.get(ck) != Some(anchor) {
+                obstructed = true
+              }
+          }
         }
       }
     }
   }
-  entry.spill_footprint = footprint
+  self.last_array_visited_coords_val = visited
   let old_region = self.spill_regions.get(anchor)
   if obstructed {
-    self.clear_spill_owned_by(anchor, rev, None)
-    if old_region is Some(_) {
-      self.spill_regions.remove(anchor)
-      self.notify_cell_facet(anchor, DepFacet::SpillShape, rev)
-      self.notify_cell_facet(anchor, DepFacet::SpillValues, rev)
-      stats_eval[2] += 1
-    }
-    return @store.CellValue::Error("#SPILL!")
+    return NonArray(@store.CellValue::Error("#SPILL!"))
   }
+  entry.spill_footprint = footprint
   let next_region = SpillRegion::{
     anchor: make_coord(anchor.row, anchor.col),
     rows,
@@ -118,7 +214,7 @@ fn CalcWorkbook::apply_spill_result(
     Some(old) => old.values != values
   }
   self.clear_spill_owned_by(anchor, rev, Some(next_region))
-  self.spill_regions[anchor] = next_region
+  self.put_spill_region(anchor, next_region)
   for dr in 0..<rows {
     for dc in 0..<cols {
       if dr == 0 && dc == 0 {
@@ -158,11 +254,12 @@ fn CalcWorkbook::apply_spill_result(
   if shape_changed || vals_changed {
     stats_eval[2] += 1
   }
-  if values.is_empty() {
+  let top_left = if values.is_empty() {
     @store.CellValue::Empty
   } else {
     values[0]
   }
+  Committed(top_left)
 }
 
 ///|
@@ -185,18 +282,14 @@ fn CalcWorkbook::ensure_fresh(
   key : CellKey,
   visiting : Map[CellKey, Bool],
   stats_eval : Array[Int32],
+  cancel? : @base.CancellationToken,
+  abort_on_array_error~ : Bool = false,
 ) -> Unit {
   let entry = match self.formulas.get(key) {
     Some(e) => e
     None => return
   }
   if !entry.dirty {
-    return
-  }
-  if self.is_skip_eval_fault(key) {
-    self.clear_formula_dirty(key, entry)
-    entry.force_eval = false
-    self.last_touched_formula_count += 1
     return
   }
   if visiting.contains(key) {
@@ -245,7 +338,11 @@ fn CalcWorkbook::ensure_fresh(
     }
   }
   for uk in upstream {
-    self.ensure_fresh(uk, visiting, stats_eval)
+    self.ensure_fresh(uk, visiting, stats_eval, cancel?, abort_on_array_error~)
+    if abort_on_array_error && self.last_array_error_val is Some(_) {
+      visiting.remove(key)
+      return
+    }
   }
   self.last_touched_formula_count += 1
   if !entry.force_eval && self.deps_still_fresh(entry.read_deps) {
@@ -299,55 +396,83 @@ fn CalcWorkbook::ensure_fresh(
     deps: [],
     visiting,
     stats_eval,
+    current_anchor: Some(key),
+    cancel,
+    array_error: None,
   }
   let result = ctx.eval_expr(ast)
   let rev = self.next_rev()
-  let old_val = entry.cached_value
-  let new_val = match result {
-    Scalar(v) => {
-      if self.spill_regions.contains(key) {
-        self.clear_spill_owned_by(key, rev, None)
-        self.spill_regions.remove(key)
-        self.notify_cell_facet(key, DepFacet::SpillShape, rev)
-        self.notify_cell_facet(key, DepFacet::SpillValues, rev)
-        stats_eval[2] += 1
+  match ctx.array_error {
+    Some(err) => {
+      self.last_array_visited_coords_val = 0L
+      self.last_array_error_val = Some(err)
+      if !abort_on_array_error {
+        self.commit_non_array_result(
+          key,
+          entry,
+          @store.CellValue::Error("#NUM!"),
+          ctx.deps,
+          rev,
+          stats_eval,
+        )
       }
-      entry.spill_footprint = []
-      v
+      visiting.remove(key)
+      return
     }
-    Array(rows~, cols~, values~) =>
-      self.apply_spill_result(
-        key,
-        entry,
-        rows,
-        cols,
-        values,
-        ctx.deps,
-        rev,
-        stats_eval,
-      )
+    None => ()
   }
-  entry.read_deps = ctx.deps
-  self.dep_index.replace_node_deps(entry.node_id, ctx.deps)
-  entry.cached_value = new_val
-  self.clear_formula_dirty(key, entry)
-  entry.force_eval = false
-  entry.verified_at = rev
-  entry.eval_count += 1
-  stats_eval[0] += 1
-  self.last_evaluated_coords.push(self.queue_item_of(key))
-  ignore(
-    self.write_grid_cell(
-      key.sheet_id,
-      key.row,
-      key.col,
-      new_val,
-      record_touched=false,
-    ),
-  )
-  if !same_cell_value(old_val, new_val) {
-    entry.changed_at = rev
-    self.notify_cell_facet(key, DepFacet::Value, rev)
+  match result {
+    Scalar(v) =>
+      self.commit_non_array_result(key, entry, v, ctx.deps, rev, stats_eval)
+    Array(rows~, cols~, values~) =>
+      match
+        (self.apply_spill_result(
+          key,
+          entry,
+          rows,
+          cols,
+          values,
+          ctx.deps,
+          rev,
+          stats_eval,
+          cancel?,
+        ) catch {
+          err => {
+            self.last_array_visited_coords_val = 0L
+            self.last_array_error_val = Some(err)
+            if !abort_on_array_error {
+              self.commit_non_array_result(
+                key,
+                entry,
+                @store.CellValue::Error("#NUM!"),
+                ctx.deps,
+                rev,
+                stats_eval,
+              )
+            }
+            visiting.remove(key)
+            return
+          }
+        }) {
+        Committed(new_val) =>
+          self.finalize_formula_commit(
+            key,
+            entry,
+            new_val,
+            ctx.deps,
+            rev,
+            stats_eval,
+          )
+        NonArray(non_array_val) =>
+          self.commit_non_array_result(
+            key,
+            entry,
+            non_array_val,
+            ctx.deps,
+            rev,
+            stats_eval,
+          )
+      }
   }
   visiting.remove(key)
 }
@@ -357,15 +482,64 @@ fn CalcWorkbook::ensure_fresh(
 /// `dirty_formula_queue` using 8-facet Salsa early cutoff, then refresh dirty
 /// chart series bindings.
 pub fn CalcWorkbook::recalculate(self : CalcWorkbook) -> CalcStats {
+  self.recalculate_impl(abort_on_array_error=false)
+}
+
+///|
+/// Atomically recalculate dirty formulas while enforcing `DynamicArrayBudget` and
+/// optional `CancellationToken`. Rolls back workbook state on error and records
+/// `last_array_visited_coords() == 0L` and `last_array_error() == Some(err)`.
+pub fn CalcWorkbook::recalculate_checked(
+  self : CalcWorkbook,
+  cancel? : @base.CancellationToken,
+) -> CalcStats raise @base.CoreError {
+  match cancel {
+    Some(tok) => self.run_array_guard(() => tok.check())
+    None => ()
+  }
+  let snap = self.snapshot()
+  let stats = self.recalculate_impl(cancel?, abort_on_array_error=true)
+  match self.last_array_error_val {
+    Some(err) => {
+      self.restore(snap)
+      self.last_array_visited_coords_val = 0L
+      self.last_array_error_val = Some(err)
+      raise err
+    }
+    None => stats
+  }
+}
+
+///|
+fn CalcWorkbook::recalculate_impl(
+  self : CalcWorkbook,
+  cancel? : @base.CancellationToken,
+  abort_on_array_error~ : Bool,
+) -> CalcStats {
   let alloc_before = self.aggregates_reg.allocation_count()
   let stats_eval : Array[Int32] = [0, 0, 0]
   self.last_evaluated_coords = []
   self.last_touched_formula_count = 0
+  self.last_array_error_val = None
   let max_steps = self.dirty_formula_queue.length() * 64 + 4096
   let mut head = 0
   let mut steps = 0
+  let mut touched_state = false
   let visiting : Map[CellKey, Bool] = Map([])
   while head < self.dirty_formula_queue.length() && steps < max_steps {
+    if abort_on_array_error {
+      match cancel {
+        Some(tok) =>
+          tok.check() catch {
+            err => {
+              self.last_array_visited_coords_val = 0L
+              self.last_array_error_val = Some(err)
+              break
+            }
+          }
+        None => ()
+      }
+    }
     let item = self.dirty_formula_queue[head]
     head += 1
     if !self.dirty_formula_set.contains(item) {
@@ -375,6 +549,7 @@ pub fn CalcWorkbook::recalculate(self : CalcWorkbook) -> CalcStats {
       Some(id) => id
       None => {
         self.dirty_formula_set.remove(item)
+        touched_state = true
         continue
       }
     }
@@ -382,12 +557,26 @@ pub fn CalcWorkbook::recalculate(self : CalcWorkbook) -> CalcStats {
     match self.formulas.get(key) {
       Some(entry) =>
         if entry.dirty {
-          self.ensure_fresh(key, visiting, stats_eval)
+          self.ensure_fresh(
+            key,
+            visiting,
+            stats_eval,
+            cancel?,
+            abort_on_array_error~,
+          )
+          touched_state = true
+          if abort_on_array_error && self.last_array_error_val is Some(_) {
+            break
+          }
           steps += 1
         } else {
           self.dirty_formula_set.remove(item)
+          touched_state = true
         }
-      None => self.dirty_formula_set.remove(item)
+      None => {
+        self.dirty_formula_set.remove(item)
+        touched_state = true
+      }
     }
   }
   if head >= self.dirty_formula_queue.length() {
@@ -413,9 +602,12 @@ pub fn CalcWorkbook::recalculate(self : CalcWorkbook) -> CalcStats {
       } else {
         cb.cached_values = self.read_chart_values(cb.sheet_id, cb.binding)
       }
-      cb.dirty = false
+      self.set_chart_binding_dirty(cb, false)
       dirty_charts += 1
     }
+  }
+  if touched_state || dirty_charts > 0 {
+    self.bump_read_epoch()
   }
   let stats = CalcStats::{
     evaluated_cells: stats_eval[0],

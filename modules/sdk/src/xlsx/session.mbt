@@ -21,7 +21,7 @@ struct XlsxSession {
   container : @spxlsx.XlsxContainer
   session : @edit.WorkbookSession
   coordinator : @common.SaveCoordinator
-  mut calc_engine : CalcEngineState?
+  mut calc_engine : @spxlsx.XlsxCalcEngine?
   mut editable_bytes : Int32
   mut pre_save_bytes : Int32
   mut last_save_metrics : @spxlsx.XlsxSaveMetrics?
@@ -156,55 +156,16 @@ fn XlsxSession::prepare_for_edit(
 }
 
 ///|
-fn CalcEngineState::has_dirty_outputs(
-  self : CalcEngineState,
-  state : @store.WorkbookState,
-) -> Bool raise @base.CoreError {
-  let calc_wb = self.hydrated.workbook
-  if !calc_wb.dirty_chart_parts().is_empty() {
-    return true
-  }
-  for i in 0..<state.sheet_count() {
-    let sh = state.sheet_at(i)
-    if !calc_wb.dirty_formula_coords(sh.name).is_empty() {
-      return true
-    }
-  }
-  false
-}
-
-///|
-fn CalcEngineState::has_ext_recalc(
-  self : CalcEngineState,
-  state : @store.WorkbookState,
-) -> Bool raise @base.CoreError {
-  let calc_wb = self.hydrated.workbook
-  for i in 0..<state.sheet_count() {
-    let sh = state.sheet_at(i)
-    if !calc_wb.needs_external_recalc_coords(sh.name).is_empty() {
-      return true
-    }
-  }
-  false
-}
-
-///|
 fn derive_save_state_identity(
-  doc_id : @base.DocumentId,
-  origin_digest : String,
   base_id : @transaction.StateIdentity,
   mode_tag : String,
   has_uncalculated_dirty : Bool,
   has_ext_recalc : Bool,
-) -> @transaction.StateIdentity raise @base.CoreError {
-  let digest = "xlsx-save-id-v1|base=\{base_id.to_string()}|mode=\{mode_tag}|dirty=\{has_uncalculated_dirty}|ext=\{has_ext_recalc}"
-  let ds : @transaction.DomainSession[Unit, Unit] = @transaction.DomainSession::new(
-    doc_id~,
-    origin_digest~,
-    initial_state=(),
-    initial_state_digest=digest,
+) -> @transaction.StateIdentity {
+  base_id.derive_variant(
+    "xlsx-save-id-v1",
+    "mode=\{mode_tag}|dirty=\{has_uncalculated_dirty}|ext=\{has_ext_recalc}",
   )
-  ds.snapshot().state_identity()
 }
 
 ///|
@@ -219,17 +180,14 @@ fn XlsxSession::effective_save_coords(
   let eff_id = match self.calc_engine {
     None => base_id
     Some(engine) => {
-      let state = self.session.state()
-      let mode = engine.hydrated.workbook.calc_env().mode
-      let has_dirty = engine.has_dirty_outputs(state)
-      let has_ext = engine.has_ext_recalc(state)
+      let mode = engine.calc_mode()
+      let has_dirty = engine.has_dirty_outputs()
+      let has_ext = engine.has_external_recalc_needed()
       let manual_dirty = mode == @formula.CalcMode::Manual && has_dirty
       if !manual_dirty && !has_ext {
         base_id
       } else {
         derive_save_state_identity(
-          self.coordinator.doc_id(),
-          self.container.origin_digest(),
           base_id,
           if manual_dirty {
             "manual-dirty"
@@ -299,6 +257,28 @@ pub fn XlsxSession::is_sheet_protected(
   self.ensure_open()
   let (_, sheet) = self.ensure_sheet_loaded(sheet_name)
   sheet.is_protected()
+}
+
+///|
+/// Return the authoritative `@formula.EffectiveSheetView` for `sheet_name`,
+/// ensuring callers project/read from the exact same calculation state as save.
+pub fn XlsxSession::effective_sheet_view(
+  self : XlsxSession,
+  sheet_name : String,
+) -> @formula.EffectiveSheetView raise @base.CoreError {
+  self.ensure_open()
+  let (_, sheet) = self.ensure_sheet_loaded(sheet_name)
+  let content_version = self.content_revision().value()
+  match self.calc_engine {
+    Some(engine) => engine.effective_sheet_view(sheet, content_version~)
+    None =>
+      @formula.EffectiveSheetView::from_sheet(
+        sheet,
+        calc=None,
+        content_version~,
+        calc_version=0UL,
+      )
+  }
 }
 
 ///|

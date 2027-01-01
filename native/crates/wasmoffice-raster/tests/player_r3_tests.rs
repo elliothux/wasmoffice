@@ -567,7 +567,7 @@ fn overlay_only_and_content_telemetry_report_exact_four_stage_counts() {
         other => panic!("expected Applied, got {other:?}"),
     }
 
-    // Incremental content delta (4 old + 4 new): dirty_sorted_nodes == 8, no third sort.
+    // Incremental content delta (local-delta fast path: 1 visited node, 0 sorts, 1 tile node).
     let r3 = player
         .apply_frame(&SceneFrame::Delta {
             base_generation: 2,
@@ -599,10 +599,10 @@ fn overlay_only_and_content_telemetry_report_exact_four_stage_counts() {
         } => {
             assert!(!overlay_only);
             assert_eq!(dirty_tiles, 1);
-            assert_eq!(prepare_visited_nodes, 4);
-            assert_eq!(dirty_sorted_nodes, 8);
-            assert_eq!(sorted_nodes, 8);
-            assert!(raster_visited_nodes > 0);
+            assert_eq!(prepare_visited_nodes, 1);
+            assert_eq!(dirty_sorted_nodes, 0);
+            assert_eq!(sorted_nodes, 0);
+            assert_eq!(raster_visited_nodes, 1);
             assert_eq!(visited_nodes, prepare_visited_nodes + raster_visited_nodes);
             let stats = player.stats();
             assert_eq!(stats.last_prepare_visited_nodes, prepare_visited_nodes);

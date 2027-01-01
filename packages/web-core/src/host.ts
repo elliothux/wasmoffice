@@ -13,9 +13,8 @@ import type {
 
 export const DEFAULT_PROBE_MEDIAN_LIMIT_MS = 50;
 
-const PROBE_WARMUP_FRAMES = 2;
-const PROBE_TIMED_FRAMES = 5;
 const MAX_DIMENSION_U16 = 65_535;
+const MAX_U32 = 4_294_967_295;
 const UNSIGNED_DECIMAL_RE = /^[0-9]+$/;
 const MAX_U64 = 18446744073709551615n;
 
@@ -34,6 +33,20 @@ function assertDimensionU16(name: string, value: number): void {
     throw new RangeError(
       `${name} must be an integer in 1..${MAX_DIMENSION_U16}, got ${value}`,
     );
+  }
+}
+
+function assertU32(name: string, value: number): void {
+  if (!Number.isInteger(value) || value < 0 || value > MAX_U32) {
+    throw new RangeError(
+      `${name} must be an integer in 0..${MAX_U32}, got ${value}`,
+    );
+  }
+}
+
+function assertU64(name: string, value: bigint): void {
+  if (typeof value !== "bigint" || value < 0n || value > MAX_U64) {
+    throw new RangeError(`${name} must be a bigint in 0..${MAX_U64}`);
   }
 }
 
@@ -315,15 +328,36 @@ function loseProbeContext(canvas: HTMLCanvasElement): void {
   }
 }
 
+let webGl2ProbeCache = new WeakMap<
+  WasmRasterModule,
+  Map<string, VelloBackendKind>
+>();
+
 /**
- * Probes WebGL2 usability on a detached canvas with 2 warmup frames and 5 timed frames.
- * Selects `"webgl2"` when the median timed frame is `<= probeMedianLimitMs`, else `"cpu"`.
+ * Clears cached WebGL2 probe decisions (for all modules or a single Wasm module).
+ */
+export function resetWebGl2ProbeCache(wasmModule?: WasmRasterModule): void {
+  if (wasmModule !== undefined) {
+    webGl2ProbeCache.delete(wasmModule);
+  } else {
+    webGl2ProbeCache = new WeakMap<
+      WasmRasterModule,
+      Map<string, VelloBackendKind>
+    >();
+  }
+}
+
+/**
+ * Probes WebGL2 usability on a detached canvas via `probe_webgl2_canvas` (zero
+ * smoke frames) and caches the decision per Wasm module until
+ * `webglcontextlost` or `resetWebGl2ProbeCache()`.
+ * Returns `"cpu"` when `probe_webgl2_canvas` is absent, returns `false`, or throws.
  */
 export function probeWebGl2Capability(
   wasmModule: WasmRasterModule,
   width: number,
   height: number,
-  probeMedianLimitMs: number = DEFAULT_PROBE_MEDIAN_LIMIT_MS,
+  _probeMedianLimitMs: number = DEFAULT_PROBE_MEDIAN_LIMIT_MS,
 ): VelloBackendKind {
   assertDimensionU16("width", width);
   assertDimensionU16("height", height);
@@ -334,50 +368,42 @@ export function probeWebGl2Capability(
     return "cpu";
   }
 
-  const probeCanvas = document.createElement("canvas");
-  probeCanvas.width = width;
-  probeCanvas.height = height;
+  const probeCanvasFn = wasmModule.VelloWebHost.probe_webgl2_canvas;
+  const cacheKey = "probe_webgl2_canvas";
 
-  let probeHost: WasmVelloWebHostInstance | null = null;
-  try {
-    probeHost = wasmModule.VelloWebHost.new_webgl2(probeCanvas, width, height);
-    const epoch = probeHost.device_epoch();
-    const totalFrames = PROBE_WARMUP_FRAMES + PROBE_TIMED_FRAMES;
-    const timings: number[] = [];
-
-    for (let i = 1; i <= totalFrames; i += 1) {
-      const gen = BigInt(i);
-      const frameBytes = wasmModule.VelloWebHost.build_test_scene_wosc(
-        "smoke",
-        gen,
-        gen,
-      );
-      const start = nowMs();
-      const raw = probeHost.apply_wosc_frame(frameBytes, epoch);
-      const elapsed = nowMs() - start;
-      const outcome = parseApplyOutcome(raw);
-      if (outcome.status !== "Applied") {
-        return "cpu";
-      }
-      if (i > PROBE_WARMUP_FRAMES) {
-        timings.push(elapsed);
-      }
-    }
-
-    timings.sort((a, b) => a - b);
-    const medianMs = timings[Math.floor(timings.length / 2)];
-    if (medianMs === undefined || !Number.isFinite(medianMs)) {
-      return "cpu";
-    }
-    return medianMs <= probeMedianLimitMs ? "webgl2" : "cpu";
-  } catch {
-    return "cpu";
-  } finally {
-    if (probeHost !== null) {
-      disposeAndFreeHost(probeHost);
-    }
-    loseProbeContext(probeCanvas);
+  let moduleCache = webGl2ProbeCache.get(wasmModule);
+  const cached = moduleCache?.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
   }
+
+  let result: VelloBackendKind = "cpu";
+  if (typeof probeCanvasFn === "function") {
+    const probeCanvas = document.createElement("canvas");
+    probeCanvas.width = width;
+    probeCanvas.height = height;
+    try {
+      result = probeCanvasFn.call(
+        wasmModule.VelloWebHost,
+        probeCanvas,
+        width,
+        height,
+      )
+        ? "webgl2"
+        : "cpu";
+    } catch {
+      result = "cpu";
+    } finally {
+      loseProbeContext(probeCanvas);
+    }
+  }
+
+  if (moduleCache === undefined) {
+    moduleCache = new Map<string, VelloBackendKind>();
+    webGl2ProbeCache.set(wasmModule, moduleCache);
+  }
+  moduleCache.set(cacheKey, result);
+  return result;
 }
 
 export class VelloCanvasHost {
@@ -539,6 +565,7 @@ export class VelloCanvasHost {
   }
 
   private handleDeviceLost(): number {
+    resetWebGl2ProbeCache(this.wasmModule);
     this.wasmHost.simulate_device_lost();
     this.syncCachedHostState();
     const epoch = this.lastDeviceEpoch;
@@ -656,6 +683,8 @@ export class VelloCanvasHost {
     ttfBytes: Uint8Array,
   ): void {
     this.assertAlive();
+    assertU64("faceId", faceId);
+    assertU64("faceVersion", faceVersion);
     this.wasmHost.register_font_ttf(faceId, faceVersion, ttfBytes);
   }
 
@@ -667,6 +696,10 @@ export class VelloCanvasHost {
     rgba: Uint8Array,
   ): void {
     this.assertAlive();
+    assertU64("imageId", imageId);
+    assertU64("imageVersion", imageVersion);
+    assertDimensionU16("image.width", width);
+    assertDimensionU16("image.height", height);
     this.wasmHost.register_image_rgba(
       imageId,
       imageVersion,
@@ -678,12 +711,21 @@ export class VelloCanvasHost {
 
   setAssetBudget(maxImageBytes: number, maxGlyphEntries: number): void {
     this.assertAlive();
+    assertU32("maxImageBytes", maxImageBytes);
+    assertU32("maxGlyphEntries", maxGlyphEntries);
     this.wasmHost.set_asset_budget(maxImageBytes, maxGlyphEntries);
   }
 
   setFaultHook(kind: FaultHookKind, regionId: bigint = 0n): void {
     this.assertAlive();
-    this.wasmHost.set_fault_hook(kind, regionId);
+    assertU64("regionId", regionId);
+    const hookFn = this.wasmHost.set_fault_hook;
+    if (typeof hookFn !== "function") {
+      throw new Error(
+        "setFaultHook requires a raster Wasm build compiled with test-hooks",
+      );
+    }
+    hookFn.call(this.wasmHost, kind, regionId);
   }
 
   simulateDeviceLost(): number {

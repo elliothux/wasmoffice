@@ -11,6 +11,16 @@ import {
 // Errors
 
 // Types and methods
+type Hamt[V]
+pub fn[V] Hamt::contains(Self[V], UInt64) -> Bool
+pub fn[V] Hamt::empty() -> Self[V]
+pub fn[V] Hamt::get(Self[V], UInt64) -> V?
+pub fn[V] Hamt::length(Self[V]) -> Int32
+pub fn[V] Hamt::remove(Self[V], UInt64) -> Self[V]
+pub fn[V] Hamt::set(Self[V], UInt64, V) -> Self[V]
+pub fn[V] Hamt::to_entries(Self[V]) -> Array[(UInt64, V)]
+pub fn[V] Hamt::to_sorted_entries(Self[V]) -> Array[(UInt64, V)]
+
 type PersistentSeq[T]
 pub fn[T] PersistentSeq::delete_at(Self[T], Int32) -> (Self[T], SeqEntry[T]) raise @base.CoreError
 pub fn[T] PersistentSeq::delete_range(Self[T], Int32, Int32) -> (Self[T], Array[SeqEntry[T]]) raise @base.CoreError

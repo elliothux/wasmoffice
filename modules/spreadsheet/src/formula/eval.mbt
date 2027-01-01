@@ -6,7 +6,7 @@ fn CalcWorkbook::detach_formula_at(
 ) -> Unit {
   if self.spill_regions.contains(key) {
     self.clear_spill_owned_by(key, rev, None)
-    self.spill_regions.remove(key)
+    self.remove_spill_region(key)
     self.notify_cell_facet(key, DepFacet::SpillShape, rev)
     self.notify_cell_facet(key, DepFacet::SpillValues, rev)
   }
@@ -35,6 +35,33 @@ fn CalcWorkbook::detach_formula_at(
 }
 
 ///|
+fn CalcWorkbook::detach_spill_ownership_at(
+  self : CalcWorkbook,
+  key : CellKey,
+  rev : UInt64,
+) -> Bool {
+  match self.spill_owner.get(key) {
+    Some(owner_key) => {
+      self.spill_owner.remove(key)
+      if owner_key != key {
+        match self.formulas.get(owner_key) {
+          Some(owner_entry) => {
+            owner_entry.force_eval = true
+            self.mark_formula_dirty(owner_key, owner_entry)
+          }
+          None => ()
+        }
+        self.notify_cell_facet(key, DepFacet::Value, rev)
+        true
+      } else {
+        false
+      }
+    }
+    None => false
+  }
+}
+
+///|
 fn CalcWorkbook::ensure_sheet(self : CalcWorkbook, sheet : String) -> Int32 {
   match self.find_sheet_id(sheet) {
     Some(id) => id
@@ -58,15 +85,13 @@ pub fn CalcWorkbook::set_value(
     self.detach_formula_at(key, rev)
     self.notify_cell_facet(key, DepFacet::FormulaSource, rev)
   }
-  if self.spill_owner.contains(key) {
-    self.spill_owner.remove(key)
-  }
+  let had_spill_owner = self.detach_spill_ownership_at(key, rev)
   if !(val is Empty) {
     self.unrecord_cleared_spill(key)
   }
   let prev = self.raw_grid_value(sid, coord.row, coord.col)
   ignore(self.write_grid_cell(sid, coord.row, coord.col, val))
-  if !same_cell_value(prev, val) {
+  if !same_cell_value(prev, val) && !had_spill_owner {
     self.notify_cell_facet(key, DepFacet::Value, rev)
   }
   if self.env.mode == CalcMode::Automatic {
@@ -118,9 +143,7 @@ pub fn CalcWorkbook::set_formula(
   let key = CellKey::{ sheet_id: sid, row: coord.row, col: coord.col, }
   let item = (canon_sheet, coord)
   let rev = self.next_rev()
-  if self.spill_owner.contains(key) {
-    self.spill_owner.remove(key)
-  }
+  ignore(self.detach_spill_ownership_at(key, rev))
   self.unrecord_cleared_spill(key)
   match self.shared_group_at.get(key) {
     Some(gid) =>
@@ -132,50 +155,6 @@ pub fn CalcWorkbook::set_formula(
   }
   self.needs_external_recalc_set.remove(item)
   self.unresolved_formula_set.remove(item)
-  if self.is_omit_formula_fault(canon_sheet, coord) {
-    let entry = match self.formulas.get(key) {
-      Some(existing) => {
-        self.clear_formula_dirty(key, existing)
-        self.dep_index.clear_node(existing.node_id)
-        self.node_to_key.remove(existing.node_id)
-        existing.kind = FormulaKind::Direct(raw~, ast~)
-        existing.cached_value = @store.CellValue::Empty
-        existing.read_deps = []
-        existing.force_eval = false
-        existing.capability = capability
-        existing.preserve_external = preserve_external
-        existing.needs_external_recalc = false
-        existing
-      }
-      None => {
-        let node_id = self.next_node_id
-        self.next_node_id += 1
-        let created = FormulaEntry::{
-          node_id,
-          kind: FormulaKind::Direct(raw~, ast~),
-          cached_value: @store.CellValue::Empty,
-          read_deps: [],
-          changed_at: rev,
-          verified_at: 0UL,
-          dirty: false,
-          force_eval: false,
-          eval_count: 0,
-          spill_footprint: [],
-          capability,
-          preserve_external,
-          needs_external_recalc: false,
-        }
-        self.formulas[key] = created
-        created
-      }
-    }
-    self.track_sheet_formula(key)
-    self.untrack_cross_sheet_refs(key, canon_sheet, coord)
-    if entry.capability is UnresolvedDeps(_) {
-      self.unresolved_formula_set[item] = true
-    }
-    return Ok(())
-  }
   let entry = match self.formulas.get(key) {
     Some(existing) => {
       existing.kind = FormulaKind::Direct(raw~, ast~)
@@ -301,48 +280,6 @@ pub fn CalcWorkbook::set_shared_formula(
       self.unrecord_cleared_spill(key)
       self.needs_external_recalc_set.remove(item)
       self.unresolved_formula_set.remove(item)
-      if self.is_omit_formula_fault(canon_sheet, coord) {
-        match self.formulas.get(key) {
-          Some(existing) => {
-            self.clear_formula_dirty(key, existing)
-            self.dep_index.clear_node(existing.node_id)
-            self.node_to_key.remove(existing.node_id)
-            existing.kind = FormulaKind::Shared(group_id=gid, dr~, dc~)
-            existing.cached_value = @store.CellValue::Empty
-            existing.read_deps = []
-            existing.force_eval = false
-            existing.capability = capability
-            existing.preserve_external = false
-            existing.needs_external_recalc = false
-          }
-          None => {
-            let node_id = self.next_node_id
-            self.next_node_id += 1
-            self.formulas[key] = FormulaEntry::{
-              node_id,
-              kind: FormulaKind::Shared(group_id=gid, dr~, dc~),
-              cached_value: @store.CellValue::Empty,
-              read_deps: [],
-              changed_at: rev,
-              verified_at: 0UL,
-              dirty: false,
-              force_eval: false,
-              eval_count: 0,
-              spill_footprint: [],
-              capability,
-              preserve_external: false,
-              needs_external_recalc: false,
-            }
-          }
-        }
-        self.shared_group_at[key] = gid
-        self.track_sheet_formula(key)
-        self.untrack_cross_sheet_refs(key, canon_sheet, coord)
-        if capability is UnresolvedDeps(_) {
-          self.unresolved_formula_set[item] = true
-        }
-        continue
-      }
       let entry = match self.formulas.get(key) {
         Some(existing) => {
           existing.kind = FormulaKind::Shared(group_id=gid, dr~, dc~)
@@ -407,6 +344,7 @@ pub fn CalcWorkbook::set_calc_mode(
     date_system: self.env.date_system,
     env_revision: self.env.env_revision,
   }
+  self.bump_read_epoch()
   if mode == CalcMode::Automatic {
     ignore(self.recalculate())
   }

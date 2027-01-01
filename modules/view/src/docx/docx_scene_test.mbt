@@ -693,3 +693,243 @@ test "DOCX viewport spatial transform maps Page 2 scroll, pan, zoom, overlays, a
   assert_true(saw_p1_bg, msg="expected Page 1 background after reverse scroll")
   assert_eq(player.overlays()[0].y, 880.0)
 }
+
+///|
+test "DOCX R08 overlay-only zero-content-rebuild fast path, failure safety, and invalidation" {
+  let (env, refs) = make_scene_test_font_env()
+  let paginator = @docx.DocxPaginator::new()
+  let doc_v1 = make_multi_page_doc(10, 1, "Initial page 2", 1UL)
+  let out_v1 = paginator.paginate_cold(doc_v1, env)
+  let spec = @docx.DocxPageViewSpec::default()
+  let stride = spec.page_height + spec.page_gap
+  let projector = @docx.DocxWindowProjector::new(spec~)
+  let player = @scene.ScenePlayer::new()
+  register_all_refs(player, refs)
+  let caret1 : @scene.OverlayItem = {
+    kind: @scene.Caret,
+    x: 80.0,
+    y: stride + 60.0,
+    w: 1.5,
+    h: 16.0,
+    color: { r: b'\x00', g: b'\x00', b: b'\x00', a: b'\xFF', },
+  }
+  let sel1 : @scene.OverlayItem = {
+    kind: @scene.Selection,
+    x: 80.0,
+    y: stride + 60.0,
+    w: 110.0,
+    h: 16.0,
+    color: { r: b'\x25', g: b'\x63', b: b'\xEB', a: b'\x30', },
+  }
+  // 1. project_overlays_only before any published window fails without advancing generation.
+  assert_true(
+    projector.project_overlays_only([caret1], doc_version=1UL) is Err(_),
+  )
+  assert_eq(projector.current_generation(), 0UL)
+  let vp_p2 : @scene.ViewportSpec = {
+    scroll_x: 20.0,
+    scroll_y: stride,
+    width: 612.0,
+    height: 800.0,
+    zoom: 1.25,
+    prefetch_margin: 40.0,
+  }
+  let f0 = match projector.project_window(out_v1, vp_p2, doc_version=1UL) {
+    Ok(f) => f
+    Err(e) => fail("initial project_window failed: \{e}")
+  }
+  assert_true(projector.last_visited_pages() > 0)
+  assert_true(projector.last_built_content_nodes() > 0)
+  ignore(player.apply_scene_frame(f0))
+  let gen_after_init = projector.current_generation()
+  // 2. Explicit project_overlays_only emits ONLY UpdateOverlay with zero content rebuild/bytes.
+  let f_ov1 = match
+    projector.project_overlays_only([caret1, sel1], doc_version=1UL) {
+    Ok(f) => f
+    Err(e) => fail("project_overlays_only failed: \{e}")
+  }
+  assert_eq(projector.last_visited_pages(), 0)
+  assert_eq(projector.last_built_content_nodes(), 0)
+  assert_eq(f_ov1.ops().length(), 1)
+  assert_true(f_ov1.ops()[0] is @scene.UpdateOverlay(_))
+  let wire1 = match @scene.encode_scene_frame(f_ov1) {
+    Ok(b) => b
+    Err(e) => fail("encode failed: \{e}")
+  }
+  match player.apply_wosc_bytes(wire1) {
+    @scene.Applied(content_ops=0, content_bytes=0, overlay_only=true, ..) => ()
+    other => fail("expected zero-content overlay apply, got \{Repr(other)}")
+  }
+  assert_player_matches_full(
+    player,
+    projector,
+    out_v1,
+    vp_p2,
+    1UL,
+    [caret1, sel1],
+    refs,
+    "r08_explicit_overlay",
+  )
+  // 3. Mismatched doc_version fails without advancing generation or overwriting overlays.
+  let gen_before_err = projector.current_generation()
+  assert_true(
+    projector.project_overlays_only([caret1], doc_version=2UL) is Err(_),
+  )
+  assert_eq(projector.current_generation(), gen_before_err)
+  // 4. Automatic overlay-only fast path inside project_window on caret drag.
+  let caret2 : @scene.OverlayItem = { ..caret1, x: 140.0, }
+  let f_ov2 = match
+    projector.project_window(out_v1, vp_p2, doc_version=1UL, overlays=[caret2]) {
+    Ok(f) => f
+    Err(e) => fail("auto overlay fast path failed: \{e}")
+  }
+  assert_eq(projector.last_visited_pages(), 0)
+  assert_eq(projector.last_built_content_nodes(), 0)
+  assert_eq(f_ov2.ops().length(), 1)
+  assert_true(f_ov2.ops()[0] is @scene.UpdateOverlay(_))
+  let wire2 = match @scene.encode_scene_frame(f_ov2) {
+    Ok(b) => b
+    Err(e) => fail("encode failed: \{e}")
+  }
+  match player.apply_wosc_bytes(wire2) {
+    @scene.Applied(content_ops=0, content_bytes=0, overlay_only=true, ..) => ()
+    other => fail("expected auto zero-content overlay, got \{Repr(other)}")
+  }
+  assert_player_matches_full(
+    player,
+    projector,
+    out_v1,
+    vp_p2,
+    1UL,
+    [caret2],
+    refs,
+    "r08_auto_overlay",
+  )
+  // Identical overlay emits empty ops and still visits 0 pages / builds 0 nodes.
+  let f_noop = match
+    projector.project_window(out_v1, vp_p2, doc_version=1UL, overlays=[caret2]) {
+    Ok(f) => f
+    Err(e) => fail("noop overlay failed: \{e}")
+  }
+  assert_eq(projector.last_visited_pages(), 0)
+  assert_eq(projector.last_built_content_nodes(), 0)
+  assert_eq(f_noop.ops().length(), 0)
+  ignore(player.apply_scene_frame(f_noop))
+  // 5. Failed budget check in project_window does NOT advance generation or prev_window.
+  let gen_before_bud_err = projector.current_generation()
+  let tiny_budget : @scene.WindowBudget = {
+    max_resident_nodes: 1,
+    max_resident_resources: 4,
+    max_resident_bytes: 65536,
+    max_ops_per_frame: 256,
+  }
+  assert_true(
+    projector.project_window(
+      out_v1,
+      vp_p2,
+      doc_version=1UL,
+      overlays=[caret1],
+      budget=tiny_budget,
+    )
+    is Err(_),
+  )
+  assert_eq(projector.current_generation(), gen_before_bud_err)
+  assert_true(gen_before_bud_err > gen_after_init)
+  // 6. Scroll invalidates the fast path cleanly.
+  let vp_scroll : @scene.ViewportSpec = { ..vp_p2, scroll_y: stride * 3.0, }
+  let f_scroll = match
+    projector.project_window(out_v1, vp_scroll, doc_version=1UL, overlays=[
+      caret2,
+    ]) {
+    Ok(f) => f
+    Err(e) => fail("scroll invalidation failed: \{e}")
+  }
+  assert_true(projector.last_visited_pages() > 0)
+  assert_true(projector.last_built_content_nodes() > 0)
+  ignore(player.apply_scene_frame(f_scroll))
+  assert_player_matches_full(
+    player,
+    projector,
+    out_v1,
+    vp_scroll,
+    1UL,
+    [caret2],
+    refs,
+    "r08_scroll_invalidate",
+  )
+  // 7. Zoom invalidates the fast path cleanly.
+  let vp_zoom : @scene.ViewportSpec = { ..vp_scroll, zoom: 1.5, }
+  let f_zoom = match
+    projector.project_window(out_v1, vp_zoom, doc_version=1UL, overlays=[caret2]) {
+    Ok(f) => f
+    Err(e) => fail("zoom invalidation failed: \{e}")
+  }
+  assert_true(projector.last_visited_pages() > 0)
+  assert_true(projector.last_built_content_nodes() > 0)
+  ignore(player.apply_scene_frame(f_zoom))
+  assert_player_matches_full(
+    player,
+    projector,
+    out_v1,
+    vp_zoom,
+    1UL,
+    [caret2],
+    refs,
+    "r08_zoom_invalidate",
+  )
+  // 8. doc_version change invalidates the fast path cleanly.
+  let doc_v2 = make_multi_page_doc(10, 1, "Edited page 2", 2UL)
+  let out_v2 = paginator.paginate_incremental(doc_v2, env, {
+    dirty_block_ids: [@base.NodeId::new(2UL)],
+    env_changed: false,
+    structural_change_from: None,
+  })
+  let f_ver = match
+    projector.project_window(out_v2, vp_zoom, doc_version=2UL, overlays=[caret2]) {
+    Ok(f) => f
+    Err(e) => fail("doc_version invalidation failed: \{e}")
+  }
+  assert_true(projector.last_visited_pages() > 0)
+  assert_true(projector.last_built_content_nodes() > 0)
+  ignore(player.apply_scene_frame(f_ver))
+  assert_player_matches_full(
+    player,
+    projector,
+    out_v2,
+    vp_zoom,
+    2UL,
+    [caret2],
+    refs,
+    "r08_doc_version_invalidate",
+  )
+  // 9. Layout output change at same doc_version also invalidates the fast path.
+  let vp_p2_check = vp_p2
+  let f_p2_v1 = match
+    projector.project_window(out_v1, vp_p2_check, doc_version=2UL, overlays=[
+      caret2,
+    ]) {
+    Ok(f) => f
+    Err(e) => fail("p2 v1 failed: \{e}")
+  }
+  ignore(player.apply_scene_frame(f_p2_v1))
+  let f_p2_v2 = match
+    projector.project_window(out_v2, vp_p2_check, doc_version=2UL, overlays=[
+      caret2,
+    ]) {
+    Ok(f) => f
+    Err(e) => fail("p2 v2 same doc_version failed: \{e}")
+  }
+  assert_true(projector.last_visited_pages() > 0)
+  assert_true(projector.last_built_content_nodes() > 0)
+  ignore(player.apply_scene_frame(f_p2_v2))
+  assert_player_matches_full(
+    player,
+    projector,
+    out_v2,
+    vp_p2_check,
+    2UL,
+    [caret2],
+    refs,
+    "r08_output_change_same_version",
+  )
+}

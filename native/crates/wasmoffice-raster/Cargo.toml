@@ -17,6 +17,8 @@ cpu = []
 gpu = ["dep:vello_gpu"]
 webgpu = ["gpu", "vello_gpu/wgpu", "dep:wgpu", "wgpu/webgpu"]
 wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:web-sys"]
+node-wasm = ["dep:wasm-bindgen", "dep:js-sys"]
+test-hooks = []
 
 [dependencies]
 png = "0.18"
@@ -43,6 +45,9 @@ web-sys = { version = "0.3", optional = true, features = [
     "WebGlUniformLocation",
     "WebGlVertexArrayObject",
 ] }
+
+[dev-dependencies]
+wasmoffice-raster = { path = ".", features = ["test-hooks"] }
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = [

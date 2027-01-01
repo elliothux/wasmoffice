@@ -76,12 +76,21 @@ pub fn SharedStringEntry::from_xml(
 ///|
 /// Immutable baseline snapshot of one lazily loaded worksheet.
 /// Stored once in `WorkbookSourceCache` and never overwritten by user edits.
-#derive(Eq)
 pub struct LoadedSheetBaseline {
   is_protected : Bool
   cells : @immut_hashmap.HashMap[CellCoord, CellRecord]
   formulas : ReadOnlyArray[(CellCoord, FormulaCell)]
   merge_ranges : ReadOnlyArray[MergeRange]
+  priv formula_index : SheetFormulaIndex
+}
+
+///|
+/// Compare loaded sheet baselines by semantic fields only.
+pub impl Eq for LoadedSheetBaseline with fn equal(self, other) {
+  self.is_protected == other.is_protected &&
+  self.cells == other.cells &&
+  self.formulas == other.formulas &&
+  self.merge_ranges == other.merge_ranges
 }
 
 ///|
@@ -109,6 +118,7 @@ pub fn LoadedSheetBaseline::new(
     cells,
     formulas: resolved_formulas,
     merge_ranges,
+    formula_index: SheetFormulaIndex::from_formulas(resolved_formulas),
   }
 }
 
@@ -202,6 +212,7 @@ pub struct SheetState {
   priv formula_overrides : @immut_hashmap.HashMap[CellCoord, FormulaCell?]
   dirty_coords : @immut_hashmap.HashMap[CellCoord, Bool]
   dirty : Bool
+  priv local_formula_index : SheetFormulaIndex?
   priv structural_grid : SheetGrid?
   priv min_struct_row : Int32?
   priv min_struct_col : Int32?
@@ -227,6 +238,7 @@ fn bind_sheet_to_cache(
     formula_overrides: sheet.formula_overrides,
     dirty_coords: sheet.dirty_coords,
     dirty: sheet.dirty,
+    local_formula_index: sheet.local_formula_index,
     structural_grid: sheet.structural_grid,
     min_struct_row: sheet.min_struct_row,
     min_struct_col: sheet.min_struct_col,
@@ -255,10 +267,24 @@ pub fn SheetState::unloaded(
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: false,
+    local_formula_index: None,
     structural_grid: None,
     min_struct_row: None,
     min_struct_col: None,
     axis_op_log: SheetAxisOpLog::empty(),
+  }
+}
+
+///|
+/// Return the persistent reverse formula dependency index for this worksheet.
+pub fn SheetState::formula_index(self : SheetState) -> SheetFormulaIndex {
+  match self.local_formula_index {
+    Some(idx) => idx
+    None =>
+      match self.baseline() {
+        Some(b) => b.formula_index
+        None => SheetFormulaIndex::empty()
+      }
   }
 }
 
@@ -470,6 +496,20 @@ pub fn SheetState::with_cell(
   record : CellRecord,
   dirty~ : Bool,
 ) -> SheetState {
+  let prev_formula = match self.cell(record.coord) {
+    Some(r) => r.formula
+    None => None
+  }
+  let formula_changed = prev_formula is Some(_) || record.formula is Some(_)
+  let next_formula_index = if !formula_changed {
+    self.local_formula_index
+  } else {
+    Some(
+      self
+      .formula_index()
+      .replace_formula(record.coord, prev_formula, record.formula),
+    )
+  }
   if self.structural_grid is Some(g) {
     let (next_g, _) = g.set_cell(record.coord.row, record.coord.col, record)
     let next_dirty_coords = if record.dirty {
@@ -492,17 +532,14 @@ pub fn SheetState::with_cell(
       formula_overrides: self.formula_overrides,
       dirty_coords: next_dirty_coords,
       dirty,
+      local_formula_index: next_formula_index,
       structural_grid: Some(next_g),
       min_struct_row: self.min_struct_row,
       min_struct_col: self.min_struct_col,
       axis_op_log: self.axis_op_log,
     }
   }
-  let prev_had_formula = match self.cell(record.coord) {
-    Some(r) => r.formula is Some(_)
-    None => false
-  }
-  let next_formula_overrides = if !prev_had_formula && record.formula is None {
+  let next_formula_overrides = if !formula_changed {
     self.formula_overrides
   } else {
     self.formula_overrides.insert(record.coord, record.formula)
@@ -527,6 +564,7 @@ pub fn SheetState::with_cell(
     formula_overrides: next_formula_overrides,
     dirty_coords: next_dirty_coords,
     dirty,
+    local_formula_index: next_formula_index,
     structural_grid: None,
     min_struct_row: None,
     min_struct_col: None,
@@ -562,6 +600,7 @@ pub fn SheetState::with_loaded(
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: false,
+    local_formula_index: None,
     structural_grid: None,
     min_struct_row: None,
     min_struct_col: None,

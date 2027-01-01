@@ -59,11 +59,19 @@ pub struct DocxWindowProjector {
   mut prev_window : @scene.WindowedScene?
   mut generation : UInt64
   mut last_visited_pages : Int32
+  mut last_built_content_nodes : Int32
+  mut last_doc_version : UInt64
+  mut last_page_count : Int32
+  mut last_viewport : @scene.ViewportSpec?
+  mut prev_output : PaginationOutput?
+  mut last_overlays : ReadOnlyArray[@scene.OverlayItem]
 }
 pub fn DocxWindowProjector::current_generation(Self) -> UInt64
+pub fn DocxWindowProjector::last_built_content_nodes(Self) -> Int32
 pub fn DocxWindowProjector::last_visited_pages(Self) -> Int32
 pub fn DocxWindowProjector::new(spec? : DocxPageViewSpec) -> Self
 pub fn DocxWindowProjector::project_full_window(Self, PaginationOutput, @scene.ViewportSpec, doc_version~ : UInt64, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn DocxWindowProjector::project_overlays_only(Self, ReadOnlyArray[@scene.OverlayItem], doc_version~ : UInt64, budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn DocxWindowProjector::project_window(Self, PaginationOutput, @scene.ViewportSpec, doc_version~ : UInt64, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn DocxWindowProjector::reset(Self) -> Unit
 
@@ -152,6 +160,7 @@ pub(all) struct PaginationStats {
   reshaped_paragraphs : Int32
   relayed_pages : Int32
   reused_pages : Int32
+  prefix_checked_pages : Int32
   copied_page_entries : Int32
   numpages_scanned_pages : Int32
   identity_hashed_blocks : Int32

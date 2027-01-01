@@ -16,14 +16,6 @@ import {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct CalcOracleMismatch {
-  sheet_name : String
-  coord : @store.CellCoord
-  actual : @store.CellValue
-  expected : @store.CellValue
-}
-
-#derive(Eq, @debug.Debug)
 pub struct CellSnapshot {
   sheet_name : String
   coord : @store.CellCoord
@@ -47,6 +39,7 @@ pub fn XlsxSession::content_revision(Self) -> @base.ContentRevision raise @base.
 pub fn XlsxSession::delete_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::delete_rows(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::dirty_formula_coords(Self, String) -> Array[@store.CellCoord] raise @base.CoreError
+pub fn XlsxSession::effective_sheet_view(Self, String) -> @formula.EffectiveSheetView raise @base.CoreError
 pub fn XlsxSession::enable_calculation(Self, mode? : @formula.CalcMode) -> Unit raise @base.CoreError
 pub fn XlsxSession::get_cell(Self, String, String) -> CellSnapshot raise @base.CoreError
 pub fn XlsxSession::insert_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
@@ -56,6 +49,7 @@ pub fn XlsxSession::is_sheet_loaded(Self, String) -> Bool raise @base.CoreError
 pub fn XlsxSession::is_sheet_protected(Self, String) -> Bool raise @base.CoreError
 pub fn XlsxSession::last_confirmed_version(Self) -> @base.VersionId?
 pub fn XlsxSession::last_save_metrics(Self) -> @wasmoffice/spreadsheet/xlsx.XlsxSaveMetrics?
+pub fn XlsxSession::last_structural_metrics(Self) -> @formula.StructuralTransformMetrics?
 pub fn XlsxSession::last_structural_visited_formulas(Self) -> Int32
 pub fn XlsxSession::move_cols(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::move_rows(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
@@ -71,13 +65,10 @@ pub fn XlsxSession::set_cell_bool(Self, String, String, Bool, permissions? : @ba
 pub fn XlsxSession::set_cell_formula(Self, String, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::set_cell_number(Self, String, String, Double, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::set_cell_string(Self, String, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::set_fault_injection(Self, @formula.CalcFaultInjection) -> Unit raise @base.CoreError
 pub fn XlsxSession::sheet_count(Self) -> Int32
 pub fn XlsxSession::sheet_names(Self) -> Array[String]
 pub fn XlsxSession::telemetry(Self) -> @common.ReadTelemetry raise @base.CoreError
 pub fn XlsxSession::undo(Self) -> Bool raise @base.CoreError
-pub fn XlsxSession::verify_calc_oracle(Self) -> Array[CalcOracleMismatch] raise @base.CoreError
-pub fn XlsxSession::verify_saved_bytes_oracle(Self, Bytes) -> Array[CalcOracleMismatch] raise @base.CoreError
 pub fn XlsxSession::version_id(Self) -> @base.VersionId raise @base.CoreError
 
 // Type aliases

@@ -29,17 +29,30 @@ pub fn undo(DocumentSession) -> @model.DocumentState? raise @base.CoreError
 #derive(Eq, @debug.Debug)
 pub(all) enum DocumentChange {
   ReplaceText(paragraph_id~ : @base.NodeId, start_utf16~ : Int32, end_utf16~ : Int32, new_text~ : String)
-  AttachAnchor(paragraph_id~ : @base.NodeId, anchor_id~ : String)
+  AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
+  Batch(ops~ : ReadOnlyArray[DocxBatchOp])
 }
 
 type DocumentSession
+pub fn DocumentSession::apply_atomic_batch(Self, ReadOnlyArray[DocxBatchOp], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @transaction.StateIdentity raise @base.CoreError
+pub fn DocumentSession::apply_candidate_paragraph_edit(Self, expected_base~ : @transaction.StateIdentity, @base.NodeId, String, expected_base_version? : @base.VersionId, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (@transaction.StateIdentity, Bool) raise @base.CoreError
 pub fn DocumentSession::can_redo(Self) -> Bool
 pub fn DocumentSession::can_undo(Self) -> Bool
+pub fn DocumentSession::export_tx_log(Self) -> @transaction.DomainTxLog[DocumentChange] raise @base.CoreError
 pub fn DocumentSession::from_texts(doc_id~ : @base.DocumentId, origin_digest~ : String, texts~ : Array[String], protection? : @model.ProtectionState) -> Self raise @base.CoreError
 pub fn DocumentSession::is_closed(Self) -> Bool
+pub fn DocumentSession::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary, layout_snapshot? : @model.DocLayoutSnapshot?) -> Self raise @base.CoreError
+pub fn DocumentSession::replay_and_verify(@model.DocumentState, @transaction.StateIdentity, @transaction.DomainTxLog[DocumentChange], expected_head_id? : @transaction.StateIdentity, budget? : @base.Budget) -> (@model.DocumentState, @transaction.StateIdentity) raise @base.CoreError
 pub fn DocumentSession::snapshot(Self) -> @transaction.DomainSnapshot[@model.DocumentState] raise @base.CoreError
 pub fn DocumentSession::state(Self) -> @model.DocumentState raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocxBatchOp {
+  ReplaceParagraphText(paragraph_id~ : @base.NodeId, new_text~ : String)
+  ReplaceText(paragraph_id~ : @base.NodeId, start_utf16~ : Int32, end_utf16~ : Int32, new_text~ : String)
+  AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
+}
 
 // Type aliases
 

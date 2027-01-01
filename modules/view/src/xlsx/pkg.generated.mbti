@@ -44,18 +44,26 @@ pub struct XlsxWindowProjector {
   mut generation : UInt64
   mut last_visited_cells : Int32
   mut last_visited_tiles : Int32
+  mut last_shape_calls : Int32
+  mut last_built_content_nodes : Int32
   mut last_visible_rows : (Int32, Int32)
   mut last_visible_cols : (Int32, Int32)
+  // private fields
 }
 pub fn XlsxWindowProjector::current_generation(Self) -> UInt64
+pub fn XlsxWindowProjector::last_built_content_nodes(Self) -> Int32
+pub fn XlsxWindowProjector::last_shape_calls(Self) -> Int32
 pub fn XlsxWindowProjector::last_visible_cols(Self) -> (Int32, Int32)
 pub fn XlsxWindowProjector::last_visible_rows(Self) -> (Int32, Int32)
 pub fn XlsxWindowProjector::last_visited_cells(Self) -> Int32
 pub fn XlsxWindowProjector::last_visited_tiles(Self) -> Int32
 pub fn XlsxWindowProjector::new(spec? : SheetViewSpec) -> Self
+pub fn XlsxWindowProjector::project_effective_full_window(Self, @formula.EffectiveSheetView, @scene.ViewportSpec, @fonts.LayoutFontEnv, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn XlsxWindowProjector::project_effective_window(Self, @formula.EffectiveSheetView, @scene.ViewportSpec, @fonts.LayoutFontEnv, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn XlsxWindowProjector::project_full_window(Self, @store.SheetState, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn XlsxWindowProjector::project_grid_full_window(Self, @store.SheetGrid, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, sheet_name? : String, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn XlsxWindowProjector::project_grid_window(Self, @store.SheetGrid, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, sheet_name? : String, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn XlsxWindowProjector::project_overlays_only(Self, ReadOnlyArray[@scene.OverlayItem], doc_version~ : UInt64, budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn XlsxWindowProjector::project_window(Self, @store.SheetState, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
 pub fn XlsxWindowProjector::reset(Self) -> Unit
 

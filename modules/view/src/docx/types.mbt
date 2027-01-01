@@ -518,6 +518,7 @@ pub(all) struct PaginationStats {
   reshaped_paragraphs : Int32
   relayed_pages : Int32
   reused_pages : Int32
+  prefix_checked_pages : Int32
   copied_page_entries : Int32
   numpages_scanned_pages : Int32
   identity_hashed_blocks : Int32

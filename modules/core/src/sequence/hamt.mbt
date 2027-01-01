@@ -31,28 +31,29 @@ priv enum HamtNode[V] {
 }
 
 ///|
-priv struct Hamt[V] {
+struct Hamt[V] {
   root : HamtNode[V]
   size : Int32
 }
 
 ///|
-fn[V] Hamt::empty() -> Hamt[V] {
+/// Return an empty persistent HAMT.
+pub fn[V] Hamt::empty() -> Hamt[V] {
   { root: Empty, size: 0, }
 }
 
 ///|
-fn[V] Hamt::length(self : Hamt[V]) -> Int32 {
+/// Return the number of entries in `self` in `O(1)`.
+pub fn[V] Hamt::length(self : Hamt[V]) -> Int32 {
   self.size
 }
 
 ///|
-fn[V] Hamt::get(self : Hamt[V], key : UInt64) -> V? {
-  let h = hash_u64(key)
-  let mut node = self.root
+fn[V] hamt_get_with_hash(node : HamtNode[V], key : UInt64, h : UInt64) -> V? {
+  let mut cur = node
   let mut shift = 0
   for ;; {
-    match node {
+    match cur {
       Empty => return None
       Leaf(k, _, v) => return if k == key { Some(v) } else { None }
       Collision(_, pairs) => {
@@ -70,10 +71,25 @@ fn[V] Hamt::get(self : Hamt[V], key : UInt64) -> V? {
           return None
         }
         let pos = popcount32(bitmap & (bit - 1U))
-        node = children[pos]
+        cur = children[pos]
         shift += 5
       }
     }
+  }
+}
+
+///|
+/// Look up `key` in `self`.
+pub fn[V] Hamt::get(self : Hamt[V], key : UInt64) -> V? {
+  hamt_get_with_hash(self.root, key, hash_u64(key))
+}
+
+///|
+/// Return whether `key` is present in `self`.
+pub fn[V] Hamt::contains(self : Hamt[V], key : UInt64) -> Bool {
+  match self.get(key) {
+    Some(_) => true
+    None => false
   }
 }
 
@@ -173,10 +189,20 @@ fn[V] hamt_set_node(
 }
 
 ///|
-fn[V] Hamt::set(self : Hamt[V], key : UInt64, val : V) -> Hamt[V] {
-  let h = hash_u64(key)
-  let (next_root, added) = hamt_set_node(self.root, key, h, val, 0)
-  { root: next_root, size: if added { self.size + 1 } else { self.size }, }
+fn[V] hamt_set_with_hash(
+  map : Hamt[V],
+  key : UInt64,
+  h : UInt64,
+  val : V,
+) -> Hamt[V] {
+  let (next_root, added) = hamt_set_node(map.root, key, h, val, 0)
+  { root: next_root, size: if added { map.size + 1 } else { map.size }, }
+}
+
+///|
+/// Insert or update `(key, val)`, copying only nodes along the modified path.
+pub fn[V] Hamt::set(self : Hamt[V], key : UInt64, val : V) -> Hamt[V] {
+  hamt_set_with_hash(self, key, hash_u64(key), val)
 }
 
 ///|
@@ -281,14 +307,54 @@ fn[V] hamt_remove_node(
 }
 
 ///|
-fn[V] Hamt::remove(self : Hamt[V], key : UInt64) -> Hamt[V] {
-  let h = hash_u64(key)
-  let (next_root, removed) = hamt_remove_node(self.root, key, h, 0)
+fn[V] hamt_remove_with_hash(map : Hamt[V], key : UInt64, h : UInt64) -> Hamt[V] {
+  let (next_root, removed) = hamt_remove_node(map.root, key, h, 0)
   if removed {
-    { root: next_root, size: self.size - 1, }
+    { root: next_root, size: map.size - 1, }
   } else {
-    self
+    map
   }
+}
+
+///|
+/// Remove `key` if present, returning `self` unchanged when absent.
+pub fn[V] Hamt::remove(self : Hamt[V], key : UInt64) -> Hamt[V] {
+  hamt_remove_with_hash(self, key, hash_u64(key))
+}
+
+///|
+fn[V] collect_hamt_entries(
+  node : HamtNode[V],
+  out : Array[(UInt64, V)],
+) -> Unit {
+  match node {
+    Empty => ()
+    Leaf(k, _, v) => out.push((k, v))
+    Collision(_, pairs) =>
+      for pair in pairs {
+        out.push(pair)
+      }
+    Branch(_, children) =>
+      for child in children {
+        collect_hamt_entries(child, out)
+      }
+  }
+}
+
+///|
+/// Collect all `(key, value)` pairs in unspecified traversal order in `O(N)`.
+pub fn[V] Hamt::to_entries(self : Hamt[V]) -> Array[(UInt64, V)] {
+  let out : Array[(UInt64, V)] = Array(capacity=self.size)
+  collect_hamt_entries(self.root, out)
+  out
+}
+
+///|
+/// Collect all `(key, value)` pairs sorted ascending by `UInt64` key.
+pub fn[V] Hamt::to_sorted_entries(self : Hamt[V]) -> Array[(UInt64, V)] {
+  let out = self.to_entries()
+  out.sort_by((a, b) => a.0.compare(b.0))
+  out
 }
 
 ///|

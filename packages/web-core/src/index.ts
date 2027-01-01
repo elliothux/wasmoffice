@@ -2,6 +2,7 @@ export {
   DEFAULT_PROBE_MEDIAN_LIMIT_MS,
   VelloCanvasHost,
   probeWebGl2Capability,
+  resetWebGl2ProbeCache,
 } from "./host.js";
 export type {
   FaultHookKind,

@@ -140,6 +140,28 @@ impl AssetStore {
         }
     }
 
+    /// Pin only newly added staged resources for an `O(Δ)` local delta (`committed` pins remain active).
+    pub(crate) fn set_staged_pins_delta(
+        &mut self,
+        added_refs: &BTreeSet<ResourceRef>,
+        extra_pinned_refs: &BTreeSet<ResourceRef>,
+        added_glyphs: &BTreeSet<(u64, u64, u32)>,
+    ) {
+        self.staged_images.clear();
+        for r in added_refs.iter().chain(extra_pinned_refs.iter()) {
+            if r.kind == ResourceKind::Image {
+                self.staged_images.insert((r.id, r.version));
+            }
+        }
+        self.staged_glyphs = added_glyphs.clone();
+        let staged_imgs: Vec<(u64, u64)> = self.staged_images.iter().copied().collect();
+        for (id, ver) in staged_imgs {
+            if self.images.contains_key(&(id, ver)) {
+                self.touch_image(id, ver);
+            }
+        }
+    }
+
     pub(crate) fn clear_staged_pins(&mut self) {
         self.staged_images.clear();
         self.staged_glyphs.clear();
@@ -299,20 +321,24 @@ impl AssetStore {
         Ok(evicted_keys)
     }
 
+    /// Byte footprint of a single `ResourceKind::Image` entry (0 if non-image or never registered).
+    pub(crate) fn image_byte_len(&self, r: ResourceRef) -> usize {
+        if r.kind != ResourceKind::Image {
+            return 0;
+        }
+        self.images
+            .get(&(r.id, r.version))
+            .map(|e| e.byte_len)
+            .or_else(|| self.image_byte_lens.get(&(r.id, r.version)).copied())
+            .unwrap_or(0)
+    }
+
     /// Total byte footprint of unique `ResourceKind::Image` entries in `active_refs`
     /// (retaining sizes for previously seen evicted images).
     pub fn active_image_bytes(&self, active_refs: &BTreeSet<ResourceRef>) -> usize {
         let mut total = 0usize;
-        for r in active_refs {
-            if r.kind == ResourceKind::Image
-                && let Some(bytes) = self
-                    .images
-                    .get(&(r.id, r.version))
-                    .map(|e| e.byte_len)
-                    .or_else(|| self.image_byte_lens.get(&(r.id, r.version)).copied())
-            {
-                total = total.saturating_add(bytes);
-            }
+        for &r in active_refs {
+            total = total.saturating_add(self.image_byte_len(r));
         }
         total
     }
@@ -360,6 +386,46 @@ impl AssetStore {
             }
         }
 
+        let evicted_keys = self.evict_unpinned_images_to(self.budget.max_image_bytes);
+        self.glyphs
+            .reconcile(self.budget.max_glyph_entries, &self.pinned_glyphs);
+        evicted_keys
+    }
+
+    /// Incrementally update committed pins for an `O(Δ)` local delta and reconcile LRU budgets.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn reconcile_resident_resources_delta(
+        &mut self,
+        added_refs: &BTreeSet<ResourceRef>,
+        removed_refs: &BTreeSet<ResourceRef>,
+        prev_extra_refs: &BTreeSet<ResourceRef>,
+        next_extra_refs: &BTreeSet<ResourceRef>,
+        added_glyphs: &BTreeSet<(u64, u64, u32)>,
+        removed_glyphs: &BTreeSet<(u64, u64, u32)>,
+        touched_images: &BTreeSet<(u64, u64)>,
+    ) -> Vec<(u64, u64)> {
+        self.clear_staged_pins();
+        for r in removed_refs.iter().chain(prev_extra_refs.iter()) {
+            if r.kind == ResourceKind::Image {
+                self.pinned_images.remove(&(r.id, r.version));
+            }
+        }
+        for r in added_refs.iter().chain(next_extra_refs.iter()) {
+            if r.kind == ResourceKind::Image {
+                self.pinned_images.insert((r.id, r.version));
+            }
+        }
+        for g in removed_glyphs {
+            self.pinned_glyphs.remove(g);
+        }
+        for g in added_glyphs {
+            self.pinned_glyphs.insert(*g);
+        }
+        for &(id, ver) in touched_images {
+            if self.images.contains_key(&(id, ver)) {
+                self.touch_image(id, ver);
+            }
+        }
         let evicted_keys = self.evict_unpinned_images_to(self.budget.max_image_bytes);
         self.glyphs
             .reconcile(self.budget.max_glyph_entries, &self.pinned_glyphs);

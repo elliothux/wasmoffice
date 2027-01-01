@@ -6,13 +6,19 @@ use wasm_bindgen::{Clamped, prelude::*};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
 
 use crate::asset_store::AssetBudget;
-use crate::error::RasterError;
-use crate::player::{ApplyOutcome, FaultHook, StageRenderOutcome, WindowedPlayer};
 #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
-use crate::player::{CommitStats, StagedFrame, StagedTables};
+use crate::error::RasterError;
+use crate::json_outcome::{apply_outcome_json, stage_outcome_json};
+#[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+use crate::player::{ApplyOutcome, CommitStats, StagedFrame, StagedTables};
+use crate::player::{FaultHook, WindowedPlayer};
+#[cfg(feature = "test-hooks")]
 use crate::test_scenes::build_test_frame;
-use crate::wosc::*;
+use crate::wosc::WOSC_VERSION;
+#[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+use crate::wosc::{DrawNode, SceneFrame};
 use crate::wosc_decode::decode_wosc_frame;
+#[cfg(feature = "test-hooks")]
 use crate::wosc_encode::encode_wosc_frame;
 
 #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
@@ -74,6 +80,25 @@ impl VelloWebHost {
             device_epoch: 0,
             paused: false,
         })
+    }
+
+    /// Lightweight production WebGL2 probe: initializes backend, executes one minimal
+    /// clear + blit pass, and immediately destroys all GL resources.
+    #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+    pub fn probe_webgl2_canvas(
+        canvas: HtmlCanvasElement,
+        width: u16,
+        height: u16,
+    ) -> Result<bool, JsValue> {
+        if width == 0 || height == 0 {
+            return Err(JsValue::from_str("probe width and height must be > 0"));
+        }
+        let Ok(mut gpu) = WebGl2Backend::new(&canvas, width, height) else {
+            return Ok(false);
+        };
+        let ok = gpu.probe_minimal().is_ok();
+        gpu.destroy_gl_resources();
+        Ok(ok)
     }
 
     pub fn backend_name(&self) -> String {
@@ -161,6 +186,7 @@ impl VelloWebHost {
         Ok(())
     }
 
+    #[cfg(feature = "test-hooks")]
     pub fn set_fault_hook(&mut self, kind: &str, region_id: u64) -> Result<(), JsValue> {
         self.player.fault_hook = match kind {
             "none" => FaultHook::None,
@@ -357,6 +383,9 @@ impl VelloWebHost {
         &self,
         ctx: &CanvasRenderingContext2d,
     ) -> Result<u32, JsValue> {
+        if self.player.pending_is_noop() {
+            return Ok(0);
+        }
         let width = self.player.width();
         if let Some(rgba) = self.player.pending_rgba() {
             let data = ImageData::new_with_u8_clamped_array_and_sh(
@@ -430,10 +459,19 @@ impl VelloWebHost {
     /// `Fault` with zero state mutation; only discards staged state when an active staged frame fails publish.
     pub fn publish_staged_webgl2(&mut self) -> Result<String, JsValue> {
         #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
-        if self.pending_gpu.is_some()
+        if let Some(pending) = &self.pending_gpu
             && let HostBackend::WebGl2(Some(gpu)) = &mut self.backend
         {
             let fail_on_commit = matches!(self.player.fault_hook, FaultHook::FailOnCommit);
+            if matches!(pending.staged.tables, StagedTables::NoOp) {
+                if fail_on_commit {
+                    self.discard_staged_presentation();
+                    return Ok(
+                        json!({ "status": "Fault", "reason": "atomic commit fault" }).to_string(),
+                    );
+                }
+                return Ok(json!({ "status": "Published" }).to_string());
+            }
             return match gpu.publish_staged(fail_on_commit) {
                 Ok(()) => Ok(json!({ "status": "Published" }).to_string()),
                 Err(err) => {
@@ -503,7 +541,9 @@ impl VelloWebHost {
                     let gpu = slot
                         .as_mut()
                         .ok_or_else(|| RasterError::StateError("webgl2 backend disposed".into()))?;
-                    gpu.commit_staged()?;
+                    if !matches!(pending.staged.tables, StagedTables::NoOp) {
+                        gpu.commit_staged()?;
+                    }
                     Ok(self
                         .player
                         .commit_staged_metadata(pending.staged, pending.commit))
@@ -593,6 +633,7 @@ impl VelloWebHost {
         }
     }
 
+    #[cfg(feature = "test-hooks")]
     pub fn build_test_scene_wosc(
         kind: &str,
         generation: u64,
@@ -613,141 +654,6 @@ impl VelloWebHost {
             gpu.destroy_gl_resources();
         }
         self.paused = true;
-    }
-}
-
-fn resource_refs_json(missing: &[ResourceRef]) -> Value {
-    Value::Array(
-        missing
-            .iter()
-            .map(|r| {
-                json!({
-                    "id": r.id.to_string(),
-                    "version": r.version.to_string(),
-                    "kind": r.kind,
-                })
-            })
-            .collect(),
-    )
-}
-
-fn stage_outcome_json(outcome: StageRenderOutcome, backend_name: &str) -> Value {
-    match outcome {
-        StageRenderOutcome::Ready {
-            generation,
-            doc_version,
-            resident_nodes,
-            dirty_tiles,
-            total_tiles,
-            redrawn_pixels,
-            gpu_redrawn_pixels,
-            copied_bytes,
-            visited_nodes,
-            sorted_nodes,
-            prepare_visited_nodes,
-            dirty_sorted_nodes,
-            raster_visited_nodes,
-            overlay_only,
-            peak_mask_bytes,
-            peak_staging_bytes,
-            peak_alloc_bytes,
-        } => json!({
-            "status": "Staged",
-            "generation": generation.to_string(),
-            "doc_version": doc_version.to_string(),
-            "resident_nodes": resident_nodes,
-            "dirty_tiles": dirty_tiles,
-            "total_tiles": total_tiles,
-            "redrawn_pixels": redrawn_pixels,
-            "gpu_redrawn_pixels": gpu_redrawn_pixels,
-            "copied_bytes": copied_bytes,
-            "visited_nodes": visited_nodes,
-            "sorted_nodes": sorted_nodes,
-            "prepare_visited_nodes": prepare_visited_nodes,
-            "dirty_sorted_nodes": dirty_sorted_nodes,
-            "raster_visited_nodes": raster_visited_nodes,
-            "overlay_only": overlay_only,
-            "peak_mask_bytes": peak_mask_bytes,
-            "peak_staging_bytes": peak_staging_bytes,
-            "peak_alloc_bytes": peak_alloc_bytes,
-            "backend": backend_name,
-        }),
-        StageRenderOutcome::NeedResync {
-            expected_base,
-            got_base,
-        } => json!({
-            "status": "NeedResync",
-            "expected_base": expected_base.to_string(),
-            "got_base": got_base.to_string(),
-        }),
-        StageRenderOutcome::WaitingForResource { missing } => json!({
-            "status": "WaitingForResource",
-            "missing": resource_refs_json(&missing),
-        }),
-        StageRenderOutcome::Rejected { reason } => json!({
-            "status": "Rejected",
-            "reason": reason,
-        }),
-    }
-}
-
-fn apply_outcome_json(outcome: ApplyOutcome, backend_name: &str) -> Value {
-    match outcome {
-        ApplyOutcome::Applied {
-            generation,
-            doc_version,
-            resident_nodes,
-            dirty_tiles,
-            total_tiles,
-            redrawn_pixels,
-            gpu_redrawn_pixels,
-            copied_bytes,
-            visited_nodes,
-            sorted_nodes,
-            prepare_visited_nodes,
-            dirty_sorted_nodes,
-            raster_visited_nodes,
-            overlay_only,
-            peak_mask_bytes,
-            peak_staging_bytes,
-            peak_alloc_bytes,
-        } => json!({
-            "status": "Applied",
-            "generation": generation.to_string(),
-            "doc_version": doc_version.to_string(),
-            "resident_nodes": resident_nodes,
-            "dirty_tiles": dirty_tiles,
-            "total_tiles": total_tiles,
-            "redrawn_pixels": redrawn_pixels,
-            "gpu_redrawn_pixels": gpu_redrawn_pixels,
-            "copied_bytes": copied_bytes,
-            "visited_nodes": visited_nodes,
-            "sorted_nodes": sorted_nodes,
-            "prepare_visited_nodes": prepare_visited_nodes,
-            "dirty_sorted_nodes": dirty_sorted_nodes,
-            "raster_visited_nodes": raster_visited_nodes,
-            "overlay_only": overlay_only,
-            "peak_mask_bytes": peak_mask_bytes,
-            "peak_staging_bytes": peak_staging_bytes,
-            "peak_alloc_bytes": peak_alloc_bytes,
-            "backend": backend_name,
-        }),
-        ApplyOutcome::NeedResync {
-            expected_base,
-            got_base,
-        } => json!({
-            "status": "NeedResync",
-            "expected_base": expected_base.to_string(),
-            "got_base": got_base.to_string(),
-        }),
-        ApplyOutcome::WaitingForResource { missing } => json!({
-            "status": "WaitingForResource",
-            "missing": resource_refs_json(&missing),
-        }),
-        ApplyOutcome::Rejected { reason } => json!({
-            "status": "Rejected",
-            "reason": reason,
-        }),
     }
 }
 
@@ -772,56 +678,85 @@ fn stage_frame_webgl2(
 
     // Pass `fail_on_commit = false` during Phase 1 so `FaultHook::FailOnCommit` lets staging
     // succeed untouched and exercises the Phase 2 `publish_staged_webgl2` rollback path.
+    if matches!(staged.tables, StagedTables::NoOp) {
+        if fail_on_alloc {
+            return Err(RasterError::InjectedFault(
+                "allocation fault on empty delta".into(),
+            ));
+        }
+        return Ok(Ok(PendingGpuFrame {
+            staged,
+            commit: CommitStats::zero(false),
+        }));
+    }
     if let StagedTables::OverlayOnly(ref overlays) = staged.tables {
         gpu.stage_overlay_only(overlays, fail_on_alloc, false)?;
         return Ok(Ok(PendingGpuFrame {
             staged,
-            commit: CommitStats {
-                redrawn_pixels: 0,
-                gpu_redrawn_pixels: 0,
-                copied_bytes: 0,
-                visited_nodes: 0,
-                sorted_nodes: 0,
-                prepare_visited_nodes: 0,
-                dirty_sorted_nodes: 0,
-                raster_visited_nodes: 0,
-                dirty_tiles: 0,
-                overlay_only: true,
-                peak_mask_bytes: 0,
-                peak_staging_bytes: 0,
-                peak_alloc_bytes: 0,
-            },
+            commit: CommitStats::zero(true),
         }));
     }
 
-    let StagedTables::Content(ref content) = staged.tables else {
-        unreachable!()
-    };
-    let sorted_nodes: Vec<&DrawNode> = content
-        .new_sorted_ids
-        .iter()
-        .filter_map(|id| content.nodes.get(id))
-        .collect();
     let clear = player.clear_color();
-    let metrics = gpu.stage_content(
-        &content.spatials,
-        &content.clips,
-        &content.styles,
-        &sorted_nodes,
-        &content.overlays,
-        &mut player.assets,
-        clear,
-        fault_region,
-        fail_on_alloc,
-        false,
-    )?;
-    player
-        .assets
-        .set_staged_pins(&content.active_refs, &content.active_glyphs);
+    let (metrics, gpu_sorted_inputs) = match staged.tables {
+        StagedTables::Content(ref content) => {
+            let sorted_nodes: Vec<&DrawNode> = content
+                .new_sorted_ids
+                .iter()
+                .filter_map(|id| content.nodes.get(id))
+                .collect();
+            let metrics = gpu.stage_content(
+                &content.spatials,
+                &content.clips,
+                &content.styles,
+                &sorted_nodes,
+                &content.overlays,
+                &mut player.assets,
+                clear,
+                fault_region,
+                fail_on_alloc,
+                false,
+            )?;
+            player
+                .assets
+                .set_staged_pins(&content.active_refs, &content.active_glyphs);
+            (metrics, 0)
+        }
+        StagedTables::LocalDelta(ref delta) => {
+            let (index, spatials, clips, styles, nodes, prev_overlays, assets) =
+                player.split_for_gpu_local_delta();
+            let (sorted_nodes, gpu_sorted_inputs) = index.gather_all_sorted_nodes(nodes, delta);
+            let overlays = delta.overlays.as_deref().unwrap_or(prev_overlays);
+            let metrics = gpu.stage_content(
+                spatials,
+                clips,
+                styles,
+                &sorted_nodes,
+                overlays,
+                assets,
+                clear,
+                fault_region,
+                fail_on_alloc,
+                false,
+            )?;
+            assets.set_staged_pins_delta(
+                &delta.added_refs,
+                &delta.extra_pinned_refs,
+                &delta.added_glyphs,
+            );
+            (metrics, gpu_sorted_inputs)
+        }
+        StagedTables::NoOp | StagedTables::OverlayOnly(_) => unreachable!(),
+    };
     let full_pixels = u64::from(gpu.width()) * u64::from(gpu.height());
     let total_tiles = staged.total_tiles;
     let prepare_visited_nodes = staged.prepare_visited_nodes;
     let dirty_sorted_nodes = staged.dirty_sorted_nodes;
+    let sorted_nodes = match staged.tables {
+        StagedTables::LocalDelta(_) => gpu_sorted_inputs,
+        StagedTables::Content(_) => staged.dirty_sorted_nodes,
+        StagedTables::NoOp | StagedTables::OverlayOnly(_) => 0,
+    };
     let raster_visited_nodes = metrics.visited_nodes;
     Ok(Ok(PendingGpuFrame {
         staged,
@@ -830,7 +765,7 @@ fn stage_frame_webgl2(
             gpu_redrawn_pixels: full_pixels,
             copied_bytes: 0,
             visited_nodes: prepare_visited_nodes.saturating_add(raster_visited_nodes),
-            sorted_nodes: dirty_sorted_nodes,
+            sorted_nodes,
             prepare_visited_nodes,
             dirty_sorted_nodes,
             raster_visited_nodes,

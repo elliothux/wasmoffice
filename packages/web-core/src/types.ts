@@ -44,7 +44,7 @@ export interface WasmVelloWebHostInstance {
   ): void;
   resident_nodes(): number;
   set_asset_budget(max_image_bytes: number, max_glyph_entries: number): void;
-  set_fault_hook(kind: string, region_id: bigint): void;
+  set_fault_hook?(kind: string, region_id: bigint): void;
   simulate_device_lost(): void;
   stage_wosc_frame(frame_bytes: Uint8Array, expected_epoch: number): string;
 }
@@ -53,7 +53,7 @@ export interface WasmVelloWebHostInstance {
  * Static factory contract matching `typeof VelloWebHost` in `wasmoffice_raster.d.ts`.
  */
 export interface WasmVelloWebHostConstructor {
-  build_test_scene_wosc(
+  build_test_scene_wosc?(
     kind: string,
     generation: bigint,
     doc_version: bigint,
@@ -64,6 +64,11 @@ export interface WasmVelloWebHostConstructor {
     width: number,
     height: number,
   ): WasmVelloWebHostInstance;
+  probe_webgl2_canvas?(
+    canvas: HTMLCanvasElement,
+    width: number,
+    height: number,
+  ): boolean;
 }
 
 /**
@@ -86,9 +91,11 @@ export type VelloApplyOutcome =
       readonly gpuRedrawnPixels: number;
       readonly copiedBytes: number;
       readonly prepareVisitedNodes: number;
+      /** Draw-order membership mutations (insert, remove, or z-order change) or full-shadow sort inputs. */
       readonly dirtySortedNodes: number;
       readonly rasterVisitedNodes: number;
       readonly visitedNodes: number;
+      /** Nodes actually passed to a sort algorithm (`0` on linear merges, removals-only, `NoOp`, or `OverlayOnly`). */
       readonly sortedNodes: number;
       readonly overlayOnly: boolean;
       readonly peakMaskBytes: number;
@@ -138,9 +145,11 @@ export interface PresentationTelemetry {
   readonly bitmapCopyBytes: number;
   readonly copiedBytes: number;
   readonly prepareVisitedNodes: number;
+  /** Draw-order membership mutations (insert, remove, or z-order change) or full-shadow sort inputs. */
   readonly dirtySortedNodes: number;
   readonly rasterVisitedNodes: number;
   readonly visitedNodes: number;
+  /** Nodes actually passed to a sort algorithm (`0` on linear merges, removals-only, `NoOp`, or `OverlayOnly`). */
   readonly sortedNodes: number;
   readonly gpuRedrawnPixels: number;
   readonly peakMaskBytes: number;

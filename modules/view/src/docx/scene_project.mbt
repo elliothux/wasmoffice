@@ -86,13 +86,30 @@ pub struct DocxWindowProjector {
   mut prev_window : @scene.WindowedScene?
   mut generation : UInt64
   mut last_visited_pages : Int32
+  mut last_built_content_nodes : Int32
+  mut last_doc_version : UInt64
+  mut last_page_count : Int32
+  mut last_viewport : @scene.ViewportSpec?
+  mut prev_output : PaginationOutput?
+  mut last_overlays : ReadOnlyArray[@scene.OverlayItem]
 }
 
 ///|
 pub fn DocxWindowProjector::new(
   spec~ : DocxPageViewSpec = DocxPageViewSpec::default(),
 ) -> DocxWindowProjector {
-  { spec, prev_window: None, generation: 0UL, last_visited_pages: 0, }
+  {
+    spec,
+    prev_window: None,
+    generation: 0UL,
+    last_visited_pages: 0,
+    last_built_content_nodes: 0,
+    last_doc_version: 0UL,
+    last_page_count: 0,
+    last_viewport: None,
+    prev_output: None,
+    last_overlays: [],
+  }
 }
 
 ///|
@@ -110,10 +127,23 @@ pub fn DocxWindowProjector::last_visited_pages(
 }
 
 ///|
+pub fn DocxWindowProjector::last_built_content_nodes(
+  self : DocxWindowProjector,
+) -> Int32 {
+  self.last_built_content_nodes
+}
+
+///|
 pub fn DocxWindowProjector::reset(self : DocxWindowProjector) -> Unit {
   self.prev_window = None
   self.generation = 0UL
   self.last_visited_pages = 0
+  self.last_built_content_nodes = 0
+  self.last_doc_version = 0UL
+  self.last_page_count = 0
+  self.last_viewport = None
+  self.prev_output = None
+  self.last_overlays = []
 }
 
 ///|
@@ -499,9 +529,103 @@ fn build_docx_window(
 }
 
 ///|
+fn transform_overlays(
+  overlays : ReadOnlyArray[@scene.OverlayItem],
+  viewport : @scene.ViewportSpec,
+) -> ReadOnlyArray[@scene.OverlayItem] {
+  let screen_overlays : Array[@scene.OverlayItem] = Array(
+    capacity=overlays.length(),
+  )
+  for ov in overlays {
+    screen_overlays.push(ov.transform_by_viewport(viewport))
+  }
+  ReadOnlyArray::from_array(screen_overlays)
+}
+
+///|
+fn check_window_budget_for_prev(
+  prev : @scene.WindowedScene,
+  budget : @scene.WindowBudget,
+) -> Bool {
+  if budget.max_resident_nodes > 0 &&
+    prev.nodes.length() > budget.max_resident_nodes {
+    return false
+  }
+  if budget.max_resident_resources > 0 &&
+    prev.required_resources.length() > budget.max_resident_resources {
+    return false
+  }
+  if budget.max_resident_bytes > 0 &&
+    prev.estimated_bytes > budget.max_resident_bytes {
+    return false
+  }
+  true
+}
+
+///|
+fn DocxWindowProjector::emit_overlay_only_frame(
+  self : DocxWindowProjector,
+  viewport : @scene.ViewportSpec,
+  overlays : ReadOnlyArray[@scene.OverlayItem],
+  doc_version : UInt64,
+  budget : @scene.WindowBudget,
+) -> Result[@scene.SceneFrame, String] {
+  let screen_overlays = transform_overlays(overlays, viewport)
+  let ops : ReadOnlyArray[@scene.SceneDeltaOp] = if self.last_overlays ==
+    screen_overlays {
+    []
+  } else {
+    [@scene.UpdateOverlay(screen_overlays)]
+  }
+  if budget.max_ops_per_frame > 0 && ops.length() > budget.max_ops_per_frame {
+    return Err(
+      "ops_per_frame_over_budget: ops=\{ops.length()}/\{budget.max_ops_per_frame}",
+    )
+  }
+  let next_gen = self.generation + 1UL
+  let frame = @scene.Delta(
+    base_generation=self.generation,
+    target_generation=next_gen,
+    doc_version~,
+    required_resources=[],
+    ops~,
+  )
+  self.last_visited_pages = 0
+  self.last_built_content_nodes = 0
+  self.last_overlays = screen_overlays
+  self.generation = next_gen
+  Ok(frame)
+}
+
+///|
+/// Projects only volatile document-space overlays against the last published
+/// viewport without inspecting pages or building content draw nodes.
+///
+/// Fails without advancing `generation` or cached window state if no window
+/// has been published yet, if `doc_version` mismatches, or if `budget` rejects
+/// the delta frame.
+pub fn DocxWindowProjector::project_overlays_only(
+  self : DocxWindowProjector,
+  overlays : ReadOnlyArray[@scene.OverlayItem],
+  doc_version~ : UInt64,
+  budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
+) -> Result[@scene.SceneFrame, String] {
+  guard self.prev_window is Some(_) && self.last_viewport is Some(vp) else {
+    return Err("no_published_window")
+  }
+  if doc_version != self.last_doc_version {
+    return Err(
+      "doc_version_mismatch: published=\{self.last_doc_version}, got=\{doc_version}",
+    )
+  }
+  self.emit_overlay_only_frame(vp, overlays, doc_version, budget)
+}
+
+///|
 /// Projects the visible viewport window incrementally against the previous
 /// projected window, emitting a `Reset` on first call or a compact `Delta`
-/// thereafter. When only `overlays` changed, emits 0 content ops/bytes.
+/// thereafter. When `viewport`, `doc_version`, and visible layout identity are
+/// unchanged, emits an overlay-only delta without rebuilding page draw nodes.
 /// Overlays are supplied in document coordinates and mapped via `viewport`.
 pub fn DocxWindowProjector::project_window(
   self : DocxWindowProjector,
@@ -511,6 +635,19 @@ pub fn DocxWindowProjector::project_window(
   overlays~ : ReadOnlyArray[@scene.OverlayItem] = [],
   budget~ : @scene.WindowBudget = @scene.WindowBudget::default(),
 ) -> Result[@scene.SceneFrame, String] {
+  if !viewport.is_valid() {
+    return Err("invalid_viewport")
+  }
+  let page_count = output.page_count()
+  if self.prev_window is Some(prev) &&
+    self.prev_output is Some(prev_out) &&
+    physical_equal(prev_out, output) &&
+    self.last_viewport == Some(viewport) &&
+    self.last_doc_version == doc_version &&
+    self.last_page_count == page_count &&
+    check_window_budget_for_prev(prev, budget) {
+    return self.emit_overlay_only_frame(viewport, overlays, doc_version, budget)
+  }
   let (next_window, visited) = match
     build_docx_window(self.spec, output, viewport, overlays, budget) {
     Err(e) => return Err(e)
@@ -519,14 +656,27 @@ pub fn DocxWindowProjector::project_window(
   let next_gen = self.generation + 1UL
   let frame = match self.prev_window {
     None => next_window.to_reset_frame(generation=next_gen, doc_version~)
-    Some(prev) =>
+    Some(prev) => {
+      let prev_synced = if prev.overlays == self.last_overlays {
+        prev
+      } else {
+        @scene.WindowedScene::new(
+          prev.viewport,
+          prev.spatials,
+          prev.clips,
+          prev.styles,
+          prev.nodes,
+          self.last_overlays,
+        )
+      }
       @scene.diff_windowed_scene(
-        prev,
+        prev_synced,
         next_window,
         doc_version~,
         base_generation=self.generation,
         target_generation=next_gen,
       )
+    }
   }
   if budget.max_ops_per_frame > 0 &&
     frame.ops().length() > budget.max_ops_per_frame {
@@ -535,6 +685,12 @@ pub fn DocxWindowProjector::project_window(
     )
   }
   self.last_visited_pages = visited
+  self.last_built_content_nodes = next_window.nodes.length()
+  self.last_doc_version = doc_version
+  self.last_page_count = page_count
+  self.last_viewport = Some(viewport)
+  self.prev_output = Some(output)
+  self.last_overlays = next_window.overlays
   self.prev_window = Some(next_window)
   self.generation = next_gen
   Ok(frame)

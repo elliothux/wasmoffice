@@ -42,10 +42,11 @@ test "sha256 matches FIPS 180-4 test vectors" {
 ///|
 test "prepare_save rejects request sequence overflow without mutating state" {
   let doc_id = @base.DocumentId::new(9UL)
-  let session = @transaction.Session::new(
+  let session : @transaction.DomainSession[String, String] = @transaction.DomainSession::new(
     doc_id~,
     origin_digest="sha256:origin",
-    initial_texts=["hello"],
+    initial_state="hello",
+    initial_state_digest="text:hello",
   )
   let snap = session.snapshot()
   let coord = SaveCoordinator::new(

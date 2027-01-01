@@ -12,4 +12,9 @@ import {
 import {
   "wasmoffice/ooxml/xml",
   "moonbitlang/core/encoding/utf8",
+} for "wbtest"
+
+import {
+  "wasmoffice/ooxml/xml",
+  "moonbitlang/core/encoding/utf8",
 } for "test"

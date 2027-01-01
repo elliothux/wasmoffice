@@ -95,15 +95,30 @@ pub fn DerivedDependency::matches(
 
 ///|
 /// Immutable derived dependency index stored on `WorkbookState`.
-#derive(Debug, Eq)
 pub struct DerivedDependencyIndex {
   entries : ReadOnlyArray[DerivedDependency]
+  priv rev : ReverseDepIndex[Int32]
+}
+
+///|
+/// Compare derived dependency indexes by their semantic entries.
+pub impl Eq for DerivedDependencyIndex with fn equal(self, other) {
+  self.entries == other.entries
+}
+
+///|
+/// Implement `Debug` for `DerivedDependencyIndex` over its entries.
+pub impl @debug.Debug for DerivedDependencyIndex with fn to_repr(self) {
+  @debug.Repr::record(Map([("entries", Repr(self.entries))]))
 }
 
 ///|
 /// Return an empty `DerivedDependencyIndex`.
 pub fn DerivedDependencyIndex::empty() -> DerivedDependencyIndex {
-  DerivedDependencyIndex::{ entries: ReadOnlyArray::from_array([]), }
+  DerivedDependencyIndex::{
+    entries: ReadOnlyArray::from_array([]),
+    rev: ReverseDepIndex::empty(),
+  }
 }
 
 ///|
@@ -111,7 +126,8 @@ pub fn DerivedDependencyIndex::empty() -> DerivedDependencyIndex {
 pub fn DerivedDependencyIndex::from_array(
   entries : Array[DerivedDependency],
 ) -> DerivedDependencyIndex {
-  DerivedDependencyIndex::{ entries: ReadOnlyArray::from_array(entries), }
+  let ro = ReadOnlyArray::from_array(entries)
+  DerivedDependencyIndex::{ entries: ro, rev: build_derived_rev_index(ro), }
 }
 
 ///|
@@ -147,7 +163,51 @@ pub fn DerivedDependencyIndex::merge(
   for entry in other.entries {
     out.push(entry)
   }
-  DerivedDependencyIndex::{ entries: ReadOnlyArray::from_array(out), }
+  let ro = ReadOnlyArray::from_array(out)
+  DerivedDependencyIndex::{ entries: ro, rev: build_derived_rev_index(ro), }
+}
+
+///|
+/// Return a copy of this derived dependency index with references to `old_name`
+/// updated to `new_name`.
+pub fn DerivedDependencyIndex::with_sheet_renamed(
+  self : DerivedDependencyIndex,
+  old_name : String,
+  new_name : String,
+) -> DerivedDependencyIndex {
+  if self.entries.is_empty() {
+    return self
+  }
+  let old_key = norm_sheet_key(old_name)
+  let new_key = norm_sheet_key(new_name)
+  if old_key == new_key || !self.rev.by_target_sheet.contains(old_key) {
+    return self
+  }
+  let out : Array[DerivedDependency] = Array(capacity=self.entries.length())
+  for entry in self.entries {
+    let next_source = if eq_sheet_name(entry.source_sheet, old_name) {
+      new_name
+    } else {
+      entry.source_sheet
+    }
+    let next_kind = match entry.kind {
+      Formula(sheet~, coord~) if eq_sheet_name(sheet, old_name) =>
+        Formula(sheet=new_name, coord~)
+      other => other
+    }
+    let next_refs : Array[FormulaRef] = Array(capacity=entry.refs.length())
+    for r in entry.refs {
+      next_refs.push(r.with_renamed_sheet(old_name, new_name))
+    }
+    out.push(DerivedDependency::{
+      kind: next_kind,
+      source_sheet: next_source,
+      refs: ReadOnlyArray::from_array(next_refs),
+      conservative_unresolved: entry.conservative_unresolved,
+    })
+  }
+  let ro = ReadOnlyArray::from_array(out)
+  DerivedDependencyIndex::{ entries: ro, rev: build_derived_rev_index(ro), }
 }
 
 ///|
@@ -156,11 +216,41 @@ pub fn DerivedDependencyIndex::find_blocker(
   self : DerivedDependencyIndex,
   target_sheet~ : String,
   target_coord~ : CellCoord,
+  metrics? : GuardLookupMetrics,
 ) -> DerivedDepKind? {
-  for entry in self.entries {
-    if entry.matches(target_sheet~, target_coord~) {
-      return Some(entry.kind)
-    }
+  if self.entries.is_empty() {
+    return None
   }
-  None
+  let m = match metrics {
+    Some(existing) => existing
+    None => GuardLookupMetrics::new()
+  }
+  let key = norm_sheet_key(target_sheet)
+  if self.rev.find_for_key(key, target_coord, m) is Some(idx) {
+    return Some(self.entries[idx].kind)
+  }
+  match self.rev.find_conservative(m) {
+    Some(idx) => Some(self.entries[idx].kind)
+    None => None
+  }
+}
+
+///|
+/// Return the first derived dependency affected by structural edits on `target_sheet`.
+pub fn DerivedDependencyIndex::find_sheet_blocker(
+  self : DerivedDependencyIndex,
+  target_sheet : String,
+  metrics? : GuardLookupMetrics,
+) -> DerivedDepKind? {
+  if self.entries.is_empty() {
+    return None
+  }
+  let m = match metrics {
+    Some(existing) => existing
+    None => GuardLookupMetrics::new()
+  }
+  match self.rev.find_sheet_hit(norm_sheet_key(target_sheet), m) {
+    Some(idx) => Some(self.entries[idx].kind)
+    None => None
+  }
 }

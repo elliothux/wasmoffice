@@ -37,6 +37,10 @@ pub(all) enum CellEditOp {
   InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  Batch(
+    sheet_name~ : String,
+    ops~ : ReadOnlyArray[(@store.CellCoord, XlsxBatchOp)],
+  )
 }
 
 ///|
@@ -80,6 +84,7 @@ fn op_sheet_and_coord(
     SetBool(sheet_name~, coord~, ..) => (sheet_name, coord)
     ClearCell(sheet_name~, coord~) => (sheet_name, coord)
     SetFormula(sheet_name~, coord~, ..) => (sheet_name, coord)
+    Batch(sheet_name~, ..) => (sheet_name, @store.CellCoord::new(row=1, col=1))
     _ => (structural_op_sheet_name(op), @store.CellCoord::new(row=1, col=1))
   }
 }
@@ -108,6 +113,7 @@ fn encode_edit_delta_digest(
     SetBool(value~, ..) => if value { "bool:1" } else { "bool:0" }
     ClearCell(..) => "empty"
     SetFormula(expr~, ..) => "fml:\{expr.length()}:\{expr}"
+    Batch(ops~, ..) => "batch:\{ops.length()}"
     _ => "noop"
   }
   "s=\{sheet_index}|r=\{coord.row}|c=\{coord.col}|v=\{val_enc}|st=\{encode_opt_int(prev_style)}"
@@ -142,6 +148,7 @@ fn op_bytes_delta(
     SetNumber(..) => 8
     SetBool(..) => 1
     ClearCell(..) => 0
+    Batch(sheet_name~, ops~) => batch_bytes_delta(sheet_name, ops, max_bytes)
     _ => 0
   }
 }
@@ -243,11 +250,12 @@ fn check_formula_guards(
   target_sheet : @store.SheetState,
   coord : @store.CellCoord,
   existing : @store.CellRecord?,
+  metrics : @store.GuardLookupMetrics,
 ) -> Unit raise @base.CoreError {
   let target_a1 = coord.to_a1()
   if existing is Some(rec) && rec.formula is Some(_) {
     raise @base.ResourceViolation(
-      reason="formula_recalc_not_delivered: cannot edit formula cell \{target_sheet.name}!\{target_a1} before P58.3C",
+      reason="formula_recalc_not_delivered: cannot edit formula cell \{target_sheet.name}!\{target_a1} while calculation mode is disabled; enable calculation mode to recalculate formulas",
       resource=None,
     )
   }
@@ -256,29 +264,30 @@ fn check_formula_guards(
     if !sheet.is_loaded() {
       continue
     }
-    for pair in sheet.formulas() {
-      let (fcoord, fc) = pair
-      if fc.depends_on(
-          formula_sheet=sheet.name,
-          target_sheet=target_sheet.name,
-          target=coord,
-        ) {
-        let fa1 = fcoord.to_a1()
-        raise @base.ResourceViolation(
-          reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet.name}!\{fa1}",
-          resource=None,
-        )
-      }
+    if sheet
+      .formula_index()
+      .find_blocker(
+        owner_sheet_name=sheet.name,
+        target_sheet=target_sheet.name,
+        target_coord=coord,
+        metrics~,
+      )
+      is Some(fcoord) {
+      let fa1 = fcoord.to_a1()
+      raise @base.ResourceViolation(
+        reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet.name}!\{fa1}; enable calculation mode to recalculate dependents",
+        resource=None,
+      )
     }
   }
   match
     state
     .derived_deps()
-    .find_blocker(target_sheet=target_sheet.name, target_coord=coord) {
+    .find_blocker(target_sheet=target_sheet.name, target_coord=coord, metrics~) {
     Some(@store.DerivedDepKind::Formula(sheet~, coord=fcoord)) => {
       let fa1 = fcoord.to_a1()
       raise @base.ResourceViolation(
-        reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet}!\{fa1}",
+        reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet}!\{fa1}; enable calculation mode to recalculate dependents",
         resource=None,
       )
     }
@@ -302,11 +311,18 @@ fn apply_cell_edit_detailed(
   op : CellEditOp,
   permissions : @base.PermissionSet,
   allow_derived_edit : Bool,
+  metrics : @store.GuardLookupMetrics,
 ) -> EditCommitDetail raise @base.CoreError {
   if is_structural_op(op) {
     return apply_structural_edit_detailed(
-      state, op, permissions, allow_derived_edit,
+      state, op, permissions, allow_derived_edit, metrics,
     )
+  }
+  if op is Batch(sheet_name~, ops~) {
+    let (detail, _, _) = apply_batch_detailed(
+      state, sheet_name, ops, permissions, allow_derived_edit, metrics,
+    )
+    return detail
   }
   permissions.require(
     @base.Permission::EditContent,
@@ -370,7 +386,7 @@ fn apply_cell_edit_detailed(
     )
   }
   if !allow_derived_edit && !(op is SetFormula(..)) {
-    check_formula_guards(state, target_sheet, coord, existing)
+    check_formula_guards(state, target_sheet, coord, existing, metrics)
   }
   let prev_style = match existing {
     Some(rec) => rec.style_index
@@ -423,7 +439,13 @@ pub fn apply_cell_edit(
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   allow_derived_edit~ : Bool = false,
 ) -> @store.WorkbookState raise @base.CoreError {
-  apply_cell_edit_detailed(state, op, permissions, allow_derived_edit).next_state
+  apply_cell_edit_detailed(
+    state,
+    op,
+    permissions,
+    allow_derived_edit,
+    @store.GuardLookupMetrics::new(),
+  ).next_state
 }
 
 ///|
@@ -432,6 +454,8 @@ struct WorkbookSession {
   domain : @transaction.DomainSession[@store.WorkbookState, WorkbookChange]
   undo_changes : Array[WorkbookChange]
   redo_changes : Array[WorkbookChange]
+  mut last_guard_checked_formulas : Int32
+  mut last_guard_index_candidates : Int32
 }
 
 ///|
@@ -448,7 +472,29 @@ pub fn WorkbookSession::new(
     initial_state=isolated_state,
     initial_state_digest=initial_workbook_digest(isolated_state),
   )
-  WorkbookSession::{ domain, undo_changes: [], redo_changes: [], }
+  WorkbookSession::{
+    domain,
+    undo_changes: [],
+    redo_changes: [],
+    last_guard_checked_formulas: 0,
+    last_guard_index_candidates: 0,
+  }
+}
+
+///|
+/// Return the number of formula checks executed by the most recent edit's guard query.
+pub fn WorkbookSession::last_guard_checked_formulas(
+  self : WorkbookSession,
+) -> Int32 {
+  self.last_guard_checked_formulas
+}
+
+///|
+/// Return the number of reverse-index candidates inspected by the most recent edit's guard query.
+pub fn WorkbookSession::last_guard_index_candidates(
+  self : WorkbookSession,
+) -> Int32 {
+  self.last_guard_index_candidates
 }
 
 ///|
@@ -589,6 +635,11 @@ pub fn WorkbookSession::apply_edit(
     Some(b) => b
     None => default_edit_budget()
   }
+  let metrics = @store.GuardLookupMetrics::new()
+  errdefer {
+    self.last_guard_checked_formulas = metrics.checked_formulas
+    self.last_guard_index_candidates = metrics.index_candidates
+  }
   let outcome = self.domain.commit(
     required_permission=@base.Permission::EditContent,
     permissions~,
@@ -596,7 +647,7 @@ pub fn WorkbookSession::apply_edit(
     cancel=active_cancel,
     (prev_state, _next_content_rev, _usage, _tok) => {
       let detail = apply_cell_edit_detailed(
-        prev_state, op, permissions, allow_derived_edit,
+        prev_state, op, permissions, allow_derived_edit, metrics,
       )
       let digest = encode_edit_delta_digest(
         detail.sheet_index,
@@ -624,6 +675,8 @@ pub fn WorkbookSession::apply_edit(
       )
     },
   )
+  self.last_guard_checked_formulas = metrics.checked_formulas
+  self.last_guard_index_candidates = metrics.index_candidates
   self.undo_changes.push(outcome.change())
   self.redo_changes.clear()
   outcome.snapshot().state()

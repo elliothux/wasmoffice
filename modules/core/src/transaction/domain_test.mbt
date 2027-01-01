@@ -495,3 +495,438 @@ test "DomainSession close is idempotent clears head and preserves prior snapshot
   assert_eq(c1.state_identity(), c1_sid)
   assert_eq(c1.state().value, 25)
 }
+
+///|
+test "StateIdentity::derive_variant is deterministic, order-sensitive, and avoids temporary sessions" {
+  let s1 = new_fake_session(doc_id=11UL, initial_digest="sheet:A1=1").snapshot()
+  let s2 = new_fake_session(doc_id=11UL, initial_digest="sheet:A1=1").snapshot()
+  let s_other_doc = new_fake_session(doc_id=12UL, initial_digest="sheet:A1=1").snapshot()
+  let s_other_origin = new_fake_session(
+    doc_id=11UL,
+    origin_digest="sha256:origin-v2",
+    initial_digest="sheet:A1=1",
+  ).snapshot()
+
+  let id1 = s1.state_identity()
+  let id2 = s2.state_identity()
+  assert_eq(id1, id2)
+
+  let v_a1 = id1.derive_variant("xlsx-save-v1", "mode=manual|dirty=true")
+  let v_a2 = id2.derive_variant("xlsx-save-v1", "mode=manual|dirty=true")
+  assert_eq(v_a1, v_a2)
+  assert_eq(v_a1.to_string(), v_a2.to_string())
+  assert_not_eq(v_a1, id1)
+
+  // Distinct tag or digest yields distinct StateIdentity (including length-prefixed split boundary).
+  let v_diff_tag = id1.derive_variant("xlsx-save-v2", "mode=manual|dirty=true")
+  let v_diff_digest = id1.derive_variant(
+    "xlsx-save-v1", "mode=auto|dirty=false",
+  )
+  let v_split_1 = id1.derive_variant("ab", "c")
+  let v_split_2 = id1.derive_variant("a", "bc")
+  assert_not_eq(v_a1, v_diff_tag)
+  assert_not_eq(v_a1, v_diff_digest)
+  assert_not_eq(v_diff_tag, v_diff_digest)
+  assert_not_eq(v_split_1, v_split_2)
+
+  // Base doc_id, origin_digest, and lineage mutations propagate through self.
+  assert_not_eq(
+    v_a1,
+    s_other_doc
+    .state_identity()
+    .derive_variant("xlsx-save-v1", "mode=manual|dirty=true"),
+  )
+  assert_not_eq(
+    v_a1,
+    s_other_origin
+    .state_identity()
+    .derive_variant("xlsx-save-v1", "mode=manual|dirty=true"),
+  )
+  let s1_after = commit_value(
+    {
+      let s = new_fake_session(doc_id=11UL, initial_digest="sheet:A1=1")
+      s
+    },
+    2,
+  ).snapshot()
+  assert_not_eq(
+    v_a1,
+    s1_after
+    .state_identity()
+    .derive_variant("xlsx-save-v1", "mode=manual|dirty=true"),
+  )
+}
+
+///|
+test "DomainSession commit_checked rejects stale preconditions and preserves monotonic watermarks" {
+  let session = new_fake_session(
+    doc_id=7UL,
+    origin_digest="sha256:orig-7",
+    initial_value=10,
+  )
+  let s0 = session.snapshot()
+  let c1 = commit_value(session, 20).snapshot()
+  let floors_after_c1 = session.high_water_marks()
+  let u1 = session.undo().unwrap()
+  let floors_after_u1 = session.high_water_marks()
+  assert_true(floors_after_u1.version_id() > floors_after_c1.version_id())
+  assert_true(floors_after_u1.revision() > floors_after_c1.revision())
+  assert_eq(
+    floors_after_u1.content_revision(),
+    floors_after_c1.content_revision(),
+  )
+
+  let budget = domain_test_budget()
+  let perms = @base.PermissionSet::all()
+  let cancel = @base.CancellationToken::new()
+  let prepare_called = Ref(false)
+  let reject_prepare = (
+    state : FakeState,
+    _crev : @base.ContentRevision,
+    _usage : @base.BudgetUsage,
+    _tok : @base.CancellationToken,
+  ) => {
+    prepare_called.val = true
+    @transaction.DomainDraft::new(
+      next_state={ ..state, value: 999, },
+      change="should-not-run",
+      semantic_delta_digest="cell:A1=999",
+    )
+  }
+
+  // Stale base version rejected before prepare runs.
+  match
+    capture_core_err(() => {
+      session.commit_checked(
+        expected_version=s0.version_id(),
+        permissions=perms,
+        budget~,
+        cancel~,
+        reject_prepare,
+      )
+    }) {
+    Some(@base.CandidateConflict(..)) => ()
+    _ => fail("expected CandidateConflict on stale version")
+  }
+  // Stale state identity rejected before prepare runs.
+  match
+    capture_core_err(() => {
+      session.commit_checked(
+        expected_state_identity=c1.state_identity(),
+        permissions=perms,
+        budget~,
+        cancel~,
+        reject_prepare,
+      )
+    }) {
+    Some(@base.CandidateConflict(..)) => ()
+    _ => fail("expected CandidateConflict on stale state_identity")
+  }
+  // Wrong doc_id and origin_digest rejected before prepare runs.
+  match
+    capture_core_err(() => {
+      session.commit_checked(
+        expected_doc_id=@base.DocumentId::new(999UL),
+        permissions=perms,
+        budget~,
+        cancel~,
+        reject_prepare,
+      )
+    }) {
+    Some(@base.CandidateConflict(..)) => ()
+    _ => fail("expected CandidateConflict on wrong doc_id")
+  }
+  match
+    capture_core_err(() => {
+      session.commit_checked(
+        expected_origin_digest="sha256:tampered",
+        permissions=perms,
+        budget~,
+        cancel~,
+        reject_prepare,
+      )
+    }) {
+    Some(@base.CandidateConflict(..)) => ()
+    _ => fail("expected CandidateConflict on wrong origin_digest")
+  }
+  assert_eq(prepare_called.val, false)
+  assert_eq(session.snapshot().version_id(), u1.version_id())
+  assert_eq(session.snapshot().state_identity(), u1.state_identity())
+  assert_eq(session.high_water_marks(), floors_after_u1)
+  assert_eq(session.redo_depth(), 1)
+
+  // Matching preconditions succeed, branch cleanly, and advance watermarks monotonically.
+  let ok = session.commit_checked(
+    expected_doc_id=@base.DocumentId::new(7UL),
+    expected_origin_digest="sha256:orig-7",
+    expected_version=u1.version_id(),
+    expected_state_identity=u1.state_identity(),
+    permissions=perms,
+    budget~,
+    cancel~,
+    (state, _crev, _usage, _tok) => {
+      @transaction.DomainDraft::new(
+        next_state={ ..state, value: 33, },
+        change="branch-33",
+        semantic_delta_digest="cell:A1=33",
+      )
+    },
+  )
+  assert_eq(ok.snapshot().state().value, 33)
+  assert_eq(session.redo_depth(), 0)
+  assert_true(
+    session.high_water_marks().version_id() > floors_after_u1.version_id(),
+  )
+  assert_true(
+    session.high_water_marks().revision() > floors_after_u1.revision(),
+  )
+  assert_true(
+    session.high_water_marks().content_revision() >
+    floors_after_u1.content_revision(),
+  )
+  // Close-during-prepare is rejected and leaves session closed with lock released.
+  match
+    capture_core_err(() => {
+      session.commit_checked(
+        expected_version=ok.snapshot().version_id(),
+        permissions=perms,
+        budget~,
+        cancel~,
+        (state, _crev, _usage, _tok) => {
+          session.close()
+          @transaction.DomainDraft::new(
+            next_state={ ..state, value: 44, },
+            change="closed-mid-tx",
+            semantic_delta_digest="cell:A1=44",
+          )
+        },
+      )
+    }) {
+    Some(@base.InvalidTarget(..)) => ()
+    _ => fail("expected InvalidTarget when session closed during commit")
+  }
+  assert_eq(session.is_closed(), true)
+}
+
+///|
+fn fake_op_digest(op : Int32) -> UInt64 {
+  op.to_uint64() * 0x9E37_79B9_7F4A_7C15UL + 17UL
+}
+
+///|
+fn fake_replay_apply(
+  state : FakeState,
+  op : Int32,
+  next_crev : @base.ContentRevision,
+) -> (FakeState, String, Bool) {
+  if op < 0 {
+    ({ ..state, note: "meta:\{op}", }, "meta:\{op}", false)
+  } else {
+    ignore(next_crev)
+    ({ ..state, value: op, }, "cell:A1=\{op}", true)
+  }
+}
+
+///|
+fn commit_int_op(
+  session : @transaction.DomainSession[FakeState, Int32],
+  op : Int32,
+) -> @transaction.DomainCommitOutcome[FakeState, Int32] raise @base.CoreError {
+  session.commit(
+    permissions=@base.PermissionSet::all(),
+    budget=domain_test_budget(),
+    cancel=@base.CancellationToken::new(),
+    (state, crev, _usage, _tok) => {
+      let (next_state, digest, mutates_content) = fake_replay_apply(
+        state, op, crev,
+      )
+      @transaction.DomainDraft::new(
+        next_state~,
+        change=op,
+        semantic_delta_digest=digest,
+        mutates_content~,
+      )
+    },
+  )
+}
+
+///|
+fn log_seqs(log : @transaction.DomainTxLog[Int32]) -> Array[Int32] {
+  let out : Array[Int32] = []
+  for entry in log.entries {
+    out.push(entry.seq)
+  }
+  out
+}
+
+///|
+fn log_crevs(log : @transaction.DomainTxLog[Int32]) -> Array[UInt64] {
+  let out : Array[UInt64] = []
+  for entry in log.entries {
+    out.push(entry.content_revision_after.value())
+  }
+  out
+}
+
+///|
+test "DomainSession undo-forked tx log replays with monotonic content_revision jumps and preserves tamper checks" {
+  let session : @transaction.DomainSession[FakeState, Int32] = @transaction.DomainSession::new(
+    doc_id=@base.DocumentId::new(42UL),
+    origin_digest="sha256:fork-replay",
+    initial_state={ value: 0, hydrated: false, note: "init", },
+    initial_state_digest="cell:A1=0",
+  )
+  let base_snap = session.snapshot()
+  let base_state = base_snap.state()
+  let base_id = base_snap.state_identity()
+
+  // Single undo + fork: 0 -> A(1) -> B(2) -> undo B -> C(3) => log [1, 3].
+  ignore(commit_int_op(session, 10))
+  ignore(commit_int_op(session, 20))
+  ignore(session.undo().unwrap())
+  ignore(commit_int_op(session, 30))
+  let fork1 = session.export_tx_log(op_digest=fake_op_digest)
+  assert_eq(log_seqs(fork1), [1, 2])
+  assert_eq(log_crevs(fork1), [1UL, 3UL])
+  let (r1_state, r1_id) = @transaction.DomainSession::verify_and_replay(
+    base_state,
+    base_id,
+    fork1,
+    (s, o, r) => fake_replay_apply(s, o, r),
+    op_digest=fake_op_digest,
+    expected_head_id=session.snapshot().state_identity(),
+  )
+  assert_eq(r1_id, session.snapshot().state_identity())
+  assert_eq(r1_state.value, 30)
+
+  // Non-mutating op after fork preserves content_revision_after == 3.
+  ignore(commit_int_op(session, -1))
+  let fork1_meta = session.export_tx_log(op_digest=fake_op_digest)
+  assert_eq(log_seqs(fork1_meta), [1, 2, 3])
+  assert_eq(log_crevs(fork1_meta), [1UL, 3UL, 3UL])
+  let (rm_state, rm_id) = @transaction.DomainSession::verify_and_replay(
+    base_state,
+    base_id,
+    fork1_meta,
+    (s, o, r) => fake_replay_apply(s, o, r),
+    op_digest=fake_op_digest,
+    expected_head_id=session.snapshot().state_identity(),
+  )
+  assert_eq(rm_id, session.snapshot().state_identity())
+  assert_eq(rm_state.note, "meta:-1")
+
+  // Multi-undo + multi-fork: A(1) -> B(2) -> C(3) -> undo C -> undo B -> D(4) -> E(5) -> undo E -> F(6).
+  let s2 : @transaction.DomainSession[FakeState, Int32] = @transaction.DomainSession::new(
+    doc_id=@base.DocumentId::new(43UL),
+    origin_digest="sha256:multi-fork",
+    initial_state=base_state,
+    initial_state_digest="cell:A1=0",
+  )
+  let s2_base = s2.snapshot().state_identity()
+  ignore(commit_int_op(s2, 1))
+  ignore(commit_int_op(s2, 2))
+  ignore(commit_int_op(s2, 3))
+  ignore(s2.undo().unwrap())
+  ignore(s2.undo().unwrap())
+  ignore(commit_int_op(s2, 4))
+  ignore(commit_int_op(s2, 5))
+  ignore(s2.undo().unwrap())
+  ignore(commit_int_op(s2, 6))
+  let multi_log = s2.export_tx_log(op_digest=fake_op_digest)
+  assert_eq(log_seqs(multi_log), [1, 2, 3])
+  assert_eq(log_crevs(multi_log), [1UL, 4UL, 6UL])
+  assert_eq(s2.high_water_marks().content_revision().value(), 6UL)
+  let (r2_state, r2_id) = @transaction.DomainSession::verify_and_replay(
+    base_state,
+    s2_base,
+    multi_log,
+    (s, o, r) => fake_replay_apply(s, o, r),
+    op_digest=fake_op_digest,
+    expected_head_id=s2.snapshot().state_identity(),
+  )
+  assert_eq(r2_id, s2.snapshot().state_identity())
+  assert_eq(r2_state.value, 6)
+
+  // Undo to baseline + fork: init(0) -> A(1) -> undo A -> B(2) => log [2].
+  let s3 : @transaction.DomainSession[FakeState, Int32] = @transaction.DomainSession::new(
+    doc_id=@base.DocumentId::new(44UL),
+    origin_digest="sha256:base-fork",
+    initial_state=base_state,
+    initial_state_digest="cell:A1=0",
+  )
+  let s3_base = s3.snapshot().state_identity()
+  ignore(commit_int_op(s3, 10))
+  ignore(s3.undo().unwrap())
+  let empty_log = s3.export_tx_log(op_digest=fake_op_digest)
+  assert_eq(empty_log.entries.length(), 0)
+  let (_, empty_id) = @transaction.DomainSession::verify_and_replay(
+    base_state,
+    s3_base,
+    empty_log,
+    (s, o, r) => fake_replay_apply(s, o, r),
+    op_digest=fake_op_digest,
+    expected_head_id=s3_base,
+  )
+  assert_eq(empty_id, s3_base)
+  ignore(commit_int_op(s3, 20))
+  let base_fork_log = s3.export_tx_log(op_digest=fake_op_digest)
+  assert_eq(log_seqs(base_fork_log), [1])
+  assert_eq(log_crevs(base_fork_log), [2UL])
+  let (r3_state, r3_id) = @transaction.DomainSession::verify_and_replay(
+    base_state,
+    s3_base,
+    base_fork_log,
+    (s, o, r) => fake_replay_apply(s, o, r),
+    op_digest=fake_op_digest,
+    expected_head_id=s3.snapshot().state_identity(),
+  )
+  assert_eq(r3_id, s3.snapshot().state_identity())
+  assert_eq(r3_state.value, 20)
+
+  // Blackbox tamper controls on forked log with non-mutating tail entry.
+  let e1 = fork1_meta.entries[1]
+  let e2 = fork1_meta.entries[2]
+  let tampered_crev : @transaction.DomainTxLog[Int32] = {
+    baseline_id: fork1_meta.baseline_id,
+    entries: ReadOnlyArray::from_array([
+      fork1_meta.entries[0],
+      { ..e1, content_revision_after: @base.ContentRevision::new(1UL), },
+      e2,
+    ]),
+  }
+  let tampered_meta_crev : @transaction.DomainTxLog[Int32] = {
+    baseline_id: fork1_meta.baseline_id,
+    entries: ReadOnlyArray::from_array([
+      fork1_meta.entries[0],
+      e1,
+      { ..e2, content_revision_after: @base.ContentRevision::new(4UL), },
+    ]),
+  }
+  let dropped : @transaction.DomainTxLog[Int32] = {
+    baseline_id: fork1_meta.baseline_id,
+    entries: ReadOnlyArray::from_array([fork1_meta.entries[0], e2]),
+  }
+  let bad_digest : @transaction.DomainTxLog[Int32] = {
+    baseline_id: fork1_meta.baseline_id,
+    entries: ReadOnlyArray::from_array([
+      fork1_meta.entries[0],
+      { ..e1, entry_digest: e1.entry_digest ^ 1UL, },
+      e2,
+    ]),
+  }
+  for bad_log in [tampered_crev, tampered_meta_crev, dropped, bad_digest] {
+    match
+      capture_core_err(() => {
+        @transaction.DomainSession::verify_and_replay(
+          base_state,
+          base_id,
+          bad_log,
+          (s, o, r) => fake_replay_apply(s, o, r),
+          op_digest=fake_op_digest,
+        )
+      }) {
+      Some(@base.ReplayMismatch(..)) => ()
+      _ => fail("expected ReplayMismatch on tampered forked DomainTxLog")
+    }
+  }
+}

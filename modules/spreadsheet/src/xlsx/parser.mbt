@@ -537,6 +537,7 @@ fn parse_worksheet(
             }
             let unresolved = f_type == Some("array") ||
               f_type == Some("dataTable")
+            // Store raw `ref` unexpanded; callers validate via `checked_rect_area` + `DynamicArrayBudget`.
             let fc = @store.FormulaCell::from_xml(
               expr=f_expr,
               raw_f_xml~,

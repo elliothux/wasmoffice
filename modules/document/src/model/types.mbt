@@ -491,7 +491,9 @@ struct DocumentState {
   protection : ProtectionState
   extensions : ExtensionSummary
   content_rev : @base.ContentRevision
-  dirty_paragraph_ids : ReadOnlyArray[@base.NodeId]
+  dirty_paragraphs : @immut_hashmap.HashMap[@base.NodeId, Bool]
+  dirty_count : Int32
+  last_changed_paragraph_ids : ReadOnlyArray[@base.NodeId]
   layout_snapshot : DocLayoutSnapshot?
 }
 
@@ -512,7 +514,8 @@ pub fn DocumentState::new(
   let entries : Array[@sequence.SeqEntry[Paragraph]] = Array(
     capacity=paragraphs.length(),
   )
-  let dirty_ids : Array[@base.NodeId] = []
+  let mut dirty_paragraphs = @immut_hashmap.HashMap::empty()
+  let mut dirty_count = 0
   for p in paragraphs {
     let key = p.id.value()
     guard !seen.contains(key) else {
@@ -520,7 +523,8 @@ pub fn DocumentState::new(
     }
     seen[key] = true
     if p.dirty {
-      dirty_ids.push(p.id)
+      dirty_paragraphs = dirty_paragraphs.insert(p.id, true)
+      dirty_count += 1
     }
     entries.push(
       @sequence.SeqEntry::new(
@@ -538,7 +542,9 @@ pub fn DocumentState::new(
     protection,
     extensions,
     content_rev,
-    dirty_paragraph_ids: ReadOnlyArray::from_array(dirty_ids),
+    dirty_paragraphs,
+    dirty_count,
+    last_changed_paragraph_ids: ReadOnlyArray::from_array([]),
     layout_snapshot,
   }
 }
@@ -632,23 +638,47 @@ pub fn DocumentState::content_rev(
 }
 
 ///|
-/// Return the `NodeId` values of paragraphs marked dirty relative to the opened source XML.
+/// Return the `NodeId` values of paragraphs marked dirty relative to the opened source XML,
+/// enumerated on demand and sorted deterministically by `NodeId`.
 pub fn DocumentState::dirty_paragraph_ids(
   self : DocumentState,
 ) -> ReadOnlyArray[@base.NodeId] {
-  self.dirty_paragraph_ids
+  if self.dirty_count <= 0 {
+    return ReadOnlyArray::from_array([])
+  }
+  let ids : Array[@base.NodeId] = Array(capacity=self.dirty_count)
+  self.dirty_paragraphs.each((id, _) => ids.push(id))
+  ids.sort()
+  ReadOnlyArray::from_array(ids)
+}
+
+///|
+/// Return whether paragraph `id` is marked dirty relative to the opened source XML in O(log N).
+pub fn DocumentState::is_paragraph_dirty(
+  self : DocumentState,
+  id : @base.NodeId,
+) -> Bool {
+  self.dirty_paragraphs.contains(id)
 }
 
 ///|
 /// Return whether any paragraph in this state is dirty relative to the opened source XML.
 pub fn DocumentState::has_dirty_paragraphs(self : DocumentState) -> Bool {
-  !self.dirty_paragraph_ids.is_empty()
+  self.dirty_count > 0
 }
 
 ///|
-/// Return the number of dirty paragraphs.
+/// Return the number of dirty paragraphs in O(1).
 pub fn DocumentState::dirty_paragraph_count(self : DocumentState) -> Int32 {
-  self.dirty_paragraph_ids.length()
+  self.dirty_count
+}
+
+///|
+/// Return the paragraph `NodeId` values changed by the transition that produced this state.
+pub fn DocumentState::last_changed_paragraph_ids(
+  self : DocumentState,
+) -> ReadOnlyArray[@base.NodeId] {
+  self.last_changed_paragraph_ids
 }
 
 ///|
@@ -689,29 +719,21 @@ pub fn DocumentState::replace_paragraph(
     updated.text.length(),
     updated,
   )
-  let next_dirty_ids = match (existing.payload.dirty, updated.dirty) {
-    (false, true) => {
-      let arr : Array[@base.NodeId] = Array(
-        capacity=self.dirty_paragraph_ids.length() + 1,
-      )
-      for pid in self.dirty_paragraph_ids {
-        arr.push(pid)
+  let (next_dirty_paragraphs, next_dirty_count) = match
+    (existing.payload.dirty, updated.dirty) {
+    (false, true) =>
+      if self.dirty_paragraphs.contains(updated.id) {
+        (self.dirty_paragraphs, self.dirty_count)
+      } else {
+        (self.dirty_paragraphs.insert(updated.id, true), self.dirty_count + 1)
       }
-      arr.push(updated.id)
-      ReadOnlyArray::from_array(arr)
-    }
-    (true, false) => {
-      let arr : Array[@base.NodeId] = Array(
-        capacity=self.dirty_paragraph_ids.length(),
-      )
-      for pid in self.dirty_paragraph_ids {
-        if pid != updated.id {
-          arr.push(pid)
-        }
+    (true, false) =>
+      if self.dirty_paragraphs.contains(updated.id) {
+        (self.dirty_paragraphs.remove(updated.id), self.dirty_count - 1)
+      } else {
+        (self.dirty_paragraphs, self.dirty_count)
       }
-      ReadOnlyArray::from_array(arr)
-    }
-    _ => self.dirty_paragraph_ids
+    _ => (self.dirty_paragraphs, self.dirty_count)
   }
   {
     paragraphs: next_seq,
@@ -719,7 +741,9 @@ pub fn DocumentState::replace_paragraph(
     protection: self.protection,
     extensions: self.extensions,
     content_rev,
-    dirty_paragraph_ids: next_dirty_ids,
+    dirty_paragraphs: next_dirty_paragraphs,
+    dirty_count: next_dirty_count,
+    last_changed_paragraph_ids: ReadOnlyArray::from_array([updated.id]),
     layout_snapshot: self.layout_snapshot,
   }
 }

@@ -3,6 +3,109 @@
 ///
 /// Allocation counters never rewind across undo, redo, or rejected candidates,
 /// preventing ABA `NodeId`/`NodeRev`/`VersionId` collisions across branches.
+const MAX_INT32 : Int32 = 2147483647
+
+///|
+priv struct Hasher128 {
+  mut h0 : UInt64
+  mut h1 : UInt64
+}
+
+///|
+fn Hasher128::new() -> Hasher128 {
+  { h0: 0xCBF2_9CE4_8422_2325UL, h1: 0x8422_2325_CBF2_9CE4UL, }
+}
+
+///|
+fn Hasher128::write_byte(self : Hasher128, b : UInt64) -> Unit {
+  let byte_val = b & 0xFFUL
+  self.h0 = (self.h0 ^ byte_val) * 0x0000_0100_0000_01B3UL
+  self.h1 = (self.h1 ^ (byte_val + 0x9EUL)) * 0x0000_0100_0000_01B3UL
+  self.h1 = (self.h1 << 7) | (self.h1 >> 57)
+}
+
+///|
+fn Hasher128::write_u64(self : Hasher128, v : UInt64) -> Unit {
+  for shift in [0, 8, 16, 24, 32, 40, 48, 56] {
+    self.write_byte(v >> shift)
+  }
+}
+
+///|
+fn Hasher128::write_int(self : Hasher128, v : Int32) -> Unit {
+  self.write_u64(v.to_uint64())
+}
+
+///|
+fn Hasher128::write_bool(self : Hasher128, v : Bool) -> Unit {
+  self.write_byte(if v { 1UL } else { 0UL })
+}
+
+///|
+fn Hasher128::write_string(self : Hasher128, s : String) -> Unit {
+  let len = s.length()
+  self.write_int(len)
+  for i in 0..<len {
+    let cu = s.at(i).to_uint64()
+    self.write_byte(cu)
+    self.write_byte(cu >> 8)
+  }
+}
+
+///|
+fn Hasher128::finish_pair(self : Hasher128) -> (UInt64, UInt64) {
+  let mut a = self.h0 ^ self.h1
+  a = (a ^ (a >> 30)) * 0xBF58_476D_1CE4_E5B9UL
+  a = (a ^ (a >> 27)) * 0x94D0_49BB_1331_11EBUL
+  a = a ^ (a >> 31)
+  let mut b = self.h1 + 0x9E37_79B9_7F4A_7C15UL
+  b = (b ^ (b >> 30)) * 0xBF58_476D_1CE4_E5B9UL
+  b = (b ^ (b >> 27)) * 0x94D0_49BB_1331_11EBUL
+  b = b ^ (b >> 31)
+  (a, b)
+}
+
+///|
+fn Hasher128::finish_state_identity(self : Hasher128) -> StateIdentity {
+  let (hi, lo) = self.finish_pair()
+  { hi, lo, }
+}
+
+///|
+fn hex16(v : UInt64) -> String {
+  let raw = v.to_string(radix=16)
+  let pad = 16 - raw.length()
+  if pad <= 0 {
+    raw
+  } else {
+    let buf = StringBuilder()
+    for _ in 0..<pad {
+      buf.write_char('0')
+    }
+    buf.write_string(raw)
+    buf.to_string()
+  }
+}
+
+///|
+/// Derive a distinct deterministic `StateIdentity` from `(self, tag, variant_digest)`
+/// without allocating a temporary `DomainSession`.
+///
+/// Preserves document identity, origin digest, and history sensitivity chained
+/// through `self` while separating variants by length-prefixed `tag` and `variant_digest`.
+pub fn StateIdentity::derive_variant(
+  self : StateIdentity,
+  tag : String,
+  variant_digest : String,
+) -> StateIdentity {
+  let h = Hasher128::new()
+  h.write_string("wasmoffice.tx.state.variant.v1")
+  h.write_u64(self.hi)
+  h.write_u64(self.lo)
+  h.write_string(tag)
+  h.write_string(variant_digest)
+  h.finish_state_identity()
+}
 
 ///|
 /// High-water marks representing the highest previously allocated or observed values.
@@ -26,7 +129,7 @@ pub fn IdentityFloors::new(
   content_revision~ : @base.ContentRevision,
   resource_id~ : @base.ResourceId,
 ) -> IdentityFloors {
-  { node_id, node_rev, version_id, revision, content_revision, resource_id }
+  { node_id, node_rev, version_id, revision, content_revision, resource_id, }
 }
 
 ///|
@@ -68,21 +171,8 @@ pub fn IdentityFloors::resource_id(self : IdentityFloors) -> @base.ResourceId {
 }
 
 ///|
-let next_lineage_id : Ref[UInt64] = Ref(1UL)
-
-///|
 fn exhausted_identity_error(kind : String) -> @base.CoreError {
   @base.BudgetExceeded(kind~, actual=MAX_INT32, limit=MAX_INT32)
-}
-
-///|
-fn alloc_lineage_id() -> UInt64 raise @base.CoreError {
-  let id = next_lineage_id.val
-  if id == 0xFFFF_FFFF_FFFF_FFFFUL {
-    raise exhausted_identity_error("lineage_id")
-  }
-  next_lineage_id.val = id + 1UL
-  id
 }
 
 ///|
@@ -111,7 +201,10 @@ pub fn IdentityAllocator::new() -> IdentityAllocator {
 }
 
 ///|
-fn checked_after_u64(floor : UInt64, kind : String) -> UInt64 raise @base.CoreError {
+fn checked_after_u64(
+  floor : UInt64,
+  kind : String,
+) -> UInt64 raise @base.CoreError {
   if floor == 0xFFFF_FFFF_FFFF_FFFFUL {
     raise exhausted_identity_error(kind)
   }
@@ -192,52 +285,18 @@ pub fn IdentityAllocator::floors(self : IdentityAllocator) -> IdentityFloors {
 }
 
 ///|
-/// Ensure future allocations stay strictly above `floor`.
-fn advance_counter(cur : UInt64, floor : UInt64, kind : String) -> UInt64 raise @base.CoreError {
-  let min_next = checked_after_u64(floor, kind)
-  if cur < min_next {
-    min_next
-  } else {
-    cur
-  }
-}
-
-///|
-/// Advance internal counters past every high-water mark stored in `snapshot` in `O(1)`.
-fn IdentityAllocator::advance_past_snapshot(
+/// Clone the current allocator counters so failed commits leave allocator untouched.
+fn IdentityAllocator::snapshot_copy(
   self : IdentityAllocator,
-  snapshot : Snapshot,
-) -> Unit raise @base.CoreError {
-  self.next_version_id = advance_counter(
-    self.next_version_id,
-    snapshot.version_id.value(),
-    "version_id",
-  )
-  self.next_revision = advance_counter(
-    self.next_revision,
-    snapshot.revision.value(),
-    "revision",
-  )
-  self.next_content_revision = advance_counter(
-    self.next_content_revision,
-    snapshot.content_revision.value(),
-    "content_revision",
-  )
-  self.next_node_id = advance_counter(
-    self.next_node_id,
-    snapshot.max_node_id.value(),
-    "node_id",
-  )
-  self.next_node_rev = advance_counter(
-    self.next_node_rev,
-    snapshot.max_node_rev.value(),
-    "node_rev",
-  )
-  self.next_resource_id = advance_counter(
-    self.next_resource_id,
-    snapshot.max_resource_id.value(),
-    "resource_id",
-  )
+) -> IdentityAllocator {
+  {
+    next_node_id: self.next_node_id,
+    next_node_rev: self.next_node_rev,
+    next_version_id: self.next_version_id,
+    next_revision: self.next_revision,
+    next_content_revision: self.next_content_revision,
+    next_resource_id: self.next_resource_id,
+  }
 }
 
 ///|
@@ -331,19 +390,6 @@ pub fn IdentityAllocator::alloc_resource_id(
 }
 
 ///|
-/// Ensure the allocator stays past an externally supplied `ResourceId`.
-fn IdentityAllocator::observe_resource_id(
-  self : IdentityAllocator,
-  id : @base.ResourceId,
-) -> Unit raise @base.CoreError {
-  self.next_resource_id = advance_counter(
-    self.next_resource_id,
-    id.value(),
-    "resource_id",
-  )
-}
-
-///|
 priv struct LineageNode {
   parent : @base.VersionId?
 }
@@ -354,41 +400,20 @@ priv struct LineageNode {
 /// Any version absent from `nodes` (never recorded, pruned by truncation, or
 /// omitted after reload) is strictly treated as non-ancestor.
 priv struct VersionLineage {
-  mut nodes : Hamt[LineageNode]
-  mut truncated : Bool
+  mut nodes : @sequence.Hamt[LineageNode]
 }
 
 ///|
-fn VersionLineage::new(
-  root_version : @base.VersionId,
-  truncated? : Bool = false,
-) -> VersionLineage {
-  let nodes = Hamt::empty().set(root_version.value(), { parent: None })
-  { nodes, truncated }
+fn VersionLineage::new(root_version : @base.VersionId) -> VersionLineage {
+  let nodes = @sequence.Hamt::empty().set(root_version.value(), {
+    parent: None,
+  })
+  { nodes, }
 }
 
 ///|
 fn VersionLineage::clear(self : VersionLineage) -> Unit {
-  self.nodes = Hamt::empty()
-  self.truncated = true
-}
-
-///|
-fn VersionLineage::is_truncated(self : VersionLineage) -> Bool {
-  self.truncated
-}
-
-///|
-fn VersionLineage::known_count(self : VersionLineage) -> Int {
-  self.nodes.length()
-}
-
-///|
-fn VersionLineage::contains(
-  self : VersionLineage,
-  version : @base.VersionId,
-) -> Bool {
-  self.nodes.contains(version.value())
+  self.nodes = @sequence.Hamt::empty()
 }
 
 ///|
@@ -407,7 +432,7 @@ fn VersionLineage::prepare_record(
   self : VersionLineage,
   version : @base.VersionId,
   parent~ : @base.VersionId?,
-) -> Hamt[LineageNode] raise @base.CoreError {
+) -> @sequence.Hamt[LineageNode] raise @base.CoreError {
   if self.nodes.contains(version.value()) {
     raise @base.CandidateConflict(
       reason="version id already exists in lineage",
@@ -446,7 +471,7 @@ fn VersionLineage::is_verified_ancestor(
   }
   let mut cur = descendant
   let max_steps = self.nodes.length()
-  for _ in 0..=max_steps {
+  for _ in 0..<=max_steps {
     match self.nodes.get(cur.value()) {
       None => return false
       Some(node) =>
@@ -465,57 +490,4 @@ fn VersionLineage::is_verified_ancestor(
     }
   }
   false
-}
-
-///|
-/// Prune history in a single `O(H)` pass so only `keep_from` and its known
-/// descendants remain. Clears `keep_from`'s parent pointer and marks lineage
-/// truncated so pre-truncation versions can never be accepted as ancestors.
-fn VersionLineage::truncate_below(
-  self : VersionLineage,
-  keep_from : @base.VersionId,
-) -> Unit raise @base.CoreError {
-  let keep_key = keep_from.value()
-  if !self.nodes.contains(keep_key) {
-    raise @base.CandidateConflict(
-      reason="cannot truncate to unknown version",
-      target=None,
-      expected_rev=None,
-      actual_rev=None,
-    )
-  }
-  let all = self.nodes.to_entries()
-  let children : Map[UInt64, Array[UInt64]] = Map([])
-  for pair in all {
-    match pair.1.parent {
-      Some(p) => {
-        let pk = p.value()
-        match children.get(pk) {
-          Some(list) => list.push(pair.0)
-          None => children[pk] = [pair.0]
-        }
-      }
-      None => ()
-    }
-  }
-  let mut next : Hamt[LineageNode] = Hamt::empty()
-  next = next.set(keep_key, { parent: None })
-  let stack : Array[UInt64] = [keep_key]
-  while !stack.is_empty() {
-    let cur = stack.pop().unwrap()
-    match children.get(cur) {
-      Some(kids) => {
-        let cur_vid = @base.VersionId::new(cur)
-        for kid in kids {
-          if !next.contains(kid) {
-            next = next.set(kid, { parent: Some(cur_vid) })
-            stack.push(kid)
-          }
-        }
-      }
-      None => ()
-    }
-  }
-  self.nodes = next
-  self.truncated = true
 }

@@ -64,71 +64,57 @@ test "P58.1C wb: tampered ChangeSet fields all raise ReplayMismatch" {
   // 1. doc_id mismatch
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, doc_id: @base.DocumentId::new(999UL) }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, doc_id: @base.DocumentId::new(999UL), },
+      ]),
     )
   })
   // 2. origin_digest mismatch inside ChangeSet
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, origin_digest: "sha256:spoof" }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, origin_digest: "sha256:spoof", },
+      ]),
     )
   })
   // 3. target_version equals base_version
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, target_version: cs.base_version }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, target_version: cs.base_version, },
+      ]),
     )
   })
   // 4. non-increasing commit_seq
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, commit_seq: initial.revision }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, commit_seq: initial.revision, },
+      ]),
     )
   })
   // 5. content_changed=true without advancing content_revision_after
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, content_revision_after: initial.content_revision }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, content_revision_after: initial.content_revision, },
+      ]),
     )
   })
   // 6. content_changed flag spoofed to false
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, content_changed: false }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, content_changed: false, },
+      ]),
     )
   })
   // 7. tampered attached_resources list
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, attached_resources: [] }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, attached_resources: [], },
+      ]),
     )
   })
   // 8. tampered selection_after
@@ -142,11 +128,9 @@ test "P58.1C wb: tampered ChangeSet fields all raise ReplayMismatch" {
   )
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[{ ..cs, selection_after: spoof_sel }],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        { ..cs, selection_after: spoof_sel, },
+      ]),
     )
   })
   // 9. selection-only batch falsely claiming content_revision bump
@@ -160,76 +144,60 @@ test "P58.1C wb: tampered ChangeSet fields all raise ReplayMismatch" {
   let sel_cs = sel_out.change_set().unwrap()
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        out.snapshot(),
-        expected_origin_digest=origin,
-        change_sets=[
-          {
-            ..sel_cs,
-            content_revision_after: sel_cs.content_revision_after.next(),
-          },
-        ],
-      ),
+      replay_from_snapshot(out.snapshot(), expected_origin_digest=origin, change_sets=[
+        {
+          ..sel_cs,
+          content_revision_after: sel_cs.content_revision_after.next(),
+        },
+      ]),
     )
   })
   // 10. corrupted op inside resolved_ops
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[
-          {
-            ..cs,
-            resolved_ops: [
-              ResolvedIdentityOp::RDeleteNodes(
-                targets=NodeExpectList::from_array([
-                  NodeExpect::new(
-                    node_id=@base.NodeId::new(999UL),
-                    rev=@base.NodeRev::new(1UL),
-                  ),
-                ]),
-              ),
-            ],
-          },
-        ],
-      ),
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        {
+          ..cs,
+          resolved_ops: [
+            ResolvedIdentityOp::RDeleteNodes(
+              targets=NodeExpectList::from_array([
+                NodeExpect::new(
+                  node_id=@base.NodeId::new(999UL),
+                  rev=@base.NodeRev::new(1UL),
+                ),
+              ]),
+            ),
+          ],
+        },
+      ]),
     )
   })
   // 11. tampered base_state_identity
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[
-          {
-            ..cs,
-            base_state_identity: {
-              hi: cs.base_state_identity.hi ^ 1UL,
-              lo: cs.base_state_identity.lo,
-            },
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        {
+          ..cs,
+          base_state_identity: {
+            hi: cs.base_state_identity.hi ^ 1UL,
+            lo: cs.base_state_identity.lo,
           },
-        ],
-      ),
+        },
+      ]),
     )
   })
   // 12. tampered target_state_identity
   wb_assert_replay_mismatch(() => {
     ignore(
-      replay_from_snapshot(
-        initial,
-        expected_origin_digest=origin,
-        change_sets=[
-          {
-            ..cs,
-            target_state_identity: {
-              hi: cs.target_state_identity.hi,
-              lo: cs.target_state_identity.lo ^ 1UL,
-            },
+      replay_from_snapshot(initial, expected_origin_digest=origin, change_sets=[
+        {
+          ..cs,
+          target_state_identity: {
+            hi: cs.target_state_identity.hi,
+            lo: cs.target_state_identity.lo ^ 1UL,
           },
-        ],
-      ),
+        },
+      ]),
     )
   })
 }
@@ -442,49 +410,43 @@ test "P0-03 wb: re-entrant close and nested writes are rejected without late pub
     budget=wb_budget(),
     cancel=@base.CancellationToken::new(),
     before_step=_ => {
-      try
-        ignore(
-          commit_batch(
-            s2,
-            [UserOp::InsertBlockAt(rank=0, text="inner")],
-            permissions=@base.PermissionSet::all(),
-            budget=wb_budget(),
-            cancel=@base.CancellationToken::new(),
-          ),
-        )
-      catch {
+      ignore(
+        commit_batch(
+          s2,
+          [UserOp::InsertBlockAt(rank=0, text="inner")],
+          permissions=@base.PermissionSet::all(),
+          budget=wb_budget(),
+          cancel=@base.CancellationToken::new(),
+        ),
+      ) catch {
         @base.InvalidTarget(..) => nested_commit_rejected = true
         _ => ()
       }
-      try
-        ignore(
-          submit_candidate(
-            s2,
-            pre_cand,
-            permissions=@base.PermissionSet::all(),
-            budget=wb_budget(),
-            cancel=@base.CancellationToken::new(),
-          ),
-        )
-      catch {
+      ignore(
+        submit_candidate(
+          s2,
+          pre_cand,
+          permissions=@base.PermissionSet::all(),
+          budget=wb_budget(),
+          cancel=@base.CancellationToken::new(),
+        ),
+      ) catch {
         @base.InvalidTarget(..) => nested_submit_rejected = true
         _ => ()
       }
-      try
-        ignore(capture_candidate(s2, [UserOp::InsertBlockAt(rank=0, text="y")]))
-      catch {
+      ignore(capture_candidate(s2, [UserOp::InsertBlockAt(rank=0, text="y")])) catch {
         @base.InvalidTarget(..) => nested_capture_rejected = true
         _ => ()
       }
-      try ignore(undo(s2)) catch {
+      ignore(undo(s2)) catch {
         @base.InvalidTarget(..) => nested_undo_rejected = true
         _ => ()
       }
-      try ignore(redo(s2)) catch {
+      ignore(redo(s2)) catch {
         @base.InvalidTarget(..) => nested_redo_rejected = true
         _ => ()
       }
-      try truncate_history(s2, v0) catch {
+      truncate_history(s2, v0) catch {
         @base.InvalidTarget(..) => nested_trunc_rejected = true
         _ => ()
       }
@@ -509,7 +471,8 @@ test "P0-03 wb: re-entrant close and nested writes are rejected without late pub
   assert_eq(wb_text(after.snapshot()), "later|outer-first|second")
   for i in 0..<after.snapshot().block_count() {
     assert_true(
-      s2.high_water_marks().node_id() >= after.snapshot().get_block(i).unwrap().id,
+      s2.high_water_marks().node_id() >=
+      after.snapshot().get_block(i).unwrap().id,
     )
   }
 
@@ -524,17 +487,15 @@ test "P0-03 wb: re-entrant close and nested writes are rejected without late pub
     budget=wb_budget(),
     cancel=@base.CancellationToken::new(),
     before_step=_ => {
-      try
-        ignore(
-          commit_batch(
-            s3,
-            [UserOp::InsertBlockAt(rank=0, text="bad")],
-            permissions=@base.PermissionSet::all(),
-            budget=wb_budget(),
-            cancel=@base.CancellationToken::new(),
-          ),
-        )
-      catch {
+      ignore(
+        commit_batch(
+          s3,
+          [UserOp::InsertBlockAt(rank=0, text="bad")],
+          permissions=@base.PermissionSet::all(),
+          budget=wb_budget(),
+          cancel=@base.CancellationToken::new(),
+        ),
+      ) catch {
         @base.InvalidTarget(..) => inner_rejected3 = true
         _ => ()
       }
@@ -604,7 +565,7 @@ test "P0-03 wb: reload_from_snapshot rejects corrupted snapshot resource tables"
   ).snapshot()
 
   // 1. Dangling resource reference (empty table while block still references id 10).
-  let dangling : Snapshot = { ..valid, resources: ResourceTable::empty() }
+  let dangling : Snapshot = { ..valid, resources: ResourceTable::empty(), }
   try
     ignore(
       Session::reload_from_snapshot(
@@ -635,7 +596,9 @@ test "P0-03 wb: reload_from_snapshot rejects corrupted snapshot resource tables"
   catch {
     @base.ResourceViolation(..) => ()
     err =>
-      fail("expected ResourceViolation for forged dangling ref, got \{Repr(err)}")
+      fail(
+        "expected ResourceViolation for forged dangling ref, got \{Repr(err)}",
+      )
   } noraise {
     _ => fail("expected forged dangling snapshot reload to fail")
   }
@@ -657,7 +620,9 @@ test "P0-03 wb: reload_from_snapshot rejects corrupted snapshot resource tables"
   catch {
     @base.ResourceViolation(..) => ()
     err =>
-      fail("expected ResourceViolation for ref_count mismatch, got \{Repr(err)}")
+      fail(
+        "expected ResourceViolation for ref_count mismatch, got \{Repr(err)}",
+      )
   } noraise {
     _ => fail("expected mismatched ref_count snapshot reload to fail")
   }
@@ -715,7 +680,9 @@ test "P0-03 wb: reload_from_snapshot rejects corrupted snapshot resource tables"
   catch {
     @base.ResourceViolation(..) => ()
     err =>
-      fail("expected ResourceViolation for unreferenced orphan, got \{Repr(err)}")
+      fail(
+        "expected ResourceViolation for unreferenced orphan, got \{Repr(err)}",
+      )
   } noraise {
     _ => fail("expected unreferenced orphan snapshot reload to fail")
   }
@@ -741,14 +708,10 @@ test "P58.1C wb: replay_from_snapshot rejects corrupted initial snapshot resourc
     budget=wb_budget(),
     cancel=@base.CancellationToken::new(),
   ).snapshot()
-  let dangling : Snapshot = { ..valid, resources: ResourceTable::empty() }
+  let dangling : Snapshot = { ..valid, resources: ResourceTable::empty(), }
   try
     ignore(
-      replay_from_snapshot(
-        dangling,
-        expected_origin_digest=origin,
-        change_sets=[],
-      ),
+      replay_from_snapshot(dangling, expected_origin_digest=origin, change_sets=[]),
     )
   catch {
     @base.ResourceViolation(..) => ()
