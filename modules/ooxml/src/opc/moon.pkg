@@ -1,0 +1,6 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/ooxml/xml",
+  "moonbitlang/core/encoding/utf8",
+}

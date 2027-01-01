@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/document/edit"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/document/model",
+}
+
+// Values
+pub fn attach_anchor(DocumentSession, @base.NodeId, @model.InlineAnchor, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn close(DocumentSession) -> Unit
+
+pub fn is_valid_xml_text(String) -> Bool
+
+pub fn redo(DocumentSession) -> @model.DocumentState? raise @base.CoreError
+
+pub fn replace_paragraph_text(DocumentSession, @base.NodeId, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn replace_text(DocumentSession, @base.NodeId, Int32, Int32, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn undo(DocumentSession) -> @model.DocumentState? raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum DocumentChange {
+  ReplaceText(paragraph_id~ : @base.NodeId, start_utf16~ : Int32, end_utf16~ : Int32, new_text~ : String)
+  AttachAnchor(paragraph_id~ : @base.NodeId, anchor_id~ : String)
+}
+
+type DocumentSession
+pub fn DocumentSession::can_redo(Self) -> Bool
+pub fn DocumentSession::can_undo(Self) -> Bool
+pub fn DocumentSession::from_texts(doc_id~ : @base.DocumentId, origin_digest~ : String, texts~ : Array[String], protection? : @model.ProtectionState) -> Self raise @base.CoreError
+pub fn DocumentSession::is_closed(Self) -> Bool
+pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary) -> Self raise @base.CoreError
+pub fn DocumentSession::snapshot(Self) -> @transaction.DomainSnapshot[@model.DocumentState] raise @base.CoreError
+pub fn DocumentSession::state(Self) -> @model.DocumentState raise @base.CoreError
+
+// Type aliases
+
+// Traits

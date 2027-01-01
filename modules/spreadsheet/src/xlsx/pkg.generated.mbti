@@ -1,0 +1,74 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/spreadsheet/xlsx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/ooxml/opc",
+  "wasmoffice/spreadsheet/store",
+}
+
+// Values
+pub const CHARTSHEET_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet"
+
+pub const CHART_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+
+pub const DIALOGSHEET_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet"
+
+pub const MACROSHEET_REL : String = "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet"
+
+pub const OFFICE_DOC_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+
+pub const REL_NS : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+pub const SHARED_STRINGS_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
+
+pub const SPREADSHEETML_NS : String = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+pub const STYLES_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+
+pub const WORKSHEET_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+
+pub const XML_NS : String = "http://www.w3.org/XML/1998/namespace"
+
+pub fn escape_xstring(String) -> String
+
+pub fn supported_ooxml_uris() -> Array[String]
+
+pub fn unescape_xstring(String) -> String
+
+// Errors
+
+// Types and methods
+type XlsxContainer
+pub fn XlsxContainer::bytes_read(Self) -> Int32
+pub fn XlsxContainer::ensure_derived_deps(Self, ReadOnlyArray[@store.SheetState]) -> @store.DerivedDependencyIndex raise @base.CoreError
+pub fn XlsxContainer::ensure_shared_strings(Self) -> ReadOnlyArray[@store.SharedStringEntry]? raise @base.CoreError
+pub fn XlsxContainer::first_readable_bytes(Self) -> Int32
+pub fn XlsxContainer::has_shared_strings_part(Self) -> Bool
+pub fn XlsxContainer::initial_state(Self) -> @store.WorkbookState
+pub fn XlsxContainer::is_signed(Self) -> Bool
+pub fn XlsxContainer::load_sheet(Self, @store.SheetState) -> (@store.SheetState, ReadOnlyArray[@store.SharedStringEntry]?) raise @base.CoreError
+pub fn XlsxContainer::open_bytes(Bytes, source_id? : String, source_version? : UInt64, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn XlsxContainer::open_package(@opc.OpcPackage) -> Self raise @base.CoreError
+pub fn XlsxContainer::open_source(@archive.ByteSource, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn XlsxContainer::origin_digest(Self) -> String
+pub fn XlsxContainer::parsed_xml_parts(Self) -> Array[String]
+pub fn XlsxContainer::save(Self, @store.WorkbookState, cancel? : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
+pub fn XlsxContainer::source_id(Self) -> String
+pub fn XlsxContainer::source_version(Self) -> UInt64
+pub fn XlsxContainer::verify_source_version(Self) -> Unit raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub struct XlsxSaveMetrics {
+  rewritten_parts : Int32
+  passthrough_parts : Int32
+  deleted_parts : Int32
+  serialized_xml_parts : Int32
+  bytes_read : Int32
+}
+
+// Type aliases
+
+// Traits

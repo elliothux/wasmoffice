@@ -1,0 +1,647 @@
+///|
+/// Atomic workbook cell editing with protection, merge, shared-string isolation,
+/// formula/derived-cache guards, and `@transaction.DomainSession` semantics.
+
+///|
+const DEFAULT_MAX_OPS : Int32 = 65536
+
+///|
+const DEFAULT_MAX_NODES : Int32 = 65536
+
+///|
+const DEFAULT_MAX_BYTES : Int32 = 67108864
+
+///|
+const DEFAULT_MAX_RESOURCES : Int32 = 1024
+
+///|
+const MAX_UTF16_STRING_CHARS : Int32 = 1073741823
+
+///|
+/// Typed cell mutation command.
+#derive(Debug, Eq)
+pub(all) enum CellEditOp {
+  SetNumber(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Double)
+  SetString(sheet_name~ : String, coord~ : @store.CellCoord, value~ : String)
+  SetBool(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Bool)
+  ClearCell(sheet_name~ : String, coord~ : @store.CellCoord)
+}
+
+///|
+/// Semantic delta recorded for each committed workbook edit transaction.
+#derive(Debug, Eq)
+pub struct WorkbookChange {
+  op : CellEditOp
+  sheet_index : Int32
+}
+
+///|
+priv struct EditCommitDetail {
+  next_state : @store.WorkbookState
+  sheet_index : Int32
+  coord : @store.CellCoord
+  prev_style : Int32?
+  is_new_cell : Bool
+}
+
+///|
+fn default_edit_budget() -> @base.Budget raise @base.CoreError {
+  @base.Budget::new(
+    max_ops=DEFAULT_MAX_OPS,
+    max_nodes=DEFAULT_MAX_NODES,
+    max_bytes=DEFAULT_MAX_BYTES,
+    max_resources=DEFAULT_MAX_RESOURCES,
+  )
+}
+
+///|
+fn op_sheet_and_coord(op : CellEditOp) -> (String, @store.CellCoord) {
+  match op {
+    SetNumber(sheet_name~, coord~, ..) => (sheet_name, coord)
+    SetString(sheet_name~, coord~, ..) => (sheet_name, coord)
+    SetBool(sheet_name~, coord~, ..) => (sheet_name, coord)
+    ClearCell(sheet_name~, coord~) => (sheet_name, coord)
+  }
+}
+
+///|
+fn encode_opt_int(value : Int32?) -> String {
+  match value {
+    Some(v) => "S(\{v})"
+    None => "N"
+  }
+}
+
+///|
+fn encode_edit_delta_digest(
+  sheet_index : Int32,
+  coord : @store.CellCoord,
+  op : CellEditOp,
+  prev_style : Int32?,
+) -> String {
+  let val_enc = match op {
+    SetNumber(value~, ..) => "num:\{value.reinterpret_as_uint64()}"
+    SetString(value~, ..) => "str:\{value.length()}:\{value}"
+    SetBool(value~, ..) => if value { "bool:1" } else { "bool:0" }
+    ClearCell(..) => "empty"
+  }
+  "s=\{sheet_index}|r=\{coord.row}|c=\{coord.col}|v=\{val_enc}|st=\{encode_opt_int(prev_style)}"
+}
+
+///|
+fn op_bytes_delta(
+  op : CellEditOp,
+  max_bytes : Int32,
+) -> Int32 raise @base.CoreError {
+  match op {
+    SetString(value~, ..) =>
+      if value.length() > MAX_UTF16_STRING_CHARS {
+        raise @base.BudgetExceeded(
+          kind="bytes",
+          actual=2147483647,
+          limit=max_bytes,
+        )
+      } else {
+        value.length() * 2
+      }
+    SetNumber(..) => 8
+    SetBool(..) => 1
+    ClearCell(..) => 0
+  }
+}
+
+///|
+fn encode_cell_value_digest(value : @store.CellValue) -> String {
+  match value {
+    Empty => "E"
+    Number(n) => "N:\{n.reinterpret_as_uint64()}"
+    Text(s) => "T:\{s.length()}:\{s}"
+    Bool(b) => if b { "B:1" } else { "B:0" }
+    Error(e) => "R:\{e.length()}:\{e}"
+  }
+}
+
+///|
+fn initial_workbook_digest(state : @store.WorkbookState) -> String {
+  let out = StringBuilder()
+  let base_sst_len = state.base_shared_string_count()
+  out.write_string("wb-v1|sc=\{state.sheet_count()}")
+  out.write_string("|sst=\{base_sst_len}")
+  out.write_string("|hsst=\{state.has_shared_strings_part}")
+  out.write_string("|prot=\{state.workbook_protected}")
+  out.write_string("|sig=\{state.signed}")
+  for i in 0..<base_sst_len {
+    if state.shared_string_at(i) is Some(entry) {
+      out.write_string("|si:\{i}:\{entry.text.length()}:\{entry.text}")
+    }
+  }
+  state.each_sheet((_, sheet) => {
+    out.write_string(
+      "|sh:\{sheet.sheet_id}:\{sheet.name.length()}:\{sheet.name}:\{sheet.part_path}:L=\{sheet.is_loaded()}:P=\{sheet.is_protected()}",
+    )
+    if sheet.is_loaded() {
+      let merges : Array[@store.MergeRange] = []
+      for mr in sheet.merge_ranges() {
+        merges.push(mr)
+      }
+      merges.sort_by((a, b) => {
+        let c = a.start.row.compare(b.start.row)
+        if c != 0 {
+          c
+        } else {
+          let c2 = a.start.col.compare(b.start.col)
+          if c2 != 0 {
+            c2
+          } else {
+            let c3 = a.end.row.compare(b.end.row)
+            if c3 != 0 {
+              c3
+            } else {
+              a.end.col.compare(b.end.col)
+            }
+          }
+        }
+      })
+      for mr in merges {
+        out.write_string("|mg:\{mr.to_ref()}")
+      }
+      let cells : Array[(@store.CellCoord, @store.CellRecord)] = []
+      sheet.each_cell((coord, rec) => cells.push((coord, rec)))
+      cells.sort_by((a, b) => {
+        let c = a.0.row.compare(b.0.row)
+        if c != 0 {
+          c
+        } else {
+          a.0.col.compare(b.0.col)
+        }
+      })
+      for pair in cells {
+        let (coord, rec) = pair
+        out.write_string(
+          "|c:\{coord.row}:\{coord.col}:\{encode_cell_value_digest(rec.value)}",
+        )
+        if rec.raw_number_text is Some(rt) {
+          out.write_string(":rt=\{rt.length()}:\{rt}")
+        }
+        if rec.style_index is Some(si) {
+          out.write_string(":st=\{si}")
+        }
+        if rec.shared_string_index is Some(sidx) {
+          out.write_string(":ss=\{sidx}")
+        }
+        out.write_string(":lk=\{rec.locked}:dy=\{rec.dirty}")
+        if rec.formula is Some(fc) {
+          out.write_string(
+            ":f=\{fc.expr.length()}:\{fc.expr}:\{fc.raw_f_xml.length()}:\{fc.raw_f_xml}:\{fc.conservative_volatile_or_unresolved}",
+          )
+        }
+      }
+    }
+  })
+  out.to_string()
+}
+
+///|
+fn check_formula_guards(
+  state : @store.WorkbookState,
+  target_sheet : @store.SheetState,
+  coord : @store.CellCoord,
+  existing : @store.CellRecord?,
+) -> Unit raise @base.CoreError {
+  let target_a1 = coord.to_a1()
+  if existing is Some(rec) && rec.formula is Some(_) {
+    raise @base.ResourceViolation(
+      reason="formula_recalc_not_delivered: cannot edit formula cell \{target_sheet.name}!\{target_a1} before P58.3C",
+      resource=None,
+    )
+  }
+  for i in 0..<state.sheet_count() {
+    let sheet = state.sheet_at(i)
+    if !sheet.is_loaded() {
+      continue
+    }
+    for pair in sheet.formulas() {
+      let (fcoord, fc) = pair
+      if fc.depends_on(
+          formula_sheet=sheet.name,
+          target_sheet=target_sheet.name,
+          target=coord,
+        ) {
+        let fa1 = fcoord.to_a1()
+        raise @base.ResourceViolation(
+          reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet.name}!\{fa1}",
+          resource=None,
+        )
+      }
+    }
+  }
+  match
+    state
+    .derived_deps()
+    .find_blocker(target_sheet=target_sheet.name, target_coord=coord) {
+    Some(@store.DerivedDepKind::Formula(sheet~, coord=fcoord)) => {
+      let fa1 = fcoord.to_a1()
+      raise @base.ResourceViolation(
+        reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet}!\{fa1}",
+        resource=None,
+      )
+    }
+    Some(@store.DerivedDepKind::Chart(part~, formula~)) =>
+      raise @base.ResourceViolation(
+        reason="derived_cache_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by chart \{part} (\{formula})",
+        resource=None,
+      )
+    Some(@store.DerivedDepKind::ExternalOrOpaqueDerived(part~, detail~)) =>
+      raise @base.ResourceViolation(
+        reason="derived_cache_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by derived part \{part} (\{detail})",
+        resource=None,
+      )
+    None => ()
+  }
+}
+
+///|
+fn apply_cell_edit_detailed(
+  state : @store.WorkbookState,
+  op : CellEditOp,
+  permissions : @base.PermissionSet,
+) -> EditCommitDetail raise @base.CoreError {
+  permissions.require(
+    @base.Permission::EditContent,
+    detail="workbook cell edit requires EditContent permission",
+  )
+  match op {
+    SetNumber(value~, ..) =>
+      if !is_valid_cell_number(value) {
+        raise @base.InvalidTarget(
+          reason="cell number must be finite (NaN and Infinity are rejected)",
+        )
+      }
+    SetString(value~, ..) =>
+      if !is_valid_xml_1_0_text(value) {
+        raise @base.InvalidTarget(
+          reason="cell string contains invalid XML 1.0 characters or lone surrogate",
+        )
+      }
+    SetBool(..) | ClearCell(..) => ()
+  }
+  let (sheet_name, coord) = op_sheet_and_coord(op)
+  guard state.find_sheet(sheet_name) is Some((sheet_idx, target_sheet)) else {
+    raise @base.InvalidTarget(reason="worksheet not found: \{sheet_name}")
+  }
+  guard target_sheet.is_loaded() else {
+    raise @base.InvalidTarget(
+      reason="worksheet not loaded before edit: \{target_sheet.name}",
+    )
+  }
+  guard !state.signed else {
+    raise @base.ResourceViolation(
+      reason="signed workbook cannot be edited without breaking digital signatures",
+      resource=None,
+    )
+  }
+  let existing = target_sheet.cell(coord)
+  let prev_locked = match existing {
+    Some(rec) => rec.locked
+    None => true
+  }
+  if target_sheet.is_protected() && prev_locked {
+    raise @base.ResourceViolation(
+      reason="protected sheet: cell \{target_sheet.name}!\{coord.to_a1()} is locked",
+      resource=None,
+    )
+  }
+  if target_sheet.find_non_master_merge(coord) is Some(mr) {
+    let target_a1 = coord.to_a1()
+    let ref_str = mr.to_ref()
+    let master_a1 = mr.start.to_a1()
+    raise @base.ResourceViolation(
+      reason="merged_cell_non_master: cell \{target_sheet.name}!\{target_a1} is inside merged range \{ref_str} (master \{master_a1})",
+      resource=None,
+    )
+  }
+  check_formula_guards(state, target_sheet, coord, existing)
+  let prev_style = match existing {
+    Some(rec) => rec.style_index
+    None => None
+  }
+  let new_value = match op {
+    SetNumber(value~, ..) => @store.CellValue::Number(value)
+    SetBool(value~, ..) => @store.CellValue::Bool(value)
+    ClearCell(..) => @store.CellValue::Empty
+    SetString(value~, ..) => @store.CellValue::Text(value)
+  }
+  let next_record = @store.CellRecord::new(
+    coord~,
+    value=new_value,
+    raw_number_text=None,
+    formula=None,
+    style_index=prev_style,
+    shared_string_index=None,
+    locked=prev_locked,
+    dirty=true,
+  )
+  let next_sheet = target_sheet.with_cell(next_record, dirty=true)
+  let next_state = state.with_sheet_at(sheet_idx, next_sheet)
+  EditCommitDetail::{
+    next_state,
+    sheet_index: sheet_idx,
+    coord,
+    prev_style,
+    is_new_cell: existing is None,
+  }
+}
+
+///|
+/// Apply a single cell edit purely to an immutable `WorkbookState`.
+///
+/// Enforces permissions, finite numbers, valid XML 1.0 text, digital signature /
+/// sheet protection locks, merged non-master rejection, undelivered formula and
+/// derived-cache recalculation guards, and shared-string immutability.
+pub fn apply_cell_edit(
+  state : @store.WorkbookState,
+  op : CellEditOp,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+) -> @store.WorkbookState raise @base.CoreError {
+  apply_cell_edit_detailed(state, op, permissions).next_state
+}
+
+///|
+/// Stateful workbook edit session backed by a single `@transaction.DomainSession`.
+struct WorkbookSession {
+  domain : @transaction.DomainSession[@store.WorkbookState, WorkbookChange]
+}
+
+///|
+/// Construct a new `WorkbookSession` from an initial `WorkbookState`.
+pub fn WorkbookSession::new(
+  doc_id~ : @base.DocumentId,
+  origin_digest~ : String,
+  initial_state~ : @store.WorkbookState,
+) -> WorkbookSession raise @base.CoreError {
+  let isolated_state = initial_state.fork_source_cache()
+  let domain = @transaction.DomainSession::new(
+    doc_id~,
+    origin_digest~,
+    initial_state=isolated_state,
+    initial_state_digest=initial_workbook_digest(isolated_state),
+  )
+  WorkbookSession::{ domain, }
+}
+
+///|
+/// Return the current immutable `WorkbookState`.
+pub fn WorkbookSession::state(
+  self : WorkbookSession,
+) -> @store.WorkbookState raise @base.CoreError {
+  self.domain.state()
+}
+
+///|
+/// Return the authoritative `@transaction.DomainSnapshot` tracking version and state identity.
+pub fn WorkbookSession::snapshot(
+  self : WorkbookSession,
+) -> @transaction.DomainSnapshot[@store.WorkbookState] raise @base.CoreError {
+  self.domain.snapshot()
+}
+
+///|
+/// Return the current `@transaction.DomainSnapshot`, or `None` once closed.
+pub fn WorkbookSession::try_snapshot(
+  self : WorkbookSession,
+) -> @transaction.DomainSnapshot[@store.WorkbookState]? {
+  self.domain.try_snapshot()
+}
+
+///|
+/// Return the current `VersionId`.
+pub fn WorkbookSession::version_id(
+  self : WorkbookSession,
+) -> @base.VersionId raise @base.CoreError {
+  self.domain.snapshot().version_id()
+}
+
+///|
+/// Return the current `ContentRevision`.
+pub fn WorkbookSession::content_revision(
+  self : WorkbookSession,
+) -> @base.ContentRevision raise @base.CoreError {
+  self.domain.snapshot().content_revision()
+}
+
+///|
+/// Return the current `StateIdentity`.
+pub fn WorkbookSession::state_identity(
+  self : WorkbookSession,
+) -> @transaction.StateIdentity raise @base.CoreError {
+  self.domain.snapshot().state_identity()
+}
+
+///|
+/// Return whether the session has undo history.
+pub fn WorkbookSession::can_undo(self : WorkbookSession) -> Bool {
+  self.domain.can_undo()
+}
+
+///|
+/// Return whether the session has redo history.
+pub fn WorkbookSession::can_redo(self : WorkbookSession) -> Bool {
+  self.domain.can_redo()
+}
+
+///|
+/// Return whether this session has been closed.
+pub fn WorkbookSession::is_closed(self : WorkbookSession) -> Bool {
+  self.domain.is_closed()
+}
+
+///|
+/// Close the session idempotently.
+pub fn WorkbookSession::close(self : WorkbookSession) -> Unit {
+  self.domain.close()
+}
+
+///|
+/// Hydrate an unloaded worksheet baseline in O(1) via the shared monotonic source cache
+/// without rewriting history or altering dirty flags, versions, content revisions, or state identities.
+pub fn WorkbookSession::hydrate_loaded_sheet(
+  self : WorkbookSession,
+  sheet_index : Int32,
+  loaded_sheet : @store.SheetState,
+) -> Unit raise @base.CoreError {
+  let st = self.domain.state()
+  guard sheet_index >= 0 && sheet_index < st.sheet_count() else {
+    raise @base.OutOfBounds(index=sheet_index, len=st.sheet_count())
+  }
+  if st.sheet_at(sheet_index).is_loaded() {
+    return
+  }
+  if loaded_sheet.to_baseline() is Some(baseline) {
+    st.hydrate_sheet_baseline(sheet_index, baseline)
+  }
+}
+
+///|
+/// Hydrate base shared strings in O(1) via the shared monotonic source cache
+/// without rewriting history or altering dirty flags, versions, content revisions, or state identities.
+pub fn WorkbookSession::hydrate_loaded_shared_strings(
+  self : WorkbookSession,
+  entries : ReadOnlyArray[@store.SharedStringEntry],
+) -> Unit raise @base.CoreError {
+  self.domain.state().hydrate_base_shared_strings(entries)
+}
+
+///|
+/// Hydrate the derived dependency index in O(1) via the shared monotonic source cache
+/// without rewriting history or altering dirty flags, versions, content revisions, or state identities.
+pub fn WorkbookSession::hydrate_derived_deps(
+  self : WorkbookSession,
+  deps : @store.DerivedDependencyIndex,
+) -> Unit raise @base.CoreError {
+  self.domain.state().hydrate_derived_deps(deps)
+}
+
+///|
+/// Validate and atomically commit one `CellEditOp` via the backing `@transaction.DomainSession`.
+pub fn WorkbookSession::apply_edit(
+  self : WorkbookSession,
+  op : CellEditOp,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
+  cancel? : @base.CancellationToken,
+) -> @store.WorkbookState raise @base.CoreError {
+  let active_cancel = match cancel {
+    Some(c) => c
+    None => @base.CancellationToken::new()
+  }
+  let active_budget = match budget {
+    Some(b) => b
+    None => default_edit_budget()
+  }
+  let outcome = self.domain.commit(
+    required_permission=@base.Permission::EditContent,
+    permissions~,
+    budget=active_budget,
+    cancel=active_cancel,
+    (prev_state, _next_content_rev, _usage, _tok) => {
+      let detail = apply_cell_edit_detailed(prev_state, op, permissions)
+      let digest = encode_edit_delta_digest(
+        detail.sheet_index,
+        detail.coord,
+        op,
+        detail.prev_style,
+      )
+      let nodes_delta = if detail.is_new_cell { 1 } else { 0 }
+      let bytes_delta = op_bytes_delta(op, active_budget.max_bytes())
+      let change = WorkbookChange::{ op, sheet_index: detail.sheet_index, }
+      @transaction.DomainDraft::new(
+        next_state=detail.next_state,
+        change~,
+        semantic_delta_digest=digest,
+        mutates_content=true,
+        ops_used=1,
+        nodes_delta~,
+        bytes_delta~,
+        resources_delta=0,
+      )
+    },
+  )
+  outcome.snapshot().state()
+}
+
+///|
+/// Commit a numeric cell edit atomically.
+pub fn WorkbookSession::set_cell_number(
+  self : WorkbookSession,
+  sheet_name : String,
+  coord : @store.CellCoord,
+  value : Double,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
+  cancel? : @base.CancellationToken,
+) -> @store.WorkbookState raise @base.CoreError {
+  self.apply_edit(
+    SetNumber(sheet_name~, coord~, value~),
+    permissions~,
+    budget?,
+    cancel?,
+  )
+}
+
+///|
+/// Commit a string cell edit atomically, deferring shared-string planning until save time.
+pub fn WorkbookSession::set_cell_string(
+  self : WorkbookSession,
+  sheet_name : String,
+  coord : @store.CellCoord,
+  value : String,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
+  cancel? : @base.CancellationToken,
+) -> @store.WorkbookState raise @base.CoreError {
+  self.apply_edit(
+    SetString(sheet_name~, coord~, value~),
+    permissions~,
+    budget?,
+    cancel?,
+  )
+}
+
+///|
+/// Commit a boolean cell edit atomically.
+pub fn WorkbookSession::set_cell_bool(
+  self : WorkbookSession,
+  sheet_name : String,
+  coord : @store.CellCoord,
+  value : Bool,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
+  cancel? : @base.CancellationToken,
+) -> @store.WorkbookState raise @base.CoreError {
+  self.apply_edit(
+    SetBool(sheet_name~, coord~, value~),
+    permissions~,
+    budget?,
+    cancel?,
+  )
+}
+
+///|
+/// Clear a cell's value atomically while preserving its style index.
+pub fn WorkbookSession::clear_cell(
+  self : WorkbookSession,
+  sheet_name : String,
+  coord : @store.CellCoord,
+  permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
+  cancel? : @base.CancellationToken,
+) -> @store.WorkbookState raise @base.CoreError {
+  self.apply_edit(
+    ClearCell(sheet_name~, coord~),
+    permissions~,
+    budget?,
+    cancel?,
+  )
+}
+
+///|
+/// Undo the most recent edit, returning the restored `WorkbookState` if available.
+pub fn WorkbookSession::undo(
+  self : WorkbookSession,
+) -> @store.WorkbookState? raise @base.CoreError {
+  match self.domain.undo() {
+    Some(snap) => Some(snap.state())
+    None => None
+  }
+}
+
+///|
+/// Redo the most recently undone edit, returning the restored `WorkbookState` if available.
+pub fn WorkbookSession::redo(
+  self : WorkbookSession,
+) -> @store.WorkbookState? raise @base.CoreError {
+  match self.domain.redo() {
+    Some(snap) => Some(snap.state())
+    None => None
+  }
+}

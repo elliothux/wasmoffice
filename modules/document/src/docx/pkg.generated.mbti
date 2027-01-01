@@ -1,0 +1,51 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/document/docx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/document/edit",
+  "wasmoffice/document/model",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/ooxml/opc",
+  "wasmoffice/ooxml/xml",
+}
+
+// Values
+pub fn open_docx_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (DocxContainer, @edit.DocumentSession) raise @base.CoreError
+
+pub fn open_docx_source(@archive.ByteSource, doc_id? : @base.DocumentId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (DocxContainer, @edit.DocumentSession) raise @base.CoreError
+
+pub fn save_docx(DocxContainer, @model.DocumentState, cancel? : @base.CancellationToken) -> (Bytes, DocxSaveMetrics) raise @base.CoreError
+
+// Errors
+
+// Types and methods
+type DocxContainer
+pub fn DocxContainer::document_xml(Self) -> @xml.XmlDocument
+pub fn DocxContainer::main_part(Self) -> String
+pub fn DocxContainer::opc(Self) -> @opc.OpcPackage
+pub fn DocxContainer::open_metrics(Self) -> DocxOpenMetrics
+pub fn DocxContainer::origin_digest(Self) -> String
+pub fn DocxContainer::source_id(Self) -> String
+pub fn DocxContainer::source_version(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub struct DocxOpenMetrics {
+  first_readable_bytes : Int32
+  editable_bytes : Int32
+  parsed_xml_parts : ReadOnlyArray[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct DocxSaveMetrics {
+  rewritten_parts : Int32
+  passthrough_parts : Int32
+  deleted_parts : Int32
+  bytes_read : Int32
+  serialized_xml_parts : ReadOnlyArray[String]
+}
+
+// Type aliases
+
+// Traits

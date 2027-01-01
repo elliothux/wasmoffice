@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/spreadsheet/edit"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/spreadsheet/store",
+}
+
+// Values
+pub fn apply_cell_edit(@store.WorkbookState, CellEditOp, permissions? : @base.PermissionSet) -> @store.WorkbookState raise @base.CoreError
+
+pub fn is_valid_cell_number(Double) -> Bool
+
+pub fn is_valid_xml_1_0_text(String) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CellEditOp {
+  SetNumber(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Double)
+  SetString(sheet_name~ : String, coord~ : @store.CellCoord, value~ : String)
+  SetBool(sheet_name~ : String, coord~ : @store.CellCoord, value~ : Bool)
+  ClearCell(sheet_name~ : String, coord~ : @store.CellCoord)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct WorkbookChange {
+  op : CellEditOp
+  sheet_index : Int32
+}
+
+type WorkbookSession
+pub fn WorkbookSession::apply_edit(Self, CellEditOp, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::can_redo(Self) -> Bool
+pub fn WorkbookSession::can_undo(Self) -> Bool
+pub fn WorkbookSession::clear_cell(Self, String, @store.CellCoord, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::close(Self) -> Unit
+pub fn WorkbookSession::content_revision(Self) -> @base.ContentRevision raise @base.CoreError
+pub fn WorkbookSession::hydrate_derived_deps(Self, @store.DerivedDependencyIndex) -> Unit raise @base.CoreError
+pub fn WorkbookSession::hydrate_loaded_shared_strings(Self, ReadOnlyArray[@store.SharedStringEntry]) -> Unit raise @base.CoreError
+pub fn WorkbookSession::hydrate_loaded_sheet(Self, Int32, @store.SheetState) -> Unit raise @base.CoreError
+pub fn WorkbookSession::is_closed(Self) -> Bool
+pub fn WorkbookSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, initial_state~ : @store.WorkbookState) -> Self raise @base.CoreError
+pub fn WorkbookSession::redo(Self) -> @store.WorkbookState? raise @base.CoreError
+pub fn WorkbookSession::set_cell_bool(Self, String, @store.CellCoord, Bool, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::set_cell_number(Self, String, @store.CellCoord, Double, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::set_cell_string(Self, String, @store.CellCoord, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::snapshot(Self) -> @transaction.DomainSnapshot[@store.WorkbookState] raise @base.CoreError
+pub fn WorkbookSession::state(Self) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::state_identity(Self) -> @transaction.StateIdentity raise @base.CoreError
+pub fn WorkbookSession::try_snapshot(Self) -> @transaction.DomainSnapshot[@store.WorkbookState]?
+pub fn WorkbookSession::undo(Self) -> @store.WorkbookState? raise @base.CoreError
+pub fn WorkbookSession::version_id(Self) -> @base.VersionId raise @base.CoreError
+
+// Type aliases
+
+// Traits

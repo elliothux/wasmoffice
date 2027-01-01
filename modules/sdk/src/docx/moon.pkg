@@ -1,0 +1,8 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/document/model",
+  "wasmoffice/document/edit",
+  "wasmoffice/document/docx" @docx_codec,
+  "wasmoffice/sdk/common",
+}

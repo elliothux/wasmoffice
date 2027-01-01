@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/docx"
+
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/document/model",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/sdk/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type DocxSession
+pub fn DocxSession::acknowledge_save(Self, @common.SaveReceipt) -> @common.AckResult raise @base.CoreError
+pub fn DocxSession::anchors(Self, @base.NodeId) -> ReadOnlyArray[@model.InlineAnchor] raise @base.CoreError
+pub fn DocxSession::attach_anchor(Self, @base.NodeId, @model.InlineAnchor) -> Unit raise @base.CoreError
+pub fn DocxSession::can_redo(Self) -> Bool
+pub fn DocxSession::can_undo(Self) -> Bool
+pub fn DocxSession::cancel_save(Self, UInt64) -> Bool
+pub fn DocxSession::close(Self) -> Unit
+pub fn DocxSession::content_revision(Self) -> @base.ContentRevision raise @base.CoreError
+pub fn DocxSession::doc_id(Self) -> @base.DocumentId
+pub fn DocxSession::extension_summary(Self) -> @model.ExtensionSummary raise @base.CoreError
+pub fn DocxSession::is_closed(Self) -> Bool
+pub fn DocxSession::is_dirty(Self) -> Bool
+pub fn DocxSession::is_protected(Self) -> Bool raise @base.CoreError
+pub fn DocxSession::last_confirmed_version(Self) -> @base.VersionId?
+pub fn DocxSession::last_save_metrics(Self) -> @wasmoffice/document/docx.DocxSaveMetrics?
+pub fn DocxSession::main_part(Self) -> String
+pub fn DocxSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn DocxSession::open_source(@archive.ByteSource, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn DocxSession::paragraph_count(Self) -> Int32 raise @base.CoreError
+pub fn DocxSession::paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId] raise @base.CoreError
+pub fn DocxSession::paragraph_info(Self, @base.NodeId) -> @model.Paragraph raise @base.CoreError
+pub fn DocxSession::paragraph_text(Self, @base.NodeId) -> String raise @base.CoreError
+pub fn DocxSession::parsed_xml_parts(Self) -> Array[String]
+pub fn DocxSession::pending_save_count(Self) -> Int32
+pub fn DocxSession::prepare_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @base.CoreError
+pub fn DocxSession::protected_spans(Self, @base.NodeId) -> ReadOnlyArray[@model.ProtectedSpan] raise @base.CoreError
+pub fn DocxSession::protection(Self) -> @model.ProtectionState raise @base.CoreError
+pub fn DocxSession::redo(Self) -> Bool raise @base.CoreError
+pub fn DocxSession::replace_paragraph_text(Self, @base.NodeId, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn DocxSession::replace_text(Self, @base.NodeId, Int32, Int32, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn DocxSession::resources(Self) -> ReadOnlyArray[@base.LogicalResourceRef] raise @base.CoreError
+pub fn DocxSession::serialized_xml_parts(Self) -> Array[String]
+pub fn DocxSession::source_id(Self) -> String
+pub fn DocxSession::source_version(Self) -> UInt64
+pub fn DocxSession::telemetry(Self) -> @common.ReadTelemetry raise @base.CoreError
+pub fn DocxSession::undo(Self) -> Bool raise @base.CoreError
+pub fn DocxSession::version_id(Self) -> @base.VersionId raise @base.CoreError
+
+// Type aliases
+
+// Traits

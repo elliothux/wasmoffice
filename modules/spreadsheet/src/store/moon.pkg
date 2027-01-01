@@ -1,0 +1,4 @@
+import {
+  "wasmoffice/core/base",
+  "moonbitlang/core/immut/hashmap" @immut_hashmap,
+}

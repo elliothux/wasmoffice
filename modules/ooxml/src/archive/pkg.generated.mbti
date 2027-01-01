@@ -1,0 +1,86 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ooxml/archive"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+}
+
+// Values
+pub fn create_zip(Array[(String, Bytes)], comment? : String, force_zip64? : Bool, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Bytes raise @base.CoreError
+
+pub fn create_zip_with_compression(Array[(String, Bytes, Compression)], comment? : String, force_zip64? : Bool, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Bytes raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ArchivePatch {
+  Replace(name~ : String, bytes~ : Bytes)
+  Add(name~ : String, bytes~ : Bytes)
+  Delete(name~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ArchiveWriteMetrics {
+  rewritten_entries : Int32
+  passthrough_entries : Int32
+  deleted_entries : Int32
+  bytes_read : Int32
+}
+
+pub struct ByteSource {
+  source_id : String
+  total_size : Int32
+  expected_version : UInt64
+  // private fields
+}
+pub fn ByteSource::bytes_read(Self) -> Int32
+pub fn ByteSource::current_version(Self) -> UInt64
+pub fn ByteSource::expected_version(Self) -> UInt64
+pub fn ByteSource::from_bytes(Bytes, source_id? : String, source_version? : UInt64) -> Self
+pub fn ByteSource::from_range(source_id~ : String, total_size~ : Int32, source_version~ : UInt64, current_version~ : () -> UInt64, read_at~ : (Int32, Int32) -> Bytes raise @base.CoreError) -> Self raise @base.CoreError
+pub fn ByteSource::length(Self) -> Int32
+pub fn ByteSource::read(Self, Int32, Int32) -> Bytes raise @base.CoreError
+pub fn ByteSource::read_count(Self) -> Int32
+pub fn ByteSource::source_id(Self) -> String
+pub fn ByteSource::verify_version(Self) -> Unit raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Compression {
+  Store
+  Deflate
+}
+
+type ZipArchive
+pub fn ZipArchive::budget(Self) -> @base.Budget
+pub fn ZipArchive::bytes_read(Self) -> Int32
+pub fn ZipArchive::central_directory_digest(Self) -> String
+pub fn ZipArchive::comment(Self) -> Bytes
+pub fn ZipArchive::entry(Self, String) -> ZipEntryInfo?
+pub fn ZipArchive::entry_ci(Self, String) -> ZipEntryInfo?
+pub fn ZipArchive::entry_names(Self) -> Array[String]
+pub fn ZipArchive::has_entry(Self, String) -> Bool
+pub fn ZipArchive::is_zip64(Self) -> Bool
+pub fn ZipArchive::open(ByteSource, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn ZipArchive::read_count(Self) -> Int32
+pub fn ZipArchive::read_entry(Self, String, cancel? : @base.CancellationToken) -> Bytes raise @base.CoreError
+pub fn ZipArchive::read_raw_entry_bytes(Self, String) -> Bytes raise @base.CoreError
+pub fn ZipArchive::save_surgical(Self, Array[ArchivePatch], force_zip64? : Bool, cancel? : @base.CancellationToken) -> (Bytes, ArchiveWriteMetrics) raise @base.CoreError
+pub fn ZipArchive::source(Self) -> ByteSource
+
+#derive(Eq, @debug.Debug)
+pub struct ZipEntryInfo {
+  name : String
+  compression : Compression
+  crc32 : UInt32
+  compressed_size : Int32
+  uncompressed_size : Int32
+  local_header_offset : Int32
+  is_zip64 : Bool
+  is_directory : Bool
+}
+
+// Type aliases
+
+// Traits

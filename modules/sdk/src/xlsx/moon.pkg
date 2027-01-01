@@ -1,0 +1,13 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/spreadsheet/store",
+  "wasmoffice/spreadsheet/edit",
+  "wasmoffice/spreadsheet/xlsx" @spxlsx,
+  "wasmoffice/sdk/common",
+}
+
+import {
+  "wasmoffice/ooxml/xml",
+  "moonbitlang/core/encoding/utf8",
+} for "test"

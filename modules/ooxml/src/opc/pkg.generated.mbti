@@ -1,0 +1,68 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ooxml/opc"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/ooxml/xml",
+}
+
+// Values
+pub fn normalize_part_name(String) -> String raise @base.CoreError
+
+pub fn owner_for_rels_path(String) -> String?
+
+pub fn rels_path_for_part(String) -> String raise @base.CoreError
+
+pub fn resolve_target(String, String) -> String raise @base.CoreError
+
+pub fn validate_part_name(String) -> Unit raise @base.CoreError
+
+// Errors
+
+// Types and methods
+type OpcPackage
+pub fn OpcPackage::archive(Self) -> @archive.ZipArchive
+pub fn OpcPackage::bytes_read(Self) -> Int32
+pub fn OpcPackage::content_type(Self, String) -> String?
+pub fn OpcPackage::has_part(Self, String) -> Bool
+pub fn OpcPackage::is_signed(Self) -> Bool
+pub fn OpcPackage::open(@archive.ZipArchive, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn OpcPackage::open_bytes(Bytes, source_id? : String, source_version? : UInt64, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn OpcPackage::open_source(@archive.ByteSource, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
+pub fn OpcPackage::parsed_parts(Self) -> Array[String]
+pub fn OpcPackage::part_names(Self) -> Array[String]
+pub fn OpcPackage::read_part(Self, String) -> Bytes raise @base.CoreError
+pub fn OpcPackage::read_xml(Self, String) -> @xml.XmlDocument raise @base.CoreError
+pub fn OpcPackage::relationships_for(Self, String) -> ReadOnlyArray[Relationship] raise @base.CoreError
+pub fn OpcPackage::root_relationships(Self) -> ReadOnlyArray[Relationship]
+pub fn OpcPackage::save_with_updates(Self, Array[PartUpdate], cancel? : @base.CancellationToken) -> (Bytes, SaveMetrics) raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PartUpdate {
+  SetPart(name~ : String, bytes~ : Bytes, content_type~ : String?)
+  DeletePart(name~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Relationship {
+  owner : String
+  id : String
+  kind : String
+  canonical_kind : String
+  target : String
+  external : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct SaveMetrics {
+  rewritten_parts : Int32
+  passthrough_parts : Int32
+  deleted_parts : Int32
+  bytes_read : Int32
+}
+
+// Type aliases
+
+// Traits

@@ -1,3 +1,7 @@
 members = [
   "modules/core",
+  "modules/ooxml",
+  "modules/document",
+  "modules/spreadsheet",
+  "modules/sdk",
 ]

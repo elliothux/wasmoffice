@@ -1,0 +1,14 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/ooxml/archive",
+  "wasmoffice/ooxml/xml",
+  "wasmoffice/ooxml/opc",
+  "wasmoffice/spreadsheet/store",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/immut/hashmap" @immut_hashmap,
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonbitlang/core/encoding/utf16",
+} for "test"

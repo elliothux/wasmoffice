@@ -1,0 +1,5 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/document/model",
+}

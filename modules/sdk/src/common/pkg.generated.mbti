@@ -1,0 +1,100 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/common"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AckResult {
+  DirtyCleared
+  StillDirty(reason~ : String)
+  RemainsClean(reason~ : String)
+  Ignored(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+type ReadTelemetry
+pub fn ReadTelemetry::editable_bytes(Self) -> Int32
+pub fn ReadTelemetry::first_readable_bytes(Self) -> Int32
+pub fn ReadTelemetry::fs_api_calls(Self) -> Int32
+pub fn ReadTelemetry::new(first_readable_bytes~ : Int32, editable_bytes~ : Int32, pre_save_bytes~ : Int32, parsed_xml_parts~ : Int32, serialized_xml_parts~ : Int32, storage_api_calls? : Int32, fs_api_calls? : Int32, recovery_probe_calls? : Int32) -> Self raise @base.CoreError
+pub fn ReadTelemetry::parsed_xml_parts(Self) -> Int32
+pub fn ReadTelemetry::pre_save_bytes(Self) -> Int32
+pub fn ReadTelemetry::recovery_probe_calls(Self) -> Int32
+pub fn ReadTelemetry::serialized_xml_parts(Self) -> Int32
+pub fn ReadTelemetry::storage_api_calls(Self) -> Int32
+pub fn ReadTelemetry::zero() -> Self
+
+type SaveCoordinator
+pub fn SaveCoordinator::acknowledge_save(Self, SaveReceipt) -> AckResult raise @base.CoreError
+pub fn SaveCoordinator::cancel_save(Self, UInt64) -> Bool
+pub fn SaveCoordinator::close(Self) -> Unit
+pub fn SaveCoordinator::current_content_revision(Self) -> @base.ContentRevision
+pub fn SaveCoordinator::current_state_identity(Self) -> @transaction.StateIdentity
+pub fn SaveCoordinator::current_version(Self) -> @base.VersionId
+pub fn SaveCoordinator::doc_id(Self) -> @base.DocumentId
+pub fn SaveCoordinator::highest_confirmed_seq(Self) -> UInt64
+pub fn SaveCoordinator::is_closed(Self) -> Bool
+pub fn SaveCoordinator::is_dirty(Self) -> Bool
+pub fn SaveCoordinator::last_confirmed_content_revision(Self) -> @base.ContentRevision?
+pub fn SaveCoordinator::last_confirmed_state_identity(Self) -> @transaction.StateIdentity?
+pub fn SaveCoordinator::last_confirmed_version(Self) -> @base.VersionId?
+pub fn SaveCoordinator::new(doc_id~ : @base.DocumentId, source_id~ : String, source_version~ : UInt64, primary_target_id~ : String, initial_version~ : @base.VersionId, initial_content_revision~ : @base.ContentRevision, initial_state_identity~ : @transaction.StateIdentity, max_pending_requests? : Int32) -> Self raise @base.CoreError
+pub fn SaveCoordinator::on_document_changed(Self, version_id~ : @base.VersionId, content_revision~ : @base.ContentRevision, state_identity~ : @transaction.StateIdentity) -> Unit
+pub fn SaveCoordinator::pending_request_count(Self) -> Int32
+pub fn SaveCoordinator::prepare_save(Self, target~ : SaveTarget, output_bytes~ : Bytes, current_source_version~ : UInt64, cancel~ : @base.CancellationToken) -> SaveRequest raise @base.CoreError
+pub fn SaveCoordinator::primary_target_id(Self) -> String
+pub fn SaveCoordinator::source_id(Self) -> String
+pub fn SaveCoordinator::source_version(Self) -> UInt64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SaveOutcome {
+  Confirmed
+  Failed(reason~ : String)
+  Cancelled(reason~ : String)
+  StreamIncomplete(bytes_written~ : Int32, total_bytes~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+type SaveReceipt
+pub fn SaveReceipt::content_hash(Self) -> String
+pub fn SaveReceipt::doc_id(Self) -> @base.DocumentId
+pub fn SaveReceipt::new(request_seq~ : UInt64, doc_id~ : @base.DocumentId, source_id~ : String, target~ : SaveTarget, version_id~ : @base.VersionId, content_hash~ : String, outcome~ : SaveOutcome) -> Self
+pub fn SaveReceipt::outcome(Self) -> SaveOutcome
+pub fn SaveReceipt::request_seq(Self) -> UInt64
+pub fn SaveReceipt::source_id(Self) -> String
+pub fn SaveReceipt::target(Self) -> SaveTarget
+pub fn SaveReceipt::version_id(Self) -> @base.VersionId
+
+#derive(Eq, @debug.Debug)
+type SaveRequest
+pub fn SaveRequest::byte_length(Self) -> Int32
+pub fn SaveRequest::content_hash(Self) -> String
+pub fn SaveRequest::content_revision(Self) -> @base.ContentRevision
+pub fn SaveRequest::doc_id(Self) -> @base.DocumentId
+pub fn SaveRequest::output_bytes(Self) -> Bytes
+pub fn SaveRequest::request_seq(Self) -> UInt64
+pub fn SaveRequest::source_id(Self) -> String
+pub fn SaveRequest::source_version(Self) -> UInt64
+pub fn SaveRequest::state_identity(Self) -> @transaction.StateIdentity
+pub fn SaveRequest::target(Self) -> SaveTarget
+pub fn SaveRequest::version_id(Self) -> @base.VersionId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SaveTarget {
+  Primary(String)
+  Copy(String)
+}
+pub fn SaveTarget::target_id(Self) -> String
+
+// Type aliases
+
+// Traits

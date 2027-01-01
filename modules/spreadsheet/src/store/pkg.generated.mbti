@@ -1,0 +1,189 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/spreadsheet/store"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/immut/hashmap",
+  "wasmoffice/core/base",
+}
+
+// Values
+pub const MAX_COL : Int32 = 16384
+
+pub const MAX_ROW : Int32 = 1048576
+
+pub fn col_to_letters(Int32) -> String raise @base.CoreError
+
+pub fn eq_sheet_name(String, String) -> Bool
+
+pub fn parse_col_letters(StringView) -> Int32 raise @base.CoreError
+
+pub fn parse_row_digits(StringView) -> Int32 raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CellCoord {
+  row : Int32
+  col : Int32
+}
+pub fn CellCoord::new(row~ : Int32, col~ : Int32) -> Self raise @base.CoreError
+pub fn CellCoord::parse_a1(String) -> Self raise @base.CoreError
+pub fn CellCoord::to_a1(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct CellRecord {
+  coord : CellCoord
+  value : CellValue
+  raw_number_text : String?
+  formula : FormulaCell?
+  style_index : Int32?
+  shared_string_index : Int32?
+  locked : Bool
+  dirty : Bool
+}
+pub fn CellRecord::new(coord~ : CellCoord, value~ : CellValue, raw_number_text? : String?, formula? : FormulaCell?, style_index? : Int32?, shared_string_index? : Int32?, locked? : Bool, dirty? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellValue {
+  Empty
+  Number(Double)
+  Text(String)
+  Bool(Bool)
+  Error(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DerivedDepKind {
+  Formula(sheet~ : String, coord~ : CellCoord)
+  Chart(part~ : String, formula~ : String)
+  ExternalOrOpaqueDerived(part~ : String, detail~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct DerivedDependency {
+  kind : DerivedDepKind
+  source_sheet : String
+  refs : ReadOnlyArray[FormulaRef]
+  conservative_unresolved : Bool
+}
+pub fn DerivedDependency::matches(Self, target_sheet~ : String, target_coord~ : CellCoord) -> Bool
+pub fn DerivedDependency::new(kind~ : DerivedDepKind, source_sheet~ : String, refs~ : ReadOnlyArray[FormulaRef], conservative_unresolved~ : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct DerivedDependencyIndex {
+  entries : ReadOnlyArray[DerivedDependency]
+}
+pub fn DerivedDependencyIndex::empty() -> Self
+pub fn DerivedDependencyIndex::find_blocker(Self, target_sheet~ : String, target_coord~ : CellCoord) -> DerivedDepKind?
+pub fn DerivedDependencyIndex::from_array(Array[DerivedDependency]) -> Self
+pub fn DerivedDependencyIndex::is_empty(Self) -> Bool
+pub fn DerivedDependencyIndex::length(Self) -> Int32
+pub fn DerivedDependencyIndex::merge(Self, Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct FormulaCell {
+  expr : String
+  raw_f_xml : String
+  cached_value : CellValue
+  refs : ReadOnlyArray[FormulaRef]
+  conservative_volatile_or_unresolved : Bool
+}
+pub fn FormulaCell::depends_on(Self, formula_sheet~ : String, target_sheet~ : String, target~ : CellCoord) -> Bool
+pub fn FormulaCell::from_shared_master(master_expr~ : String, master_coord~ : CellCoord, slave_coord~ : CellCoord, raw_f_xml~ : String, cached_value~ : CellValue) -> Self
+pub fn FormulaCell::from_xml(expr~ : String, raw_f_xml~ : String, cached_value~ : CellValue, unresolved_override? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormulaRef {
+  Cell(sheet~ : String?, coord~ : CellCoord)
+  Range(sheet~ : String?, start~ : CellCoord, end~ : CellCoord)
+  Cols(sheet~ : String?, start_col~ : Int32, end_col~ : Int32)
+  Rows(sheet~ : String?, start_row~ : Int32, end_row~ : Int32)
+}
+pub fn FormulaRef::matches(Self, formula_sheet~ : String, target_sheet~ : String, target~ : CellCoord) -> Bool
+
+#derive(Eq)
+pub struct LoadedSheetBaseline {
+  is_protected : Bool
+  cells : @hashmap.HashMap[CellCoord, CellRecord]
+  formulas : ReadOnlyArray[(CellCoord, FormulaCell)]
+  merge_ranges : ReadOnlyArray[MergeRange]
+}
+pub fn LoadedSheetBaseline::new(@hashmap.HashMap[CellCoord, CellRecord], is_protected~ : Bool, formulas? : ReadOnlyArray[(CellCoord, FormulaCell)], merge_ranges? : ReadOnlyArray[MergeRange]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct MergeRange {
+  start : CellCoord
+  end : CellCoord
+}
+pub fn MergeRange::contains_non_master(Self, CellCoord) -> Bool
+pub fn MergeRange::new(CellCoord, CellCoord) -> Self
+pub fn MergeRange::to_ref(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct SharedStringEntry {
+  text : String
+  raw_si_xml : String?
+}
+pub fn SharedStringEntry::fresh(String) -> Self
+pub fn SharedStringEntry::from_xml(text~ : String, raw_si_xml~ : String) -> Self
+
+pub struct SheetState {
+  id : @base.NodeId
+  sheet_id : Int32
+  name : String
+  part_path : String
+  edited_cells : @hashmap.HashMap[CellCoord, CellRecord]
+  dirty_coords : @hashmap.HashMap[CellCoord, Bool]
+  dirty : Bool
+  // private fields
+}
+pub fn SheetState::baseline(Self) -> LoadedSheetBaseline?
+pub fn SheetState::cell(Self, CellCoord) -> CellRecord?
+pub fn SheetState::cell_value(Self, CellCoord) -> CellValue
+pub fn SheetState::each_cell(Self, (CellCoord, CellRecord) -> Unit) -> Unit
+pub fn SheetState::effective_cells(Self) -> @hashmap.HashMap[CellCoord, CellRecord]
+pub fn SheetState::find_non_master_merge(Self, CellCoord) -> MergeRange?
+pub fn SheetState::formulas(Self) -> ReadOnlyArray[(CellCoord, FormulaCell)]
+pub fn SheetState::is_loaded(Self) -> Bool
+pub fn SheetState::is_protected(Self) -> Bool
+pub fn SheetState::merge_ranges(Self) -> ReadOnlyArray[MergeRange]
+pub fn SheetState::to_baseline(Self) -> LoadedSheetBaseline?
+pub fn SheetState::unloaded(id~ : @base.NodeId, sheet_id~ : Int32, name~ : String, part_path~ : String) -> Self
+pub fn SheetState::with_cell(Self, CellRecord, dirty~ : Bool) -> Self
+pub fn SheetState::with_loaded(Self, @hashmap.HashMap[CellCoord, CellRecord], is_protected~ : Bool, formulas? : ReadOnlyArray[(CellCoord, FormulaCell)], merge_ranges? : ReadOnlyArray[MergeRange]) -> Self
+pub impl Eq for SheetState
+
+pub struct WorkbookState {
+  sheet_count : Int32
+  sheet_map : @hashmap.HashMap[Int32, SheetState]
+  has_shared_strings_part : Bool
+  workbook_protected : Bool
+  signed : Bool
+  // private fields
+}
+pub fn WorkbookState::base_shared_string_count(Self) -> Int32
+pub fn WorkbookState::derived_deps(Self) -> DerivedDependencyIndex
+pub fn WorkbookState::each_sheet(Self, (Int32, SheetState) -> Unit) -> Unit
+pub fn WorkbookState::find_sheet(Self, String) -> (Int32, SheetState)?
+pub fn WorkbookState::fork_source_cache(Self) -> Self
+pub fn WorkbookState::has_dirty_sheets(Self) -> Bool
+pub fn WorkbookState::hydrate_base_shared_strings(Self, ReadOnlyArray[SharedStringEntry]) -> Unit
+pub fn WorkbookState::hydrate_derived_deps(Self, DerivedDependencyIndex) -> Unit
+pub fn WorkbookState::hydrate_sheet_baseline(Self, Int32, LoadedSheetBaseline) -> Unit raise @base.CoreError
+pub fn WorkbookState::new(sheets~ : ReadOnlyArray[SheetState], shared_strings? : ReadOnlyArray[SharedStringEntry], has_shared_strings_part? : Bool, workbook_protected? : Bool, signed? : Bool, derived_deps? : DerivedDependencyIndex) -> Self
+pub fn WorkbookState::shared_string_at(Self, Int32) -> SharedStringEntry?
+pub fn WorkbookState::shared_string_count(Self) -> Int32
+pub fn WorkbookState::sheet_at(Self, Int32) -> SheetState raise @base.CoreError
+pub fn WorkbookState::sheet_count(Self) -> Int32
+pub fn WorkbookState::sheet_names(Self) -> Array[String]
+pub fn WorkbookState::sheets_array(Self) -> ReadOnlyArray[SheetState]
+pub fn WorkbookState::with_derived_deps(Self, DerivedDependencyIndex) -> Self
+pub fn WorkbookState::with_loaded_shared_strings(Self, ReadOnlyArray[SharedStringEntry]) -> Self
+pub fn WorkbookState::with_sheet_at(Self, Int32, SheetState) -> Self raise @base.CoreError
+pub impl Eq for WorkbookState
+
+// Type aliases
+
+// Traits

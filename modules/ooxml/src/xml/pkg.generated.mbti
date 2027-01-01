@@ -1,0 +1,137 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ooxml/xml"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+}
+
+// Values
+pub const MCE_NAMESPACE_URI : String = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+pub fn apply_text_patches(String, Array[XmlPatch]) -> String raise @base.CoreError
+
+pub fn check_document_must_understand(XmlDocument, Array[String]) -> Unit raise @base.CoreError
+
+pub fn check_must_understand(XmlDocument, Int32, Array[String]) -> Unit raise @base.CoreError
+
+pub fn classify_ooxml_uri(String) -> OoxmlConformance
+
+pub fn decode_xml_bytes(Bytes) -> (String, XmlEncoding) raise @base.CoreError
+
+pub fn effective_children(XmlDocument, Int32, Array[String]) -> Array[Int32] raise @base.CoreError
+
+pub fn equivalent_ooxml_uri(String, String) -> Bool
+
+pub fn escape_xml_attr(String) -> String raise @base.CoreError
+
+pub fn escape_xml_text(String) -> String raise @base.CoreError
+
+pub fn is_ignorable_attribute(XmlDocument, Int32, XmlAttribute, Array[String]) -> Bool raise @base.CoreError
+
+pub fn is_ignorable_element(XmlDocument, Int32, Array[String]) -> Bool raise @base.CoreError
+
+pub fn is_strict_namespace(String) -> Bool
+
+pub fn is_valid_xml_text(String) -> Bool
+
+pub fn normalize_ooxml_uri(String) -> String
+
+pub fn select_alternate_content_branch(XmlDocument, Int32, Array[String]) -> Int32? raise @base.CoreError
+
+pub fn should_process_content(XmlDocument, Int32) -> Bool raise @base.CoreError
+
+pub fn unescape_xml(StringView) -> String raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum OoxmlConformance {
+  Transitional
+  Strict
+  Other
+}
+
+#derive(Eq, @debug.Debug)
+pub struct XmlAttribute {
+  prefix : String?
+  local_name : String
+  qualified_name : String
+  namespace_uri : String
+  value : String
+  name_start : Int32
+  name_end : Int32
+  value_start : Int32
+  value_end : Int32
+}
+
+type XmlDocument
+pub fn XmlDocument::build_closing_tag(Self, Int32) -> String raise @base.CoreError
+pub fn XmlDocument::build_opening_tag(Self, Int32, omit_attr_qnames? : Array[String], extra_attrs? : Array[(String, String)], include_namespaces? : Bool, include_attrs? : Bool, attr_filter? : (XmlAttribute) -> Bool) -> String raise @base.CoreError
+pub fn XmlDocument::declaration_end(Self) -> Int32
+pub fn XmlDocument::encoding(Self) -> XmlEncoding
+pub fn XmlDocument::namespace_bindings(Self, Int32) -> Map[String, String] raise @base.CoreError
+pub fn XmlDocument::node(Self, Int32) -> XmlNode?
+pub fn XmlDocument::nodes(Self) -> ReadOnlyArray[XmlNode]
+pub fn XmlDocument::parse_bytes(Bytes, budget? : @base.Budget, cancel? : @base.CancellationToken, max_depth? : Int32) -> Self raise @base.CoreError
+pub fn XmlDocument::parse_string(String, budget? : @base.Budget, cancel? : @base.CancellationToken, max_depth? : Int32) -> Self raise @base.CoreError
+pub fn XmlDocument::raw_slice(Self, Int32) -> StringView raise @base.CoreError
+pub fn XmlDocument::replace_element_text_patch(Self, Int32, String) -> XmlPatch raise @base.CoreError
+pub fn XmlDocument::resolve_tag_context(Self, Int32, String, preferred_ns_uri? : String) -> (String, String) raise @base.CoreError
+pub fn XmlDocument::root(Self) -> XmlNode
+pub fn XmlDocument::source(Self) -> String
+pub fn XmlDocument::verify_fragment_semantic(Self, Int32, String, expected_canonical_ns~ : String) -> Unit raise @base.CoreError
+pub fn XmlDocument::verify_fragment_well_formed(Self, Int32, String) -> Unit raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum XmlEncoding {
+  Utf8
+  Utf8Bom
+  Utf16Le
+  Utf16Be
+  Iso88591
+  Windows1252
+  Ascii
+}
+
+#derive(Eq, @debug.Debug)
+pub struct XmlNamespaceDecl {
+  prefix : String?
+  uri : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct XmlNode {
+  id : Int32
+  parent : Int32
+  prefix : String?
+  local_name : String
+  qualified_name : String
+  namespace_uri : String
+  raw_start : Int32
+  opening_end : Int32
+  closing_start : Int32
+  raw_end : Int32
+  empty : Bool
+  text : String
+  text_spans : ReadOnlyArray[(Int32, Int32)]
+  attributes : ReadOnlyArray[XmlAttribute]
+  namespaces : ReadOnlyArray[XmlNamespaceDecl]
+  children : ReadOnlyArray[Int32]
+}
+pub fn XmlNode::attribute(Self, String, uri? : String) -> String?
+pub fn XmlNode::canonical_namespace_uri(Self) -> String
+pub fn XmlNode::find_attribute(Self, String, uri? : String) -> XmlAttribute?
+
+#derive(Eq, @debug.Debug)
+pub struct XmlPatch {
+  start : Int32
+  end : Int32
+  replacement : String
+}
+pub fn XmlPatch::new(start~ : Int32, end~ : Int32, replacement~ : String) -> Self
+
+// Type aliases
+
+// Traits

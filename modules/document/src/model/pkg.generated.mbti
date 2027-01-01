@@ -1,0 +1,177 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/document/model"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/sequence",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum AnchorAffinity {
+  Before
+  After
+}
+
+type DocumentState
+pub fn DocumentState::content_rev(Self) -> @base.ContentRevision
+pub fn DocumentState::dirty_paragraph_count(Self) -> Int32
+pub fn DocumentState::dirty_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn DocumentState::extensions(Self) -> ExtensionSummary
+pub fn DocumentState::has_dirty_paragraphs(Self) -> Bool
+pub fn DocumentState::locate_paragraph(Self, @base.NodeId) -> Int32?
+pub fn DocumentState::new(paragraphs~ : Array[Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : ProtectionState, extensions? : ExtensionSummary, content_rev? : @base.ContentRevision) -> Self raise @base.CoreError
+pub fn DocumentState::paragraph_at(Self, Int32) -> Paragraph?
+pub fn DocumentState::paragraph_by_id(Self, @base.NodeId) -> Paragraph?
+pub fn DocumentState::paragraph_count(Self) -> Int32
+pub fn DocumentState::paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn DocumentState::paragraphs(Self) -> @sequence.PersistentSeq[Paragraph]
+pub fn DocumentState::protection(Self) -> ProtectionState
+pub fn DocumentState::replace_paragraph(Self, Paragraph, content_rev~ : @base.ContentRevision) -> Self raise @base.CoreError
+pub fn DocumentState::resources(Self) -> ReadOnlyArray[@base.LogicalResourceRef]
+pub fn DocumentState::to_array(Self) -> ReadOnlyArray[Paragraph]
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionSummary {
+  l1_unknown_elements : Int32
+  l1_unknown_parts : Int32
+  l2_bookmarks : Int32
+  l2_comment_ranges : Int32
+  l2_anchors : Int32
+  l3_fields : Int32
+  l3_citations : Int32
+  l3_content_controls : Int32
+  l3_math_objects : Int32
+  l3_drawings : Int32
+  l3_alternate_contents : Int32
+  l3_revisions : Int32
+  l4_signed : Bool
+  l4_protected : Bool
+}
+pub fn ExtensionSummary::empty() -> Self
+pub fn ExtensionSummary::new(l1_unknown_elements? : Int32, l1_unknown_parts? : Int32, l2_bookmarks? : Int32, l2_comment_ranges? : Int32, l2_anchors? : Int32, l3_fields? : Int32, l3_citations? : Int32, l3_content_controls? : Int32, l3_math_objects? : Int32, l3_drawings? : Int32, l3_alternate_contents? : Int32, l3_revisions? : Int32, l4_signed? : Bool, l4_protected? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct InlineAnchor {
+  id : String
+  kind : InlineAnchorKind
+  name : String?
+  start : Int32
+  end : Int32
+  start_affinity : AnchorAffinity
+  end_affinity : AnchorAffinity
+  migratable : Bool
+  xml_node_id : Int32
+  end_xml_node_id : Int32
+  xml_direct_child : Bool
+}
+pub fn InlineAnchor::is_point(Self) -> Bool
+pub fn InlineAnchor::new(id~ : String, kind~ : InlineAnchorKind, name? : String?, start~ : Int32, end~ : Int32, start_affinity? : AnchorAffinity, end_affinity? : AnchorAffinity, migratable? : Bool, xml_node_id? : Int32, end_xml_node_id? : Int32, xml_direct_child? : Bool) -> Self raise @base.CoreError
+pub fn InlineAnchor::with_offsets(Self, Int32, Int32) -> Self raise @base.CoreError
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum InlineAnchorKind {
+  Bookmark
+  BookmarkStartOnly
+  BookmarkEndOnly
+  CommentRange
+  CommentStartOnly
+  CommentEndOnly
+  TextAnchor
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Paragraph {
+  id : @base.NodeId
+  content_rev : @base.ContentRevision
+  xml_node_id : Int32
+  insert_start_offset : Int32
+  insert_end_offset : Int32
+  text : String
+  style_id : String?
+  runs : ReadOnlyArray[RunSlice]
+  anchors : ReadOnlyArray[InlineAnchor]
+  protected_spans : ReadOnlyArray[ProtectedSpan]
+  readonly_reason : String?
+  dirty : Bool
+}
+pub fn Paragraph::new(id~ : @base.NodeId, content_rev? : @base.ContentRevision, xml_node_id? : Int32, insert_start_offset? : Int32, insert_end_offset? : Int32, text~ : String, style_id? : String?, runs? : ReadOnlyArray[RunSlice], anchors? : ReadOnlyArray[InlineAnchor], protected_spans? : ReadOnlyArray[ProtectedSpan], readonly_reason? : String?, dirty? : Bool) -> Self raise @base.CoreError
+pub fn Paragraph::with_edit(Self, content_rev~ : @base.ContentRevision, text~ : String, runs~ : ReadOnlyArray[RunSlice], anchors~ : ReadOnlyArray[InlineAnchor], protected_spans~ : ReadOnlyArray[ProtectedSpan], dirty~ : Bool) -> Self raise @base.CoreError
+pub fn Paragraph::with_id(Self, @base.NodeId) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ProtectedSpan {
+  kind : ProtectedSpanKind
+  label : String
+  start : Int32
+  end : Int32
+  xml_node_id : Int32
+  before_xml_offset : Int32
+  after_xml_offset : Int32
+  affinity : AnchorAffinity
+  run_xml_id : Int32
+  container_xml_id : Int32
+  in_run_before_offset : Int32
+  in_run_after_offset : Int32
+}
+pub fn ProtectedSpan::is_point(Self) -> Bool
+pub fn ProtectedSpan::new(kind~ : ProtectedSpanKind, label~ : String, start~ : Int32, end~ : Int32, xml_node_id? : Int32, before_xml_offset? : Int32, after_xml_offset? : Int32, affinity? : AnchorAffinity, run_xml_id? : Int32, container_xml_id? : Int32, in_run_before_offset? : Int32, in_run_after_offset? : Int32) -> Self raise @base.CoreError
+pub fn ProtectedSpan::with_offsets(Self, Int32, Int32) -> Self raise @base.CoreError
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ProtectedSpanKind {
+  Field
+  Citation
+  Bibliography
+  Toc
+  PageNumber
+  ContentControl
+  Math
+  Drawing
+  AlternateContent
+  Revision
+  InlineObject
+  UnknownExtension
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ProtectionState {
+  signed : Bool
+  document_protected : Bool
+  edit_restriction : String?
+  reason : String?
+}
+pub fn ProtectionState::is_protected(Self) -> Bool
+pub fn ProtectionState::new(signed? : Bool, document_protected? : Bool, edit_restriction? : String?, reason? : String?) -> Self
+pub fn ProtectionState::none() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct RunSlice {
+  start : Int32
+  end : Int32
+  text : String
+  origin : RunSliceOrigin
+  rpr_node_id : Int32
+  container_xml_id : Int32
+  modified : Bool
+}
+pub fn RunSlice::is_editable(Self) -> Bool
+pub fn RunSlice::new(start~ : Int32, end~ : Int32, text~ : String, origin~ : RunSliceOrigin, rpr_node_id? : Int32, container_xml_id? : Int32, modified? : Bool) -> Self raise @base.CoreError
+pub fn RunSlice::xml_node_id(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum RunSliceOrigin {
+  XmlText(xml_node_id~ : Int32, has_xml_space_preserve~ : Bool)
+  InsertedAt(offset~ : Int32)
+  InsertedInRun(run_xml_id~ : Int32, offset~ : Int32)
+  NonEditable(xml_node_id~ : Int32)
+}
+
+// Type aliases
+
+// Traits

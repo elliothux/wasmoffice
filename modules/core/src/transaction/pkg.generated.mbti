@@ -91,6 +91,44 @@ pub fn CommitOutcome::change_set(Self) -> ChangeSet?
 pub fn CommitOutcome::rebased(Self) -> Bool
 pub fn CommitOutcome::snapshot(Self) -> Snapshot
 
+type DomainCommitOutcome[S, C]
+pub fn[S, C] DomainCommitOutcome::base_state_identity(Self[S, C]) -> StateIdentity
+pub fn[S, C] DomainCommitOutcome::base_version(Self[S, C]) -> @base.VersionId
+pub fn[S, C] DomainCommitOutcome::change(Self[S, C]) -> C
+pub fn[S, C] DomainCommitOutcome::content_changed(Self[S, C]) -> Bool
+pub fn[S, C] DomainCommitOutcome::snapshot(Self[S, C]) -> DomainSnapshot[S]
+pub fn[S, C] DomainCommitOutcome::target_state_identity(Self[S, C]) -> StateIdentity
+
+type DomainDraft[S, C]
+pub fn[S, C] DomainDraft::new(next_state~ : S, change~ : C, semantic_delta_digest~ : String, mutates_content? : Bool, ops_used? : Int32, nodes_delta? : Int32, bytes_delta? : Int32, resources_delta? : Int32) -> Self[S, C] raise @base.CoreError
+
+type DomainSession[S, C]
+pub fn[S, C] DomainSession::can_redo(Self[S, C]) -> Bool
+pub fn[S, C] DomainSession::can_undo(Self[S, C]) -> Bool
+pub fn[S, C] DomainSession::close(Self[S, C]) -> Unit
+pub fn[S, C] DomainSession::commit(Self[S, C], required_permission? : @base.Permission, permissions~ : @base.PermissionSet, budget~ : @base.Budget, cancel~ : @base.CancellationToken, (S, @base.ContentRevision, @base.BudgetUsage, @base.CancellationToken) -> DomainDraft[S, C] raise @base.CoreError) -> DomainCommitOutcome[S, C] raise @base.CoreError
+pub fn[S, C] DomainSession::is_closed(Self[S, C]) -> Bool
+pub fn[S, C] DomainSession::is_verified_ancestor(Self[S, C], @base.VersionId, @base.VersionId) -> Bool
+pub fn[S, C] DomainSession::map_all_states(Self[S, C], (S) -> S raise @base.CoreError) -> Unit raise @base.CoreError
+pub fn[S, C] DomainSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, initial_state~ : S, initial_state_digest~ : String) -> Self[S, C] raise @base.CoreError
+pub fn[S, C] DomainSession::parent_of(Self[S, C], @base.VersionId) -> @base.VersionId?
+pub fn[S, C] DomainSession::redo(Self[S, C]) -> DomainSnapshot[S]? raise @base.CoreError
+pub fn[S, C] DomainSession::redo_depth(Self[S, C]) -> Int32
+pub fn[S, C] DomainSession::snapshot(Self[S, C]) -> DomainSnapshot[S] raise @base.CoreError
+pub fn[S, C] DomainSession::state(Self[S, C]) -> S raise @base.CoreError
+pub fn[S, C] DomainSession::try_snapshot(Self[S, C]) -> DomainSnapshot[S]?
+pub fn[S, C] DomainSession::undo(Self[S, C]) -> DomainSnapshot[S]? raise @base.CoreError
+pub fn[S, C] DomainSession::undo_depth(Self[S, C]) -> Int32
+
+type DomainSnapshot[S]
+pub fn[S] DomainSnapshot::content_revision(Self[S]) -> @base.ContentRevision
+pub fn[S] DomainSnapshot::doc_id(Self[S]) -> @base.DocumentId
+pub fn[S] DomainSnapshot::origin_digest(Self[S]) -> String
+pub fn[S] DomainSnapshot::revision(Self[S]) -> @base.Revision
+pub fn[S] DomainSnapshot::state(Self[S]) -> S
+pub fn[S] DomainSnapshot::state_identity(Self[S]) -> StateIdentity
+pub fn[S] DomainSnapshot::version_id(Self[S]) -> @base.VersionId
+
 type IdentityAllocator
 pub fn IdentityAllocator::alloc_content_revision(Self) -> @base.ContentRevision raise @base.CoreError
 pub fn IdentityAllocator::alloc_node_id(Self) -> @base.NodeId raise @base.CoreError
