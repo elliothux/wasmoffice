@@ -1,0 +1,11 @@
+import {
+  "wasmoffice/spreadsheet/store",
+  "wasmoffice/spreadsheet/formula",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/text",
+  "wasmoffice/layout/scene",
+}
+
+import {
+  "wasmoffice/core/base",
+} for "test"

@@ -1,0 +1,19 @@
+{
+  "name": "@wasmoffice/node",
+  "version": "0.0.6",
+  "description": "Node.js native raster CLI adapter for wasmoffice.",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {},
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

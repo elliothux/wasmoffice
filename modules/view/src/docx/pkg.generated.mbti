@@ -7,6 +7,7 @@ import {
   "wasmoffice/core/sequence",
   "wasmoffice/document/model",
   "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
   "wasmoffice/layout/text",
 }
 
@@ -37,12 +38,34 @@ pub fn DocxLayoutDoc::from_document_state(@model.DocumentState, section~ : Secti
 pub fn DocxLayoutDoc::from_layout_snapshot(@model.DocumentState, @model.DocLayoutSnapshot, default_style~ : @text.TextStyle) -> Self raise @base.CoreError
 pub fn DocxLayoutDoc::with_updated_block(Self, Int32, LayoutBlock, UInt64) -> Self raise @base.CoreError
 
+#derive(Eq, @debug.Debug)
+pub(all) struct DocxPageViewSpec {
+  page_width : Double
+  page_height : Double
+  page_gap : Double
+}
+pub fn DocxPageViewSpec::default() -> Self
+pub fn DocxPageViewSpec::from_section(SectionLayoutSpec, page_gap? : Double) -> Self
+
 type DocxPaginator
 pub fn DocxPaginator::active_task_identity(Self) -> PaginationTaskIdentity?
 pub fn DocxPaginator::new() -> Self
 pub fn DocxPaginator::paginate_cold(Self, DocxLayoutDoc, @fonts.LayoutFontEnv, budget? : PaginationBudget) -> PaginationOutput raise @base.CoreError
 pub fn DocxPaginator::paginate_incremental(Self, DocxLayoutDoc, @fonts.LayoutFontEnv, DirtyHint, budget? : PaginationBudget) -> PaginationOutput raise @base.CoreError
 pub fn DocxPaginator::resume_pagination(Self, DocxLayoutDoc, @fonts.LayoutFontEnv, Int32, PageContinuationState, budget? : PaginationBudget, task_id? : UInt64?) -> PaginationOutput raise @base.CoreError
+
+pub struct DocxWindowProjector {
+  spec : DocxPageViewSpec
+  mut prev_window : @scene.WindowedScene?
+  mut generation : UInt64
+  mut last_visited_pages : Int32
+}
+pub fn DocxWindowProjector::current_generation(Self) -> UInt64
+pub fn DocxWindowProjector::last_visited_pages(Self) -> Int32
+pub fn DocxWindowProjector::new(spec? : DocxPageViewSpec) -> Self
+pub fn DocxWindowProjector::project_full_window(Self, PaginationOutput, @scene.ViewportSpec, doc_version~ : UInt64, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn DocxWindowProjector::project_window(Self, PaginationOutput, @scene.ViewportSpec, doc_version~ : UInt64, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn DocxWindowProjector::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FloatDef {

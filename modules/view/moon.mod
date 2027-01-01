@@ -17,4 +17,5 @@ import {
   "wasmoffice/document@0.0.6",
   "wasmoffice/fonts@0.0.6",
   "wasmoffice/layout@0.0.6",
+  "wasmoffice/spreadsheet@0.0.6",
 }

@@ -1,0 +1,394 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/layout/scene"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+}
+
+// Values
+pub const MAX_CHART_BARS : Int32 = 16384
+
+pub const MAX_DASHES : Int32 = 1024
+
+pub const MAX_GLYPHS : Int32 = 65536
+
+pub const MAX_IMAGE_ROW_ITEMS : Int32 = 4096
+
+pub const MAX_MASK_PRIMS : Int32 = 4096
+
+pub const MAX_NODE_RESOURCES : Int32 = 1024
+
+pub const MAX_OPS_PER_FRAME : Int32 = 65536
+
+pub const MAX_OVERLAYS : Int32 = 4096
+
+pub const MAX_PATH_SEGS : Int32 = 65536
+
+pub const MAX_REQUIRED_RESOURCES : Int32 = 65536
+
+pub const MAX_STOPS : Int32 = 4096
+
+pub const WOSC_HEADER_BYTES : Int32 = 44
+
+pub const WOSC_MAGIC : UInt32 = 0x43534F57
+
+pub const WOSC_VERSION : UInt32 = 2
+
+pub fn crc32_ieee(Bytes, Int32, Int32) -> UInt32
+
+pub fn decode_scene_frame(Bytes) -> Result[SceneFrame, String]
+
+pub fn diff_windowed_scene(WindowedScene, WindowedScene, doc_version~ : UInt64, base_generation~ : UInt64, target_generation~ : UInt64) -> SceneFrame
+
+pub fn draw_op_payload_bytes(DrawOp) -> Int32
+
+pub fn encode_scene_frame(SceneFrame) -> Result[Bytes, String]
+
+pub fn estimate_clip_bytes(ClipSpec) -> Int32
+
+pub fn estimate_node_bytes(DrawNode) -> Int32
+
+pub fn estimate_spatial_bytes() -> Int32
+
+pub fn estimate_style_bytes() -> Int32
+
+pub fn is_finite_double(Double) -> Bool
+
+pub fn is_finite_f32_double(Double) -> Bool
+
+pub fn measure_content_bytes(SceneFrame) -> Result[Int32, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ApplyOutcome {
+  Applied(generation~ : UInt64, doc_version~ : UInt64, wire_bytes~ : Int32, content_bytes~ : Int32, content_ops~ : Int32, overlay_only~ : Bool, resident_nodes~ : Int32, resident_resources~ : Int32, evicted_nodes~ : Int32)
+  NeedResync(expected_base~ : UInt64, got_base~ : UInt64)
+  WaitingForResource(missing~ : ReadOnlyArray[ResourceRef])
+  Rejected(reason~ : String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum BlendMode {
+  Normal
+  Multiply
+  Difference
+  Overlay
+  Darken
+  SoftLight
+  Color
+}
+pub fn BlendMode::from_u8(Byte) -> Self?
+pub fn BlendMode::to_u8(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChartBar {
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+  color : Rgba8
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClipSpec {
+  Rect(Double, Double, Double, Double)
+  Path(Bool, ReadOnlyArray[PathSeg])
+  GradientHalfPlane(Double, Double, Double, Double, Bool)
+}
+pub fn ClipSpec::is_finite(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawNode {
+  id : UInt64
+  region_id : UInt64
+  spatial_id : UInt32
+  clip_id : UInt32
+  style_id : UInt32
+  z_order : Int32
+  bounds : Rect
+  resource_refs : ReadOnlyArray[ResourceRef]
+  op : DrawOp
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrawOp {
+  FillRect(rect~ : Rect, color~ : Rgba8)
+  GradientRect(rect~ : Rect, x0~ : Double, y0~ : Double, x1~ : Double, y1~ : Double, has_clip_halfplane~ : Bool, stops~ : ReadOnlyArray[GradientStop])
+  RadialGradientRect(rect~ : Rect, cx0~ : Double, cy0~ : Double, r0~ : Double, cx1~ : Double, cy1~ : Double, r1~ : Double, stops~ : ReadOnlyArray[GradientStop])
+  PatternRect(rect~ : Rect, img_id~ : UInt64, img_ver~ : UInt64, tile_w~ : Double, tile_h~ : Double, sample_mode~ : SampleMode)
+  StrokeRect(rect~ : Rect, stroke_w~ : Double, color~ : Rgba8, raster_mode~ : RasterMode)
+  Glyphs(face_id~ : UInt64, face_ver~ : UInt64, font_size~ : Double, color~ : Rgba8, integer_snap~ : Bool, glyphs~ : ReadOnlyArray[GlyphPos])
+  Image(rect~ : Rect, img_id~ : UInt64, img_ver~ : UInt64, sample_mode~ : SampleMode)
+  Path(is_stroke~ : Bool, even_odd~ : Bool, stroke_w~ : Double, color~ : Rgba8, segs~ : ReadOnlyArray[PathSeg])
+  Transform(matrix~ : Mat2D)
+  ClipRect(rect~ : Rect)
+  Style(fill_alpha~ : Double, stroke_alpha~ : Double, blend_mode~ : BlendMode)
+  PixelCenters(enabled~ : Bool)
+  IntegerScreenGlyphs(enabled~ : Bool)
+  Restore
+  ClipPath(even_odd~ : Bool, segs~ : ReadOnlyArray[PathSeg])
+  Layer(opacity~ : Double, blend_mode~ : BlendMode, clip_bounds~ : Rect)
+  Mask(mask_kind~ : MaskKind, mask_bounds~ : Rect, prims~ : ReadOnlyArray[MaskPrim])
+  Tile(tile_id~ : UInt64, rect~ : Rect, rx~ : UInt32, ry~ : UInt32, color~ : Rgba8)
+  ChartTile(chart_id~ : UInt64, rect~ : Rect, bars~ : ReadOnlyArray[ChartBar])
+  OutlinedPath(stroke_w~ : Double, fill_color~ : Rgba8, stroke_color~ : Rgba8, even_odd~ : Bool, segs~ : ReadOnlyArray[PathSeg])
+  DashedPath(stroke_w~ : Double, color~ : Rgba8, dash_offset~ : Double, dashes~ : ReadOnlyArray[Double], segs~ : ReadOnlyArray[PathSeg])
+  RectangleDashedPath(rect~ : Rect, stroke_w~ : Double, color~ : Rgba8, dash_offset~ : Double, dashes~ : ReadOnlyArray[Double])
+  TextRule(x0~ : Double, y0~ : Double, x1~ : Double, y1~ : Double, thickness~ : Double, color~ : Rgba8, integer_snap~ : Bool)
+  ImageRow(x~ : Double, y~ : Double, item_w~ : Double, item_h~ : Double, gap~ : Double, images~ : ReadOnlyArray[(UInt64, UInt64)])
+  ImageFrame(x~ : Double, y~ : Double, w~ : Double, h~ : Double, border_w~ : Double, border_color~ : Rgba8, img_id~ : UInt64, img_ver~ : UInt64, sample_mode~ : SampleMode)
+  BitmapGlyph(rect~ : Rect, img_id~ : UInt64, img_ver~ : UInt64, color~ : Rgba8, integer_snap~ : Bool)
+}
+pub fn DrawOp::is_finite(Self) -> Bool
+pub fn DrawOp::opcode(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GlyphPos {
+  glyph_id : UInt32
+  x : Double
+  y : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GradientStop {
+  offset : Double
+  color : Rgba8
+}
+pub fn GradientStop::is_finite(Self) -> Bool
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum MaskKind {
+  Alpha
+  Luminosity
+}
+pub fn MaskKind::from_u8(Byte) -> Self?
+pub fn MaskKind::to_u8(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaskPrim {
+  Rect(Double, Double, Double, Double, Rgba8)
+  Radial(Double, Double, Double, Double, Double, Double, ReadOnlyArray[GradientStop])
+  Path(Bool, Rgba8, ReadOnlyArray[PathSeg])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mat2D {
+  a : Double
+  b : Double
+  c : Double
+  d : Double
+  e : Double
+  f : Double
+}
+pub fn Mat2D::identity() -> Self
+pub fn Mat2D::is_finite(Self) -> Bool
+pub fn Mat2D::multiply(Self, Self) -> Self
+pub fn Mat2D::scale(Double, Double) -> Self
+pub fn Mat2D::translate(Double, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OverlayItem {
+  kind : OverlayKind
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+  color : Rgba8
+}
+pub fn OverlayItem::is_finite(Self) -> Bool
+pub fn OverlayItem::transform_by_viewport(Self, ViewportSpec) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum OverlayKind {
+  Caret
+  Selection
+  DragGuide
+}
+pub fn OverlayKind::from_u8(Byte) -> Self?
+pub fn OverlayKind::to_u8(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PathSeg {
+  Move(Double, Double)
+  Line(Double, Double)
+  Cubic(Double, Double, Double, Double, Double, Double)
+  Close
+}
+pub fn PathSeg::is_finite(Self) -> Bool
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RasterMode {
+  Integer
+  Fractional
+  Coverage
+}
+pub fn RasterMode::from_u8(Byte) -> Self?
+pub fn RasterMode::to_u8(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rect {
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+}
+pub fn Rect::area(Self) -> Double
+pub fn Rect::intersects(Self, Self) -> Bool
+pub fn Rect::is_finite(Self) -> Bool
+pub fn Rect::union(Self, Self) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ResourceKind {
+  FontFace
+  GlyphOutline
+  Image
+}
+pub fn ResourceKind::from_u8(Byte) -> Self?
+pub fn ResourceKind::to_u8(Self) -> Byte
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct ResourceRef {
+  id : UInt64
+  version : UInt64
+  kind : ResourceKind
+}
+pub fn ResourceRef::from_base_id(@base.ResourceId, UInt64, ResourceKind) -> Self
+pub fn ResourceRef::new(UInt64, UInt64, ResourceKind) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rgba8 {
+  r : Byte
+  g : Byte
+  b : Byte
+  a : Byte
+}
+pub fn Rgba8::new(Byte, Byte, Byte, Byte) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SampleMode {
+  Auto
+  Nearest
+  Linear
+}
+pub fn SampleMode::from_u8(Byte) -> Self?
+pub fn SampleMode::to_u8(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SceneDeltaOp {
+  SetViewport(ViewportSpec)
+  UpsertSpatial(spatial_id~ : UInt32, matrix~ : Mat2D)
+  RemoveSpatial(spatial_id~ : UInt32)
+  UpsertClip(clip_id~ : UInt32, clip~ : ClipSpec)
+  RemoveClip(clip_id~ : UInt32)
+  UpsertStyle(style_id~ : UInt32, style~ : StyleSpec)
+  RemoveStyle(style_id~ : UInt32)
+  InsertNode(DrawNode)
+  UpdateNode(DrawNode)
+  RemoveNode(node_id~ : UInt64)
+  EvictRegion(region_id~ : UInt64)
+  UpdateOverlay(ReadOnlyArray[OverlayItem])
+}
+pub fn SceneDeltaOp::is_overlay(Self) -> Bool
+pub fn SceneDeltaOp::tag(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SceneFrame {
+  Reset(generation~ : UInt64, doc_version~ : UInt64, required_resources~ : ReadOnlyArray[ResourceRef], ops~ : ReadOnlyArray[SceneDeltaOp])
+  Delta(base_generation~ : UInt64, target_generation~ : UInt64, doc_version~ : UInt64, required_resources~ : ReadOnlyArray[ResourceRef], ops~ : ReadOnlyArray[SceneDeltaOp])
+}
+pub fn SceneFrame::base_generation(Self) -> UInt64
+pub fn SceneFrame::doc_version(Self) -> UInt64
+pub fn SceneFrame::ops(Self) -> ReadOnlyArray[SceneDeltaOp]
+pub fn SceneFrame::required_resources(Self) -> ReadOnlyArray[ResourceRef]
+pub fn SceneFrame::target_generation(Self) -> UInt64
+
+pub struct ScenePlayer {
+  budget : WindowBudget
+  mut has_frame : Bool
+  mut viewport : ViewportSpec
+  mut spatials : Map[UInt32, Mat2D]
+  mut clips : Map[UInt32, ClipSpec]
+  mut styles : Map[UInt32, StyleSpec]
+  mut nodes : Map[UInt64, DrawNode]
+  mut overlays : ReadOnlyArray[OverlayItem]
+  resources : Map[ResourceRef, Bool]
+  mut presented_generation : UInt64
+  mut presented_doc_version : UInt64
+  mut total_evicted_nodes : Int32
+  mut total_evicted_regions : Int32
+}
+pub fn ScenePlayer::apply_scene_frame(Self, SceneFrame) -> ApplyOutcome
+pub fn ScenePlayer::apply_wosc_bytes(Self, Bytes) -> ApplyOutcome
+pub fn ScenePlayer::new(budget? : WindowBudget) -> Self
+pub fn ScenePlayer::overlays(Self) -> ReadOnlyArray[OverlayItem]
+pub fn ScenePlayer::presented_doc_version(Self) -> UInt64
+pub fn ScenePlayer::presented_generation(Self) -> UInt64
+pub fn ScenePlayer::register_resource(Self, ResourceRef) -> Unit
+pub fn ScenePlayer::resident_node_count(Self) -> Int32
+pub fn ScenePlayer::resident_resource_count(Self) -> Int32
+pub fn ScenePlayer::snapshot_nodes_sorted(Self) -> ReadOnlyArray[DrawNode]
+pub fn ScenePlayer::snapshot_window(Self) -> WindowedScene
+pub fn ScenePlayer::total_evicted_nodes(Self) -> Int32
+pub fn ScenePlayer::total_evicted_regions(Self) -> Int32
+pub fn ScenePlayer::unregister_resource(Self, UInt64, ResourceKind) -> Unit
+pub fn ScenePlayer::unregister_resource_ref(Self, ResourceRef) -> Unit
+pub fn ScenePlayer::viewport(Self) -> ViewportSpec
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StyleSpec {
+  fill_alpha : Double
+  stroke_alpha : Double
+  blend_mode : BlendMode
+  line_width : Double
+  miter_limit : Double
+  cap : Byte
+  join : Byte
+}
+pub fn StyleSpec::is_finite(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewportSpec {
+  scroll_x : Double
+  scroll_y : Double
+  width : Double
+  height : Double
+  zoom : Double
+  prefetch_margin : Double
+}
+pub fn ViewportSpec::document_to_screen_rect(Self, Rect) -> Rect
+pub fn ViewportSpec::is_finite(Self) -> Bool
+pub fn ViewportSpec::is_valid(Self) -> Bool
+pub fn ViewportSpec::prefetch_rect(Self) -> Rect
+pub fn ViewportSpec::to_spatial_matrix(Self) -> Mat2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WindowBudget {
+  max_resident_nodes : Int32
+  max_resident_resources : Int32
+  max_resident_bytes : Int32
+  max_ops_per_frame : Int32
+}
+pub fn WindowBudget::default() -> Self
+
+#derive(@debug.Debug)
+pub struct WindowedScene {
+  viewport : ViewportSpec
+  spatials : Map[UInt32, Mat2D]
+  clips : Map[UInt32, ClipSpec]
+  styles : Map[UInt32, StyleSpec]
+  nodes : Map[UInt64, DrawNode]
+  overlays : ReadOnlyArray[OverlayItem]
+  required_resources : ReadOnlyArray[ResourceRef]
+  estimated_bytes : Int32
+}
+pub fn WindowedScene::empty(ViewportSpec) -> Self
+pub fn WindowedScene::new(ViewportSpec, Map[UInt32, Mat2D], Map[UInt32, ClipSpec], Map[UInt32, StyleSpec], Map[UInt64, DrawNode], ReadOnlyArray[OverlayItem]) -> Self
+pub fn WindowedScene::nodes_sorted(Self) -> ReadOnlyArray[DrawNode]
+pub fn WindowedScene::to_reset_frame(Self, generation~ : UInt64, doc_version~ : UInt64) -> SceneFrame
+
+// Type aliases
+
+// Traits

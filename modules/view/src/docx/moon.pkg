@@ -4,6 +4,7 @@ import {
   "wasmoffice/document/model",
   "wasmoffice/fonts",
   "wasmoffice/layout/text",
+  "wasmoffice/layout/scene",
 }
 
 import {

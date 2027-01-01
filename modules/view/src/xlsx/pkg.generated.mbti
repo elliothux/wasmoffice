@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/view/xlsx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
+  "wasmoffice/spreadsheet/formula",
+  "wasmoffice/spreadsheet/store",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct SheetSelection {
+  active : @store.CellCoord
+  range_start : @store.CellCoord
+  range_end : @store.CellCoord
+}
+pub fn SheetSelection::range(@store.CellCoord, @store.CellCoord, active? : @store.CellCoord) -> Self
+pub fn SheetSelection::single(@store.CellCoord) -> Self
+pub fn SheetSelection::to_overlays(Self, SheetViewSpec) -> ReadOnlyArray[@scene.OverlayItem]
+pub fn SheetSelection::to_overlays_for_viewport(Self, SheetViewSpec, @scene.ViewportSpec) -> ReadOnlyArray[@scene.OverlayItem]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SheetViewSpec {
+  default_row_height : Double
+  default_col_width : Double
+  max_rows : Int32
+  max_cols : Int32
+  region_rows : Int32
+  region_cols : Int32
+  text_style : @text.TextStyle
+}
+pub fn SheetViewSpec::default() -> Self
+
+pub struct XlsxWindowProjector {
+  spec : SheetViewSpec
+  mut prev_window : @scene.WindowedScene?
+  mut generation : UInt64
+  mut last_visited_cells : Int32
+  mut last_visited_tiles : Int32
+  mut last_visible_rows : (Int32, Int32)
+  mut last_visible_cols : (Int32, Int32)
+}
+pub fn XlsxWindowProjector::current_generation(Self) -> UInt64
+pub fn XlsxWindowProjector::last_visible_cols(Self) -> (Int32, Int32)
+pub fn XlsxWindowProjector::last_visible_rows(Self) -> (Int32, Int32)
+pub fn XlsxWindowProjector::last_visited_cells(Self) -> Int32
+pub fn XlsxWindowProjector::last_visited_tiles(Self) -> Int32
+pub fn XlsxWindowProjector::new(spec? : SheetViewSpec) -> Self
+pub fn XlsxWindowProjector::project_full_window(Self, @store.SheetState, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn XlsxWindowProjector::project_grid_full_window(Self, @store.SheetGrid, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, sheet_name? : String, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn XlsxWindowProjector::project_grid_window(Self, @store.SheetGrid, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, sheet_name? : String, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn XlsxWindowProjector::project_window(Self, @store.SheetState, @scene.ViewportSpec, @fonts.LayoutFontEnv, doc_version~ : UInt64, calc? : @formula.CalcWorkbook?, overlays? : ReadOnlyArray[@scene.OverlayItem], budget? : @scene.WindowBudget) -> Result[@scene.SceneFrame, String]
+pub fn XlsxWindowProjector::reset(Self) -> Unit
+
+// Type aliases
+
+// Traits

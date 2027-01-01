@@ -1,0 +1,56 @@
+[package]
+name = "wasmoffice-raster"
+version = "0.1.0"
+edition = "2024"
+autobins = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "wasmoffice-raster-cli"
+path = "src/bin/wasmoffice-raster-cli.rs"
+
+[features]
+default = ["cpu"]
+cpu = []
+gpu = ["dep:vello_gpu"]
+webgpu = ["gpu", "vello_gpu/wgpu", "dep:wgpu", "wgpu/webgpu"]
+wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:web-sys"]
+
+[dependencies]
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+vello_common = { version = "0.5.0", default-features = false, features = ["std"] }
+vello_cpu = { version = "0.5.0", default-features = false, features = ["std", "u8_pipeline"] }
+vello_gpu = { version = "0.5.0", optional = true, default-features = false, features = ["webgl", "std", "full_image_support"] }
+wgpu = { version = "30.0.2", optional = true, default-features = false, features = ["std", "wgsl"] }
+wasm-bindgen = { version = "=0.2.129", optional = true }
+js-sys = { version = "0.3", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+    "HtmlCanvasElement",
+    "OffscreenCanvas",
+    "CanvasRenderingContext2d",
+    "ImageData",
+    "WebGl2RenderingContext",
+    "WebGlTexture",
+    "WebGlFramebuffer",
+    "WebGlRenderbuffer",
+    "WebGlProgram",
+    "WebGlShader",
+    "WebGlBuffer",
+    "WebGlUniformLocation",
+    "WebGlVertexArrayObject",
+] }
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+    "-O",
+    "--enable-bulk-memory-opt",
+    "--enable-nontrapping-float-to-int",
+    "--enable-sign-ext",
+    "--enable-mutable-globals",
+    "--enable-reference-types",
+    "--enable-multivalue",
+]
