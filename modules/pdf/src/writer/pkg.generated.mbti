@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/pdf/writer"
+
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/pdf/model",
+}
+
+// Values
+pub fn patch_page_dict_rotate(Bytes, @model.PdfObjRef, Int32) -> Bytes raise @model.PdfError
+
+pub fn write_incremental_pdf(@model.PdfIncrementalSource, @model.PdfState, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError
+
+pub fn write_incremental_suffix(@model.PdfIncrementalSource, @model.PdfState, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

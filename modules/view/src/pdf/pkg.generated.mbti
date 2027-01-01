@@ -1,0 +1,142 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/view/pdf"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/pdf/model",
+  "wasmoffice/pdf/reader",
+}
+
+// Values
+pub fn concat_content_streams(Array[Bytes]) -> Bytes
+
+pub fn make_pdf_node_id(UInt64, Int32, UInt64) -> Result[UInt64, String]
+
+pub fn page_viewport_transform(@model.PdfRect, Int32) -> (Double, Double, @scene.Mat2D)
+
+pub fn pdf_image_id(@model.PdfObjRef) -> UInt64
+
+pub fn pdf_preview_status(ReadOnlyArray[PdfPreviewDiagnostic]) -> PdfPreviewStatus
+
+pub fn project_pdf_page_cold(@reader.PdfContainer, @model.PdfState, Int32, @fonts.LayoutFontEnv, doc_version? : UInt64, viewport? : @scene.ViewportSpec, budget? : PdfPreviewBudget) -> Result[PdfPagePreviewResult, String]
+
+pub fn tokenize_content_stream(Bytes, max_tokens? : Int32) -> (Array[ContentToken], Array[PdfPreviewDiagnostic])
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ContentToken {
+  Int(Int64)
+  Real(Double)
+  Bool(Bool)
+  Null
+  Name(String)
+  Str(Bytes)
+  Array(ReadOnlyArray[ContentToken])
+  Dict(Array[(String, ContentToken)])
+  Op(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfDecodedImage {
+  img_id : UInt64
+  img_ver : UInt64
+  obj_ref : @model.PdfObjRef
+  width : Int32
+  height : Int32
+  rgba : Bytes
+}
+
+#derive(@debug.Debug)
+pub(all) struct PdfPagePreviewResult {
+  page_index : Int32
+  page_id : @base.NodeId
+  page_width : Double
+  page_height : Double
+  rotation : Int32
+  status : PdfPreviewStatus
+  diagnostics : ReadOnlyArray[PdfPreviewDiagnostic]
+  scene_delta : @scene.SceneFrame
+  images : ReadOnlyArray[PdfDecodedImage]
+  referenced_resources : ReadOnlyArray[@model.PdfObjRef]
+  metrics : PdfPreviewMetrics
+  was_incremental : Bool
+}
+
+pub struct PdfPageProjector {
+  cache : PdfResourceCache
+  // private fields
+}
+pub fn PdfPageProjector::close(Self) -> Unit
+pub fn PdfPageProjector::evict_offscreen_pages(Self) -> Unit
+pub fn PdfPageProjector::metrics(Self) -> PdfPreviewMetrics
+pub fn PdfPageProjector::new(budget? : PdfPreviewBudget) -> Self
+pub fn PdfPageProjector::project_page(Self, @reader.PdfContainer, @model.PdfState, Int32, @fonts.LayoutFontEnv, doc_version? : UInt64, state_identity? : @transaction.StateIdentity, viewport? : @scene.ViewportSpec) -> Result[PdfPagePreviewResult, String]
+pub fn PdfPageProjector::resource_refcount(Self, @model.PdfObjRef) -> Int32
+pub fn PdfPageProjector::set_visible_pages(Self, ReadOnlyArray[Int32]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfPreviewBudget {
+  max_image_pixels : Int64
+  max_resource_bytes : Int64
+  max_stream_bytes : Int32
+  max_form_depth : Int32
+  max_ops_per_page : Int32
+}
+pub fn PdfPreviewBudget::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfPreviewDiagnostic {
+  UnsupportedDecoder(obj_ref~ : @model.PdfObjRef, filter~ : String)
+  MissingFont(font_name~ : String)
+  PixelBudgetExceeded(obj_ref~ : @model.PdfObjRef, required_pixels~ : Int64, max_pixels~ : Int64)
+  UnsupportedColorSpace(color_space~ : String, context~ : String)
+  MalformedContentStream(detail~ : String)
+  UnsupportedOperator(op~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PdfPreviewMetrics {
+  mut parsed_pages_count : Int32
+  mut decoded_content_streams : Int32
+  mut decoded_image_streams : Int32
+  mut active_resource_count : Int32
+  mut active_resource_bytes : Int64
+  mut peak_resource_bytes : Int64
+  mut evicted_resource_count : Int32
+}
+pub fn PdfPreviewMetrics::new() -> Self
+pub fn PdfPreviewMetrics::snapshot(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfPreviewStatus {
+  Complete
+  PartialWithDiagnostics
+}
+
+pub struct PdfResourceCache {
+  budget : PdfPreviewBudget
+  metrics : PdfPreviewMetrics
+  // private fields
+}
+pub fn PdfResourceCache::budget(Self) -> PdfPreviewBudget
+pub fn PdfResourceCache::close(Self) -> Unit
+pub fn PdfResourceCache::evict_unreferenced(Self) -> Unit
+pub fn PdfResourceCache::get_or_decode_form(Self, @reader.PdfContainer, @model.PdfObjRef, Int32, Array[PdfPreviewDiagnostic]) -> (Array[(String, @model.PdfValue)], Bytes)?
+pub fn PdfResourceCache::get_or_decode_image(Self, @reader.PdfContainer, @model.PdfObjRef, Int32, Array[PdfPreviewDiagnostic], resources? : @model.PdfValue) -> PdfDecodedImage?
+pub fn PdfResourceCache::metrics(Self) -> PdfPreviewMetrics
+pub fn PdfResourceCache::new(budget? : PdfPreviewBudget) -> Self
+pub fn PdfResourceCache::refcount_of(Self, @model.PdfObjRef) -> Int32
+pub fn PdfResourceCache::release_page(Self, Int32) -> Unit
+pub fn PdfResourceCache::retain_for_page(Self, Int32, @model.PdfObjRef) -> Unit
+pub fn PdfResourceCache::set_page_resources(Self, Int32, ReadOnlyArray[@model.PdfObjRef]) -> Unit
+pub fn PdfResourceCache::set_visible_pages(Self, ReadOnlyArray[Int32]) -> Unit
+
+// Type aliases
+
+// Traits

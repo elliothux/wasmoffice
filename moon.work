@@ -4,6 +4,7 @@ members = [
   "modules/document",
   "modules/spreadsheet",
   "modules/presentation",
+  "modules/pdf",
   "modules/fonts",
   "modules/layout",
   "modules/view",

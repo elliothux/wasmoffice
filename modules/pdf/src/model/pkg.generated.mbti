@@ -1,0 +1,211 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/pdf/model"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/core/sequence",
+}
+
+// Values
+pub fn check_pdf_cancel(@base.CancellationToken) -> Unit raise PdfError
+
+pub fn core_error_to_pdf(@base.CoreError) -> PdfError
+
+pub fn dict_entries_get(Array[(String, PdfValue)], String) -> PdfValue?
+
+pub fn is_pdf_delim(Byte) -> Bool
+
+pub fn is_pdf_ws(Byte) -> Bool
+
+pub fn normalize_rotation(Int32) -> Int32 raise PdfError
+
+pub fn pdf_error_to_core(PdfError) -> @base.CoreError
+
+pub fn pdf_hex_nibble(Byte) -> Int32?
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PdfError {
+  InvalidHeader(reason~ : String)
+  InvalidSyntax(reason~ : String, offset~ : Int32)
+  InvalidXref(reason~ : String)
+  InvalidObject(obj_num~ : Int32, gen_num~ : Int32, reason~ : String)
+  UnsupportedFilter(name~ : String)
+  UnsupportedConstruct(reason~ : String)
+  PermissionDenied(detail~ : String)
+  InvalidTarget(reason~ : String)
+  VersionMismatch(expected~ : UInt64, actual~ : UInt64)
+  StaleSnapshot(reason~ : String)
+  BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
+  Cancelled(reason~ : String)
+  ReplayMismatch(reason~ : String)
+}
+pub fn PdfError::message(Self) -> String
+
+// Types and methods
+pub(all) struct PdfIncrementalSource {
+  original_bytes : Bytes
+  trailer : PdfTrailerMeta
+  security : PdfSecurityInfo
+  source_version : @base.VersionId
+  resolve_raw_dict : (PdfObjRef) -> PdfRawDictResult
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfLimits {
+  max_objects : Int32
+  max_tree_depth : Int32
+  max_stream_bytes : Int32
+  max_header_scan : Int32
+  max_xref_sections : Int32
+  max_objstm_objects : Int32
+}
+pub fn PdfLimits::default() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct PdfObjRef {
+  obj_num : Int32
+  gen_num : Int32
+}
+pub fn PdfObjRef::new(Int32, Int32) -> Self raise PdfError
+pub fn PdfObjRef::to_pdf_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct PdfOpenMetrics {
+  mut bytes_read : Int32
+  mut parsed_objects_count : Int32
+  mut decoded_content_streams : Int32
+  mut decoded_image_streams : Int32
+  mut xref_sections_parsed : Int32
+}
+pub fn PdfOpenMetrics::add_bytes_read(Self, Int32) -> Unit
+pub fn PdfOpenMetrics::inc_decoded_content_streams(Self) -> Unit
+pub fn PdfOpenMetrics::inc_decoded_image_streams(Self) -> Unit
+pub fn PdfOpenMetrics::inc_parsed_objects(Self) -> Unit
+pub fn PdfOpenMetrics::inc_xref_sections_parsed(Self) -> Unit
+pub fn PdfOpenMetrics::new() -> Self
+pub fn PdfOpenMetrics::snapshot(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfPageMeta {
+  page_id : @base.NodeId
+  page_index : Int32
+  obj_ref : PdfObjRef
+  parent_ref : PdfObjRef?
+  media_box : PdfRect
+  crop_box : PdfRect?
+  inherited_rotate : Int32
+  explicit_rotate : Int32?
+  effective_rotate : Int32
+  resources_ref : PdfObjRef?
+}
+pub fn PdfPageMeta::with_effective_rotate(Self, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfPageSlot {
+  meta : PdfPageMeta
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfRawDictResult {
+  Found(Bytes)
+  Missing
+  Corrupt(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfRect {
+  llx : Double
+  lly : Double
+  urx : Double
+  ury : Double
+}
+pub fn PdfRect::height(Self) -> Double
+pub fn PdfRect::normalized(Self) -> Self
+pub fn PdfRect::width(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfSaveMetrics {
+  original_bytes_len : Int32
+  appended_suffix_len : Int32
+  output_bytes_len : Int32
+  rewritten_objects : Int32
+  prefix_preserved : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfSecurityInfo {
+  is_encrypted : Bool
+  encryption_detail : String?
+  has_signatures : Bool
+  signature_count : Int32
+  doc_mdp_perm : Int32?
+  can_modify_pages : Bool
+}
+pub fn PdfSecurityInfo::unrestricted() -> Self
+
+pub struct PdfState {
+  pages : @sequence.PersistentSeq[PdfPageSlot]
+  dirty_rotations : @sequence.Hamt[Int32]
+  security : PdfSecurityInfo
+  source_version : @base.VersionId
+  doc_id : UInt64
+}
+pub fn PdfState::dirty_pages(Self) -> Array[(PdfPageMeta, Int32)]
+pub fn PdfState::dirty_rotation_entries(Self) -> Array[(UInt64, Int32)]
+pub fn PdfState::doc_id(Self) -> UInt64
+pub fn PdfState::new(Array[PdfPageMeta], security? : PdfSecurityInfo, source_version? : @base.VersionId, doc_id? : UInt64) -> Self raise PdfError
+pub fn PdfState::page_at(Self, Int32) -> PdfPageMeta?
+pub fn PdfState::page_by_id(Self, @base.NodeId) -> PdfPageMeta?
+pub fn PdfState::page_count(Self) -> Int32
+pub fn PdfState::page_index_by_id(Self, @base.NodeId) -> Int32?
+pub fn PdfState::security(Self) -> PdfSecurityInfo
+pub fn PdfState::source_version(Self) -> @base.VersionId
+pub fn PdfState::with_page_rotation(Self, @base.NodeId, Int32) -> Self raise PdfError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfTrailerMeta {
+  root_ref : PdfObjRef
+  info_ref : PdfObjRef?
+  id_raw : Bytes?
+  size : Int32
+  last_startxref : Int32
+  xref_style : PdfXrefStyle
+  is_hybrid : Bool
+  pdf_offset : Int32
+  header_version : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfValue {
+  Null
+  Bool(Bool)
+  Int(Int64)
+  Real(Double)
+  Str(Bytes)
+  Name(String)
+  Array(ReadOnlyArray[PdfValue])
+  Dict(Array[(String, PdfValue)])
+  Stream(dict~ : Array[(String, PdfValue)], raw_bytes~ : Bytes, byte_start~ : Int32, byte_len~ : Int32)
+  Ref(PdfObjRef)
+}
+pub fn PdfValue::as_array(Self) -> ReadOnlyArray[Self]?
+pub fn PdfValue::as_dict(Self) -> Array[(String, Self)]?
+pub fn PdfValue::as_int(Self) -> Int64?
+pub fn PdfValue::as_name(Self) -> String?
+pub fn PdfValue::as_number(Self) -> Double?
+pub fn PdfValue::as_rect(Self) -> PdfRect?
+pub fn PdfValue::as_ref(Self) -> PdfObjRef?
+pub fn PdfValue::as_str_bytes(Self) -> Bytes?
+pub fn PdfValue::dict_get(Self, String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfXrefStyle {
+  ClassicTable
+  XRefStream
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/pdf/reader"
+
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/pdf/model",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PdfContainer
+pub fn PdfContainer::clear_caches(Self) -> Unit
+pub fn PdfContainer::decode_stream(Self, @model.PdfValue, max_bytes? : Int32, is_content? : Bool, is_image? : Bool, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
+pub fn PdfContainer::doc_id(Self) -> UInt64
+pub fn PdfContainer::metrics(Self) -> @model.PdfOpenMetrics
+pub fn PdfContainer::open_bytes(Bytes, limits? : @model.PdfLimits, cancel? : @base.CancellationToken, source_version? : @base.VersionId, doc_id? : UInt64) -> Self raise @model.PdfError
+pub fn PdfContainer::pages(Self) -> ReadOnlyArray[@model.PdfPageMeta]
+pub fn PdfContainer::resolve_object(Self, @model.PdfObjRef, cancel? : @base.CancellationToken) -> @model.PdfValue raise @model.PdfError
+pub fn PdfContainer::resolve_raw_dict(Self, @model.PdfObjRef) -> @model.PdfRawDictResult
+pub fn PdfContainer::resolve_value(Self, @model.PdfValue, cancel? : @base.CancellationToken) -> @model.PdfValue raise @model.PdfError
+pub fn PdfContainer::security(Self) -> @model.PdfSecurityInfo
+pub fn PdfContainer::source_bytes(Self) -> Bytes
+pub fn PdfContainer::source_version(Self) -> @base.VersionId
+pub fn PdfContainer::to_incremental_source(Self) -> @model.PdfIncrementalSource
+pub fn PdfContainer::to_initial_state(Self) -> @model.PdfState raise @model.PdfError
+pub fn PdfContainer::trailer(Self) -> @model.PdfTrailerMeta
+
+// Type aliases
+
+// Traits

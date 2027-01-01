@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/pdf"
+
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/pdf/edit",
+  "wasmoffice/pdf/model",
+  "wasmoffice/sdk/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PdfSdkSession
+pub fn PdfSdkSession::abort_save(Self, UInt64) -> Bool
+pub fn PdfSdkSession::apply_batch(Self, ReadOnlyArray[@edit.PdfOp], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
+pub fn PdfSdkSession::baseline_identity(Self) -> @transaction.StateIdentity raise @model.PdfError
+pub fn PdfSdkSession::baseline_state(Self) -> @model.PdfState raise @model.PdfError
+pub fn PdfSdkSession::begin_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @model.PdfError
+pub fn PdfSdkSession::can_redo(Self) -> Bool
+pub fn PdfSdkSession::can_undo(Self) -> Bool
+pub fn PdfSdkSession::close(Self) -> Unit
+pub fn PdfSdkSession::confirm_save(Self, @common.SaveReceipt) -> @common.AckResult raise @model.PdfError
+pub fn PdfSdkSession::content_revision(Self) -> @base.ContentRevision raise @model.PdfError
+pub fn PdfSdkSession::decode_stream(Self, @model.PdfValue, max_bytes? : Int32, is_content? : Bool, is_image? : Bool, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
+pub fn PdfSdkSession::doc_id(Self) -> @base.DocumentId
+pub fn PdfSdkSession::export_tx_log(Self) -> @transaction.DomainTxLog[@edit.PdfOp] raise @model.PdfError
+pub fn PdfSdkSession::is_closed(Self) -> Bool
+pub fn PdfSdkSession::is_dirty(Self) -> Bool
+pub fn PdfSdkSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, primary_target_id? : String, limits? : @model.PdfLimits, cancel? : @base.CancellationToken) -> Self raise @model.PdfError
+pub fn PdfSdkSession::open_metrics(Self) -> @model.PdfOpenMetrics
+pub fn PdfSdkSession::page_at(Self, Int32) -> @model.PdfPageMeta? raise @model.PdfError
+pub fn PdfSdkSession::page_by_id(Self, @base.NodeId) -> @model.PdfPageMeta? raise @model.PdfError
+pub fn PdfSdkSession::page_count(Self) -> Int32 raise @model.PdfError
+pub fn PdfSdkSession::page_index_by_id(Self, @base.NodeId) -> Int32? raise @model.PdfError
+pub fn PdfSdkSession::redo(Self) -> Bool raise @model.PdfError
+pub fn PdfSdkSession::resolve_object(Self, @model.PdfObjRef, cancel? : @base.CancellationToken) -> @model.PdfValue raise @model.PdfError
+pub fn PdfSdkSession::rotate_page(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
+pub fn PdfSdkSession::rotate_page_by(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
+pub fn PdfSdkSession::save_incremental_bytes(Self, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
+pub fn PdfSdkSession::save_incremental_suffix(Self, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
+pub fn PdfSdkSession::save_metrics(Self) -> @model.PdfSaveMetrics?
+pub fn PdfSdkSession::security(Self) -> @model.PdfSecurityInfo
+pub fn PdfSdkSession::source_id(Self) -> String
+pub fn PdfSdkSession::source_version(Self) -> @base.VersionId
+pub fn PdfSdkSession::state_snapshot(Self) -> @transaction.DomainSnapshot[@model.PdfState] raise @model.PdfError
+pub fn PdfSdkSession::trailer(Self) -> @model.PdfTrailerMeta
+pub fn PdfSdkSession::undo(Self) -> Bool raise @model.PdfError
+pub fn PdfSdkSession::version_id(Self) -> @base.VersionId raise @model.PdfError
+
+// Type aliases
+
+// Traits

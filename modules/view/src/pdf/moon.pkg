@@ -1,0 +1,14 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/core/transaction",
+  "wasmoffice/pdf/model" @pdf_model,
+  "wasmoffice/pdf/reader" @pdf_reader,
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
+  "wasmoffice/fonts",
+}
+
+import {
+  "wasmoffice/pdf/edit" @pdf_edit,
+  "wasmoffice/pdf/writer" @pdf_writer,
+} for "test"
