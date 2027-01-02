@@ -1,5 +1,98 @@
 ///|
-/// Surgical `<mergeCells>` patching and disjoint-union structural region iteration.
+/// Surgical `<mergeCells>` patching, cell formula XML dispatch, and disjoint-union structural region iteration.
+
+///|
+fn format_cell_xml_dispatch(
+  prefix : String,
+  record : @store.CellRecord,
+  planned_sst_index : Map[String, Int32],
+  formula_states : Map[@store.CellCoord, FormulaSaveState]?,
+  raw_f_xml_opt : String?,
+  xmlns_attr~ : String = "",
+  extra_attrs~ : String = "",
+  preserved_children~ : String = "",
+) -> String raise @base.CoreError {
+  match formula_states {
+    Some(fmap) =>
+      match fmap.get(record.coord) {
+        Some(fstate) =>
+          return format_cell_xml_with_formula(
+            prefix,
+            record,
+            fstate,
+            raw_f_xml_opt,
+            xmlns_attr~,
+            extra_attrs~,
+            preserved_children~,
+          )
+        None => ()
+      }
+    None =>
+      if record.formula is Some(fc) {
+        let fstate = if record.value is Empty {
+          FormulaSaveState::OmitCache(
+            formula_expr=Some(fc.expr),
+            array_ref=fc.array_ref,
+          )
+        } else {
+          FormulaSaveState::Cached(
+            value=record.value,
+            formula_expr=Some(fc.expr),
+            array_ref=fc.array_ref,
+          )
+        }
+        return format_cell_xml_with_formula(
+          prefix,
+          record,
+          fstate,
+          if fc.raw_f_xml.is_empty() {
+            None
+          } else {
+            raw_f_xml_opt
+          },
+          xmlns_attr~,
+          extra_attrs~,
+          preserved_children~,
+        )
+      }
+  }
+  format_cell_xml(
+    prefix,
+    record,
+    planned_sst_index,
+    xmlns_attr~,
+    extra_attrs~,
+    preserved_children~,
+  )
+}
+
+///|
+fn has_formula_save_state(
+  formula_states : Map[@store.CellCoord, FormulaSaveState]?,
+  coord : @store.CellCoord,
+) -> Bool {
+  match formula_states {
+    Some(fmap) => fmap.contains(coord)
+    None => false
+  }
+}
+
+///|
+fn find_raw_f_xml(
+  doc : @xml.XmlDocument,
+  cnode : @xml.XmlNode,
+  supported : Array[String],
+) -> String? raise @base.CoreError {
+  match find_effective_child(doc, cnode.id, "f", supported) {
+    Some(fid) => Some(doc.raw_slice(fid).to_owned())
+    None => None
+  }
+}
+
+///|
+fn is_removed_empty_cell(record : @store.CellRecord) -> Bool {
+  record.value is Empty && record.style_index is None
+}
 
 ///|
 fn is_after_merge_cells_element(

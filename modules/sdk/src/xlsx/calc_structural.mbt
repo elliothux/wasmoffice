@@ -13,6 +13,13 @@ fn XlsxSession::apply_structural_edit(
   cancel : @base.CancellationToken?,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
+  if cancel is Some(tok) {
+    tok.check()
+  }
+  permissions.require(
+    @base.Permission::EditContent,
+    detail="workbook structural edit requires EditContent permission",
+  )
   self.prepare_for_edit(sheet_name)
   let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -219,6 +226,13 @@ pub fn XlsxSession::move_cols(
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
+  if cancel is Some(tok) {
+    tok.check()
+  }
+  permissions.require(
+    @base.Permission::EditContent,
+    detail="workbook structural edit requires EditContent permission",
+  )
   self.prepare_for_edit(sheet_name)
   let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name

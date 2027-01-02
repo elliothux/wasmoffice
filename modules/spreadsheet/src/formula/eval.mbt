@@ -124,9 +124,11 @@ pub fn CalcWorkbook::set_formula(
 ) -> Result[Unit, String] {
   let trimmed = formula_text.trim().to_owned()
   let raw = if trimmed.has_prefix("=") { trimmed } else { "=" + trimmed }
+  let sid = self.ensure_sheet(sheet)
+  let canon_sheet = self.sheet_name_of(sid)
   let (ast, parse_ok, capability) = match parse_formula(raw) {
     Ok(e) => {
-      let cap = classify_formula(raw)
+      let cap = self.classify_formula_ast(sid, e)
       (e, true, cap)
     }
     Err(msg) =>
@@ -138,8 +140,6 @@ pub fn CalcWorkbook::set_formula(
   }
   let preserve_external = !(capability is Computable) &&
     (is_initial_from_file || initial_cached_value is Some(_))
-  let sid = self.ensure_sheet(sheet)
-  let canon_sheet = self.sheet_name_of(sid)
   let key = CellKey::{ sheet_id: sid, row: coord.row, col: coord.col, }
   let item = (canon_sheet, coord)
   let rev = self.next_rev()
@@ -253,13 +253,13 @@ pub fn CalcWorkbook::set_shared_formula(
     Ok(t) => t
     Err(msg) => return Err(msg)
   }
-  let capability = classify_formula(template.raw_master)
   let lo_r = r1.min(r2)
   let hi_r = r1.max(r2)
   let lo_c = c1.min(c2)
   let hi_c = c1.max(c2)
   let sid = self.ensure_sheet(sheet)
   let canon_sheet = self.sheet_name_of(sid)
+  let capability = self.classify_formula_ast(sid, template.ast)
   let gid = self.next_group_id
   self.next_group_id += 1
   let master_coord = make_coord(lo_r, lo_c)
@@ -469,7 +469,13 @@ fn CalcWorkbook::apply_axis_transform(
 ///|
 fn shift_instantiated_ast(expr : Expr, dr : Int32, dc : Int32) -> (Expr, Bool) {
   match expr {
-    EmptyArg | Number(_) | Text(_) | Bool(_) | Error(_) => (expr, false)
+    EmptyArg
+    | Number(_)
+    | Text(_)
+    | Bool(_)
+    | Error(_)
+    | StructuredRef(..)
+    | NameRef(_) => (expr, false)
     CellRef(sheet~, coord~) =>
       match coord.resolve(dr, dc) {
         Some((r, c)) =>

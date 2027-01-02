@@ -4,7 +4,6 @@ import {
   createArtifactSession,
   expectBoolean,
   expectNullableNumber,
-  expectNullableString,
   expectNumber,
   expectRecord,
   expectString,
@@ -21,47 +20,57 @@ import {
   type PermissionFlag,
   type SaveReceiptInput,
   type SaveStatusResult,
-  type SaveTargetKind,
   type SessionBinding,
   type WasmSource,
 } from "@wasmoffice/wasm";
+import {
+  parseAnnotations,
+  parseConfirmRedactionResult,
+  parseFormFields,
+  parseMutationResult,
+  parsePdfRect,
+  parseRedactionStatus,
+  parseSecurity,
+  type PdfAddAnnotationResult,
+  type PdfAnnotSubtype,
+  type PdfAnnotationInfo,
+  type PdfAnnotationRect,
+  type PdfConfirmRedactionResult,
+  type PdfEditOptions,
+  type PdfFormFieldInfo,
+  type PdfHistoryResult,
+  type PdfLimitsInput,
+  type PdfMutationResult,
+  type PdfPageMeta,
+  type PdfRect,
+  type PdfRedactionReceipt,
+  type PdfRedactionStatus,
+  type PdfRedactionTarget,
+  type PdfSaveOptions,
+  type PdfSaveResult,
+  type PdfSecurityInfo,
+} from "./ops.js";
 
-export interface PdfLimitsInput {
-  readonly maxObjects?: number;
-  readonly maxTreeDepth?: number;
-  readonly maxStreamBytes?: number;
-  readonly maxHeaderScan?: number;
-  readonly maxXrefSections?: number;
-  readonly maxObjstmObjects?: number;
-}
-
-export interface PdfRect {
-  readonly llx: number;
-  readonly lly: number;
-  readonly urx: number;
-  readonly ury: number;
-}
-
-export interface PdfSecurityInfo {
-  readonly isEncrypted: boolean;
-  readonly encryptionDetail: string | null;
-  readonly hasSignatures: boolean;
-  readonly signatureCount: number;
-  readonly docMdpPerm: number | null;
-  readonly canModifyPages: boolean;
-}
-
-export interface PdfPageMeta {
-  readonly pageId: string;
-  readonly pageIndex: number;
-  readonly objNum: number;
-  readonly genNum: number;
-  readonly mediaBox: PdfRect;
-  readonly cropBox: PdfRect | null;
-  readonly inheritedRotate: number;
-  readonly explicitRotate: number | null;
-  readonly effectiveRotate: number;
-}
+export type {
+  PdfAddAnnotationResult,
+  PdfAnnotSubtype,
+  PdfAnnotationInfo,
+  PdfAnnotationRect,
+  PdfConfirmRedactionResult,
+  PdfEditOptions,
+  PdfFormFieldInfo,
+  PdfHistoryResult,
+  PdfLimitsInput,
+  PdfMutationResult,
+  PdfPageMeta,
+  PdfRect,
+  PdfRedactionReceipt,
+  PdfRedactionStatus,
+  PdfRedactionTarget,
+  PdfSaveOptions,
+  PdfSaveResult,
+  PdfSecurityInfo,
+};
 
 export interface OpenPdfOptions {
   readonly wasm: WasmSource;
@@ -72,80 +81,6 @@ export interface OpenPdfOptions {
   readonly budget?: BudgetInput;
   readonly limits?: PdfLimitsInput;
   readonly signal?: AbortSignalLike;
-}
-
-export interface PdfEditOptions {
-  readonly expectedSourceVersion?: bigint | string | number;
-  readonly permissions?: readonly PermissionFlag[];
-  readonly budget?: BudgetInput;
-  readonly signal?: AbortSignalLike;
-}
-
-export interface PdfSaveOptions {
-  readonly expectedSourceVersion?: bigint | string | number;
-  readonly suffixOnly?: boolean;
-  readonly target?: SaveTargetKind;
-  readonly targetId?: string;
-  readonly trackReceipt?: boolean;
-  readonly signal?: AbortSignalLike;
-}
-
-export interface PdfMutationResult {
-  readonly versionId: string;
-  readonly isDirty: boolean;
-  readonly canUndo: boolean;
-  readonly canRedo: boolean;
-}
-
-export interface PdfHistoryResult extends PdfMutationResult {
-  readonly changed: boolean;
-}
-
-export interface PdfSaveResult {
-  readonly bytes: Uint8Array;
-  readonly sourceVersion: string;
-  readonly versionId: string;
-  readonly requestVersion: string;
-  readonly requestSeq: string;
-  readonly receiptId: string;
-  readonly target: SaveTargetKind;
-  readonly targetId: string;
-  readonly contentHash: string;
-  readonly isDirty: boolean;
-  readonly savedVersion: string | null;
-  readonly incrementalSuffix: boolean;
-}
-
-function parseRect(raw: unknown): PdfRect {
-  const obj = expectRecord(raw, "rect");
-  return {
-    llx: expectNumber(obj, "llx"),
-    lly: expectNumber(obj, "lly"),
-    urx: expectNumber(obj, "urx"),
-    ury: expectNumber(obj, "ury"),
-  };
-}
-
-function parseSecurity(raw: unknown): PdfSecurityInfo {
-  const obj = expectRecord(raw, "security");
-  return {
-    isEncrypted: expectBoolean(obj, "isEncrypted"),
-    encryptionDetail: expectNullableString(obj, "encryptionDetail"),
-    hasSignatures: expectBoolean(obj, "hasSignatures"),
-    signatureCount: expectNumber(obj, "signatureCount"),
-    docMdpPerm: expectNullableNumber(obj, "docMdpPerm"),
-    canModifyPages: expectBoolean(obj, "canModifyPages"),
-  };
-}
-
-function parseMutationResult(raw: unknown): PdfMutationResult {
-  const obj = expectRecord(raw, "mutation result");
-  return {
-    versionId: expectString(obj, "versionId"),
-    isDirty: expectBoolean(obj, "isDirty"),
-    canUndo: expectBoolean(obj, "canUndo"),
-    canRedo: expectBoolean(obj, "canRedo"),
-  };
 }
 
 export class PdfSession {
@@ -301,9 +236,11 @@ export class PdfSession {
       pageIndex: expectNumber(value, "pageIndex"),
       objNum: expectNumber(value, "objNum"),
       genNum: expectNumber(value, "genNum"),
-      mediaBox: parseRect(value["mediaBox"]),
+      mediaBox: parsePdfRect(value["mediaBox"]),
       cropBox:
-        rawCrop === null || rawCrop === undefined ? null : parseRect(rawCrop),
+        rawCrop === null || rawCrop === undefined
+          ? null
+          : parsePdfRect(rawCrop),
       inheritedRotate: expectNumber(value, "inheritedRotate"),
       explicitRotate: expectNullableNumber(value, "explicitRotate"),
       effectiveRotate: expectNumber(value, "effectiveRotate"),
@@ -348,6 +285,223 @@ export class PdfSession {
         deltaDegrees,
       },
       options,
+    );
+  }
+
+  reorderPages(
+    pageIds: readonly (bigint | string | number)[],
+    options?: PdfEditOptions,
+  ): PdfMutationResult {
+    return this.mutate(
+      {
+        command: "reorder_pages",
+        pageIds: pageIds.map(toWireUint64),
+      },
+      options,
+    );
+  }
+
+  movePage(
+    pageId: bigint | string | number,
+    toIndex: number,
+    options?: PdfEditOptions,
+  ): PdfMutationResult {
+    return this.mutate(
+      { command: "move_page", pageId: toWireUint64(pageId), toIndex },
+      options,
+    );
+  }
+
+  deletePage(
+    pageId: bigint | string | number,
+    options?: PdfEditOptions,
+  ): PdfMutationResult {
+    return this.mutate(
+      { command: "delete_page", pageId: toWireUint64(pageId) },
+      options,
+    );
+  }
+
+  annotations(pageId: bigint | string | number): PdfAnnotationInfo[] {
+    return parseAnnotations(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({
+            command: "annotations",
+            pageId: toWireUint64(pageId),
+          }),
+          this.emptyInputs(),
+        ),
+      ),
+    );
+  }
+
+  addAnnotation(
+    pageId: bigint | string | number,
+    subtype: PdfAnnotSubtype,
+    rect: PdfRect,
+    contents: string,
+    colorRgb?: readonly [number, number, number] | null,
+    options?: PdfEditOptions,
+  ): PdfAddAnnotationResult {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const payload: Record<string, unknown> = {
+        command: "add_annotation",
+        pageId: toWireUint64(pageId),
+        subtype,
+        rect,
+        contents,
+        cancelId: scope.cancelId,
+      };
+      if (colorRgb !== undefined) payload["colorRgb"] = colorRgb;
+      if (options?.expectedSourceVersion !== undefined) {
+        payload["expectedSourceVersion"] = toWireUint64(
+          options.expectedSourceVersion,
+        );
+      }
+      if (options?.permissions !== undefined) {
+        payload["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) payload["budget"] = options.budget;
+      const value = expectRecord(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(payload), this.emptyInputs()),
+        ),
+        "pdf.add_annotation",
+      );
+      const versionId = expectString(value, "versionId");
+      const isDirty = expectBoolean(value, "isDirty");
+      this.version = versionId;
+      this.dirty = isDirty;
+      return {
+        annotId: expectNumber(value, "annotId"),
+        versionId,
+        isDirty,
+        canUndo: expectBoolean(value, "canUndo"),
+        canRedo: expectBoolean(value, "canRedo"),
+      };
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  moveAnnotation(
+    pageId: bigint | string | number,
+    annotId: number,
+    rect: PdfRect,
+    options?: PdfEditOptions,
+  ): PdfMutationResult {
+    return this.mutate(
+      {
+        command: "move_annotation",
+        pageId: toWireUint64(pageId),
+        annotId,
+        rect,
+      },
+      options,
+    );
+  }
+
+  deleteAnnotation(
+    pageId: bigint | string | number,
+    annotId: number,
+    options?: PdfEditOptions,
+  ): PdfMutationResult {
+    return this.mutate(
+      {
+        command: "delete_annotation",
+        pageId: toWireUint64(pageId),
+        annotId,
+      },
+      options,
+    );
+  }
+
+  formFields(): PdfFormFieldInfo[] {
+    return parseFormFields(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "form_fields" }),
+          this.emptyInputs(),
+        ),
+      ),
+    );
+  }
+
+  setFormField(
+    name: string,
+    value: string,
+    options?: PdfEditOptions,
+  ): PdfMutationResult {
+    return this.mutate({ command: "set_form_field", name, value }, options);
+  }
+
+  applyRedactions(
+    targets: readonly PdfRedactionTarget[],
+    options?: PdfEditOptions,
+  ): PdfRedactionReceipt {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const payload: Record<string, unknown> = {
+        command: "apply_redactions",
+        targets,
+        cancelId: scope.cancelId,
+      };
+      if (options?.permissions !== undefined) {
+        payload["permissions"] = options.permissions;
+      }
+      const value = expectRecord(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(payload), this.emptyInputs()),
+        ),
+        "pdf.apply_redactions",
+      );
+      const outputSlot = expectNumber(value, "outputSlot");
+      const bytes = this.binding.takeOutput(outputSlot, options?.signal);
+      return {
+        redactionId: expectString(value, "redactionId"),
+        bytes,
+        verifiedZeroResidue: expectBoolean(value, "verifiedZeroResidue"),
+        targetCount: expectNumber(value, "targetCount"),
+      };
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  confirmRedactionReplacement(
+    redactionId: bigint | string | number,
+    hostReplacementOk: boolean,
+    hostCleanupOk: boolean,
+  ): PdfConfirmRedactionResult {
+    const result = parseConfirmRedactionResult(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({
+            command: "confirm_redaction_replacement",
+            redactionId: toWireUint64(redactionId),
+            hostReplacementOk,
+            hostCleanupOk,
+          }),
+          this.emptyInputs(),
+        ),
+      ),
+    );
+    this.version = result.versionId;
+    this.dirty = result.isDirty;
+    return result;
+  }
+
+  redactionStatus(): PdfRedactionStatus {
+    return parseRedactionStatus(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "redaction_status" }),
+          this.emptyInputs(),
+        ),
+      ),
+      "pdf.redaction_status",
     );
   }
 

@@ -16,9 +16,17 @@ pub fn col_to_letters(Int32) -> String raise @base.CoreError
 
 pub fn eq_sheet_name(String, String) -> Bool
 
+pub fn format_sheet_ref_prefix(String) -> String
+
 pub fn parse_col_letters(StringView) -> Int32 raise @base.CoreError
 
 pub fn parse_row_digits(StringView) -> Int32 raise @base.CoreError
+
+pub fn rewrite_formula_sheet_refs(String, String, String?) -> (String, Bool)
+
+pub fn shift_formula_relative(String, Int32, Int32) -> (String, Bool)
+
+pub fn validate_sheet_name(String) -> Unit raise @base.CoreError
 
 // Errors
 
@@ -92,6 +100,8 @@ pub struct CompactionStats {
   reclaimed_strips : Int32
   dense_to_sparse_demotions : Int32
 }
+pub fn CompactionStats::add(Self, Self) -> Self
+pub fn CompactionStats::empty() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DerivedDepKind {
@@ -274,6 +284,13 @@ pub fn SheetGrid::trim_empty_tail(Self, Int32, Int32) -> Self
 pub fn SheetGrid::unmerge_cells(Self, MergeRange) -> Self
 pub fn SheetGrid::with_dimensions(rows~ : Int32, cols~ : Int32, config? : StripConfig) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SheetRefEvent {
+  Rename(from~ : String, to~ : String)
+  Delete(name~ : String)
+  Axis(sheet_name~ : String, op~ : SheetAxisOp)
+}
+
 pub struct SheetState {
   id : @base.NodeId
   sheet_id : Int32
@@ -289,10 +306,13 @@ pub fn SheetState::axis_ops(Self) -> ReadOnlyArray[SheetAxisOp]
 pub fn SheetState::baseline(Self) -> LoadedSheetBaseline?
 pub fn SheetState::cell(Self, CellCoord) -> CellRecord?
 pub fn SheetState::cell_value(Self, CellCoord) -> CellValue
+pub fn SheetState::clone_as(Self, id~ : @base.NodeId, sheet_id~ : Int32, name~ : String, part_path~ : String) -> Self
 pub fn SheetState::collect_cols(Self, Int32, Int32) -> ReadOnlyArray[CellRecord]
 pub fn SheetState::collect_rows(Self, Int32, Int32) -> ReadOnlyArray[CellRecord]
+pub fn SheetState::compact_storage_inplace(Self) -> CompactionStats
 pub fn SheetState::each_cell(Self, (CellCoord, CellRecord) -> Unit) -> Unit
 pub fn SheetState::effective_cells(Self) -> @hashmap.HashMap[CellCoord, CellRecord]
+pub fn SheetState::empty_loaded(id~ : @base.NodeId, sheet_id~ : Int32, name~ : String, part_path~ : String) -> Self
 pub fn SheetState::find_non_master_merge(Self, CellCoord) -> MergeRange?
 pub fn SheetState::formula_index(Self) -> SheetFormulaIndex
 pub fn SheetState::formulas(Self) -> ReadOnlyArray[(CellCoord, FormulaCell)]
@@ -312,9 +332,11 @@ pub fn SheetState::unloaded(id~ : @base.NodeId, sheet_id~ : Int32, name~ : Strin
 pub fn SheetState::with_cell(Self, CellRecord, dirty~ : Bool) -> Self
 pub fn SheetState::with_delete_cols(Self, Int32, Int32) -> (Self, ReadOnlyArray[CellRecord])
 pub fn SheetState::with_delete_rows(Self, Int32, Int32) -> (Self, ReadOnlyArray[CellRecord])
+pub fn SheetState::with_deleted_target_sheet(Self, String) -> Self
 pub fn SheetState::with_insert_cols(Self, Int32, Int32) -> Self
 pub fn SheetState::with_insert_rows(Self, Int32, Int32) -> Self
 pub fn SheetState::with_loaded(Self, @hashmap.HashMap[CellCoord, CellRecord], is_protected~ : Bool, formulas? : ReadOnlyArray[(CellCoord, FormulaCell)], merge_ranges? : ReadOnlyArray[MergeRange]) -> Self
+pub fn SheetState::with_merge_ranges(Self, ReadOnlyArray[MergeRange]) -> Self
 pub fn SheetState::with_move_cols(Self, Int32, Int32, Int32) -> Self
 pub fn SheetState::with_move_rows(Self, Int32, Int32, Int32) -> Self
 pub fn SheetState::with_name(Self, String) -> Self
@@ -347,6 +369,7 @@ pub struct WorkbookState {
   // private fields
 }
 pub fn WorkbookState::base_shared_string_count(Self) -> Int32
+pub fn WorkbookState::compact_storage_inplace(Self) -> CompactionStats
 pub fn WorkbookState::derived_deps(Self) -> DerivedDependencyIndex
 pub fn WorkbookState::each_sheet(Self, (Int32, SheetState) -> Unit) -> Unit
 pub fn WorkbookState::find_sheet(Self, String) -> (Int32, SheetState)?
@@ -356,15 +379,21 @@ pub fn WorkbookState::hydrate_base_shared_strings(Self, ReadOnlyArray[SharedStri
 pub fn WorkbookState::hydrate_derived_deps(Self, DerivedDependencyIndex) -> Unit
 pub fn WorkbookState::hydrate_sheet_baseline(Self, Int32, LoadedSheetBaseline) -> Unit raise @base.CoreError
 pub fn WorkbookState::new(sheets~ : ReadOnlyArray[SheetState], shared_strings? : ReadOnlyArray[SharedStringEntry], has_shared_strings_part? : Bool, workbook_protected? : Bool, signed? : Bool, derived_deps? : DerivedDependencyIndex) -> Self
+pub fn WorkbookState::next_sheet_id(Self) -> Int32
 pub fn WorkbookState::shared_string_at(Self, Int32) -> SharedStringEntry?
 pub fn WorkbookState::shared_string_count(Self) -> Int32
 pub fn WorkbookState::sheet_at(Self, Int32) -> SheetState raise @base.CoreError
 pub fn WorkbookState::sheet_count(Self) -> Int32
 pub fn WorkbookState::sheet_names(Self) -> Array[String]
+pub fn WorkbookState::sheet_ref_events(Self) -> ReadOnlyArray[SheetRefEvent]
 pub fn WorkbookState::sheets_array(Self) -> ReadOnlyArray[SheetState]
 pub fn WorkbookState::with_derived_deps(Self, DerivedDependencyIndex) -> Self
 pub fn WorkbookState::with_loaded_shared_strings(Self, ReadOnlyArray[SharedStringEntry]) -> Self
+pub fn WorkbookState::with_sheet_added(Self, SheetState) -> Self raise @base.CoreError
 pub fn WorkbookState::with_sheet_at(Self, Int32, SheetState) -> Self raise @base.CoreError
+pub fn WorkbookState::with_sheet_axis_event(Self, String, SheetAxisOp) -> Self
+pub fn WorkbookState::with_sheet_deleted(Self, Int32) -> (Self, SheetState) raise @base.CoreError
+pub fn WorkbookState::with_sheet_moved(Self, Int32, Int32) -> Self raise @base.CoreError
 pub fn WorkbookState::with_sheet_renamed(Self, Int32, String) -> Self raise @base.CoreError
 pub impl Eq for WorkbookState
 

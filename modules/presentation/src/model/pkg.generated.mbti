@@ -31,6 +31,20 @@ pub(all) struct ChartSeriesCache {
   color : ShapeColor?
 }
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct PictureStyle {
+  crop_l : Int32
+  crop_t : Int32
+  crop_r : Int32
+  crop_b : Int32
+  opacity_pct : Int32
+}
+pub fn PictureStyle::default() -> Self
+pub fn PictureStyle::has_crop(Self) -> Bool
+pub fn PictureStyle::has_opacity(Self) -> Bool
+pub fn PictureStyle::new(crop_l? : Int32, crop_t? : Int32, crop_r? : Int32, crop_b? : Int32, opacity_pct? : Int32) -> Self raise @base.CoreError
+pub fn PictureStyle::with_overrides(Self, crop_l? : Int32?, crop_t? : Int32?, crop_r? : Int32?, crop_b? : Int32?, opacity_pct? : Int32?) -> Self raise @base.CoreError
+
 type PresentationState
 pub fn PresentationState::content_rev(Self) -> @base.ContentRevision
 pub fn PresentationState::dirty_slide_count(Self) -> Int32
@@ -39,15 +53,23 @@ pub fn PresentationState::has_dirty_slides(Self) -> Bool
 pub fn PresentationState::has_pending_changes(Self) -> Bool
 pub fn PresentationState::has_unloaded_slides(Self) -> Bool
 pub fn PresentationState::hydrate_slide_if_unloaded(Self, @base.NodeId, SlideData, layout_part? : String?, master_part? : String?) -> Self raise @base.CoreError
+pub fn PresentationState::insert_slide_slot(Self, Int32, SlideSlot, content_rev? : @base.ContentRevision) -> Self raise @base.CoreError
 pub fn PresentationState::is_media_deleted(Self, String) -> Bool
+pub fn PresentationState::is_part_deleted(Self, String) -> Bool
+pub fn PresentationState::is_presentation_dirty(Self) -> Bool
 pub fn PresentationState::is_signed(Self) -> Bool
 pub fn PresentationState::last_changed_slide_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn PresentationState::loaded_slide_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn PresentationState::locate_slide(Self, @base.NodeId) -> Int32?
+pub fn PresentationState::move_slide_slot(Self, @base.NodeId, Int32, content_rev? : @base.ContentRevision) -> Self raise @base.CoreError
 pub fn PresentationState::new(slides~ : Array[SlideSlot], theme~ : ThemeModel, slide_width_emu? : Int64, slide_height_emu? : Int64, content_rev? : @base.ContentRevision, theme_rev? : UInt64, signed? : Bool) -> Self raise @base.CoreError
 pub fn PresentationState::pending_deleted_media(Self) -> ReadOnlyArray[String]
+pub fn PresentationState::pending_deleted_parts(Self) -> ReadOnlyArray[String]
+pub fn PresentationState::pending_part_content_type(Self, String) -> String?
+pub fn PresentationState::pending_part_content_types(Self) -> ReadOnlyArray[(String, String)]
 pub fn PresentationState::pending_part_override(Self, String) -> Bytes?
 pub fn PresentationState::pending_part_overrides(Self) -> ReadOnlyArray[(String, Bytes)]
+pub fn PresentationState::remove_slide_slot(Self, @base.NodeId, content_rev? : @base.ContentRevision) -> (Self, SlideSlot) raise @base.CoreError
 pub fn PresentationState::replace_slide_slot(Self, SlideSlot, content_rev? : @base.ContentRevision, last_changed_slide_ids? : ReadOnlyArray[@base.NodeId]) -> Self raise @base.CoreError
 pub fn PresentationState::slide_at(Self, Int32) -> SlideSlot?
 pub fn PresentationState::slide_by_id(Self, @base.NodeId) -> SlideSlot?
@@ -60,9 +82,14 @@ pub fn PresentationState::theme(Self) -> ThemeModel
 pub fn PresentationState::theme_rev(Self) -> UInt64
 pub fn PresentationState::to_array(Self) -> ReadOnlyArray[SlideSlot]
 pub fn PresentationState::with_deleted_media(Self, String) -> Self
+pub fn PresentationState::with_deleted_part(Self, String) -> Self
 pub fn PresentationState::with_embedded_chart_updates(Self, ReadOnlyArray[SlideSlot], ReadOnlyArray[(String, Bytes)], String, Bytes, content_rev~ : @base.ContentRevision) -> Self raise @base.CoreError
+pub fn PresentationState::with_part_content_type(Self, String, String) -> Self
 pub fn PresentationState::with_part_override(Self, String, Bytes) -> Self
+pub fn PresentationState::with_presentation_dirty(Self, dirty? : Bool) -> Self
 pub fn PresentationState::with_theme(Self, ThemeModel, content_rev~ : @base.ContentRevision, theme_rev~ : UInt64) -> Self
+pub fn PresentationState::without_deleted_media(Self, String) -> Self
+pub fn PresentationState::without_part_override(Self, String) -> Self
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) struct ShapeBoundsEmu {
@@ -98,14 +125,25 @@ pub struct ShapeModel {
   fill : ShapeColor?
   stroke : ShapeColor?
   stroke_width_emu : Int64
+  picture_style : PictureStyle?
+  table : TableModel?
   dirty : Bool
+  dirty_text : Bool
+  dirty_bounds : Bool
+  dirty_picture_style : Bool
+  dirty_table : Bool
   has_mce_fallback : Bool
 }
+pub fn ShapeModel::clean_copy(Self, kind? : ShapeKind) -> Self
 pub fn ShapeModel::is_smart_art(Self) -> Bool
-pub fn ShapeModel::new(shape_id~ : UInt32, name~ : String, kind~ : ShapeKind, bounds_emu~ : ShapeBoundsEmu, paragraphs? : ReadOnlyArray[String], fill? : ShapeColor?, stroke? : ShapeColor?, stroke_width_emu? : Int64, dirty? : Bool, has_mce_fallback? : Bool) -> Self
+pub fn ShapeModel::is_table(Self) -> Bool
+pub fn ShapeModel::new(shape_id~ : UInt32, name~ : String, kind~ : ShapeKind, bounds_emu~ : ShapeBoundsEmu, paragraphs? : ReadOnlyArray[String], fill? : ShapeColor?, stroke? : ShapeColor?, stroke_width_emu? : Int64, picture_style? : PictureStyle?, table? : TableModel?, dirty? : Bool, dirty_text? : Bool, dirty_bounds? : Bool, dirty_picture_style? : Bool, dirty_table? : Bool, has_mce_fallback? : Bool) -> Self
+pub fn ShapeModel::with_bounds(Self, ShapeBoundsEmu, dirty? : Bool) -> Self
 pub fn ShapeModel::with_bounds_and_mce_fallback(Self, bounds_emu~ : ShapeBoundsEmu, has_mce_fallback~ : Bool) -> Self
 pub fn ShapeModel::with_chart_cache(Self, ChartCacheData, dirty? : Bool) -> Self raise @base.CoreError
 pub fn ShapeModel::with_paragraphs(Self, ReadOnlyArray[String], dirty? : Bool) -> Self
+pub fn ShapeModel::with_picture_style(Self, PictureStyle, dirty? : Bool) -> Self raise @base.CoreError
+pub fn ShapeModel::with_table(Self, TableModel, dirty? : Bool) -> Self raise @base.CoreError
 
 #derive(Eq, @debug.Debug)
 pub struct SlideData {
@@ -142,6 +180,33 @@ pub struct SlideSlot {
 }
 pub fn SlideSlot::new(slide_id~ : @base.NodeId, part_path~ : String, rel_id~ : String, layout_part? : String?, master_part? : String?, loaded? : SlideData?, dirty? : Bool) -> Self
 pub fn SlideSlot::with_loaded(Self, SlideData, layout_part? : String?, master_part? : String?, dirty? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableCellModel {
+  paragraphs : ReadOnlyArray[String]
+  fill : ShapeColor?
+  grid_span : Int32
+  row_span : Int32
+  h_merge : Bool
+  v_merge : Bool
+}
+pub fn TableCellModel::with_paragraphs(Self, ReadOnlyArray[String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableModel {
+  col_widths_emu : ReadOnlyArray[Int64]
+  rows : ReadOnlyArray[TableRowModel]
+}
+pub fn TableModel::cell(Self, Int32, Int32) -> TableCellModel?
+pub fn TableModel::col_count(Self) -> Int32
+pub fn TableModel::row_count(Self) -> Int32
+pub fn TableModel::with_cell_paragraphs(Self, Int32, Int32, ReadOnlyArray[String]) -> Self raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableRowModel {
+  height_emu : Int64
+  cells : ReadOnlyArray[TableCellModel]
+}
 
 #derive(Eq, @debug.Debug)
 pub struct ThemeModel {

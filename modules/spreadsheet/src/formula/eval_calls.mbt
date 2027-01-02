@@ -54,6 +54,24 @@ fn EvalCtx::eval_count_arg(self : EvalCtx, arg : Expr) -> Result[Int32, String] 
       }
       Ok(total)
     }
+    StructuredRef(table~, specifier~, column~) =>
+      match self.wb.resolve_structured_ref(table, specifier, column) {
+        None => Err("#REF!")
+        Some((sid, lo_r, lo_c, hi_r, hi_c)) => {
+          self.ensure_range_formulas_fresh(sid, lo_r, lo_c, hi_r, hi_c)
+          self.record_dep(
+            DepTarget::Range(sheet_id=sid, r1=lo_r, c1=lo_c, r2=hi_r, c2=hi_c),
+            DepFacet::Value,
+          )
+          let grid = self.wb.sheet_entry_by_id(sid).unwrap().grid
+          Ok(
+            self.wb.aggregates_reg.subscribe_and_summary(
+              sid, grid, lo_r, lo_c, hi_r, hi_c,
+            ).numeric_count,
+          )
+        }
+      }
+    NameRef(name) => self.eval_defined_name_count(name)
     _ => {
       let mut total = 0
       match self.eval_expr(arg) {
@@ -131,6 +149,24 @@ fn EvalCtx::eval_counta_arg(
       }
       Ok(total)
     }
+    StructuredRef(table~, specifier~, column~) =>
+      match self.wb.resolve_structured_ref(table, specifier, column) {
+        None => Err("#REF!")
+        Some((sid, lo_r, lo_c, hi_r, hi_c)) => {
+          self.ensure_range_formulas_fresh(sid, lo_r, lo_c, hi_r, hi_c)
+          self.record_dep(
+            DepTarget::Range(sheet_id=sid, r1=lo_r, c1=lo_c, r2=hi_r, c2=hi_c),
+            DepFacet::Value,
+          )
+          let grid = self.wb.sheet_entry_by_id(sid).unwrap().grid
+          Ok(
+            self.wb.aggregates_reg.subscribe_and_summary(
+              sid, grid, lo_r, lo_c, hi_r, hi_c,
+            ).non_empty_count,
+          )
+        }
+      }
+    NameRef(name) => self.eval_defined_name_counta(name)
     _ => {
       let mut total = 0
       match self.eval_expr(arg) {
@@ -204,7 +240,8 @@ fn EvalCtx::eval_minmax_arg(
       })
       first_err
     }
-    SpillRef(..) =>
+    NameRef(name) => self.eval_defined_name_minmax(name, is_min, found, best)
+    SpillRef(..) | StructuredRef(..) =>
       match self.eval_expr(arg) {
         Scalar(Error(e)) => Some(e)
         Scalar(Number(n)) => {
@@ -561,6 +598,7 @@ fn EvalCtx::eval_call(
         Err(e) => Scalar(Error(e))
       }
     }
+    "SUMIF" => self.eval_sumif(args)
     "SUBTOTAL" => {
       if args.length() != 2 {
         return Scalar(Error("#VALUE!"))

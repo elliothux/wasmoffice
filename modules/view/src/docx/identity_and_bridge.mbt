@@ -109,6 +109,15 @@ fn block_fingerprint(idx : Int32, block : LayoutBlock) -> UInt64 {
           h = fnv_string(h, cell.text)
           h = fnv_style(h, cell.style)
           h = fnv_u64(h, cell.revision)
+          h = fnv_i32(h, cell.grid_span)
+          h = fnv_u64(
+            h,
+            match cell.v_merge {
+              MergeNone => 0UL
+              MergeRestart => 1UL
+              MergeContinue => 2UL
+            },
+          )
         }
       }
       h = fnv_i32(h, body_rows.length())
@@ -120,6 +129,15 @@ fn block_fingerprint(idx : Int32, block : LayoutBlock) -> UInt64 {
           h = fnv_string(h, cell.text)
           h = fnv_style(h, cell.style)
           h = fnv_u64(h, cell.revision)
+          h = fnv_i32(h, cell.grid_span)
+          h = fnv_u64(
+            h,
+            match cell.v_merge {
+              MergeNone => 0UL
+              MergeRestart => 1UL
+              MergeContinue => 2UL
+            },
+          )
         }
       }
     }
@@ -392,15 +410,31 @@ pub fn DocxLayoutDoc::from_layout_snapshot(
       @model.TableBlock(tbl) => {
         let header_rows : Array[TableRowDef] = []
         let body_rows : Array[TableRowDef] = []
+        let tbl_rev = if tbl.revision > 0UL { tbl.revision } else { 1UL }
         for row in tbl.rows {
           let cells : Array[TableCellDef] = []
           for cell in row.cells {
-            cells.push({ text: cell.text, style: default_style, revision: 1UL, })
+            let vm = match cell.v_merge {
+              @model.MergeNone => MergeNone
+              @model.MergeRestart => MergeRestart
+              @model.MergeContinue => MergeContinue
+            }
+            cells.push({
+              text: cell.text,
+              style: default_style,
+              revision: tbl_rev,
+              grid_span: if cell.grid_span >= 1 {
+                cell.grid_span
+              } else {
+                1
+              },
+              v_merge: vm,
+            })
           }
           let row_def : TableRowDef = {
             id: next_row_id,
             cells: ReadOnlyArray::from_array(cells),
-            revision: 1UL,
+            revision: tbl_rev,
           }
           next_row_id += 1UL
           if row.is_header {
@@ -415,10 +449,15 @@ pub fn DocxLayoutDoc::from_layout_snapshot(
           body_rows=ReadOnlyArray::from_array(body_rows),
           col_widths=tbl.col_widths_pt,
           row_padding=4.0,
-          revision=1UL,
+          revision=tbl_rev,
         )
         entries.push(
-          @sequence.SeqEntry::new(tbl.id, @base.NodeRev::new(2UL), 1, block),
+          @sequence.SeqEntry::new(
+            tbl.id,
+            @base.NodeRev::new(tbl_rev + 1UL),
+            1,
+            block,
+          ),
         )
       }
       @model.SectionBreakBlock(break_id, sec_meta) => {

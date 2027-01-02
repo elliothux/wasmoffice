@@ -122,6 +122,7 @@ pub(all) enum ProtectedSpanKind {
   Drawing
   AlternateContent
   Revision
+  PermissionRange
   InlineObject
   UnknownExtension
 }
@@ -223,6 +224,8 @@ pub struct RunSlice {
   rpr_node_id : Int32
   container_xml_id : Int32
   modified : Bool
+  format : RunFormat
+  format_dirty : Bool
 }
 
 ///|
@@ -235,13 +238,25 @@ pub fn RunSlice::new(
   rpr_node_id~ : Int32 = -1,
   container_xml_id~ : Int32 = -1,
   modified~ : Bool = false,
+  format~ : RunFormat = RunFormat::none(),
+  format_dirty~ : Bool = false,
 ) -> RunSlice raise @base.CoreError {
   guard start >= 0 && end >= start && end - start == text.length() else {
     raise @base.InvalidTarget(
       reason="run slice range [\{start}, \{end}) does not match text length \{text.length()}",
     )
   }
-  { start, end, text, origin, rpr_node_id, container_xml_id, modified, }
+  {
+    start,
+    end,
+    text,
+    origin,
+    rpr_node_id,
+    container_xml_id,
+    modified,
+    format,
+    format_dirty,
+  }
 }
 
 ///|
@@ -389,11 +404,16 @@ pub struct Paragraph {
   insert_end_offset : Int32
   text : String
   style_id : String?
+  num_id : Int32?
+  ilvl : Int32?
   runs : ReadOnlyArray[RunSlice]
   anchors : ReadOnlyArray[InlineAnchor]
   protected_spans : ReadOnlyArray[ProtectedSpan]
   readonly_reason : String?
   dirty : Bool
+  props_dirty : Bool
+  is_merged : Bool
+  has_resolved_revisions : Bool
 }
 
 ///|
@@ -406,11 +426,16 @@ pub fn Paragraph::new(
   insert_end_offset~ : Int32 = -1,
   text~ : String,
   style_id~ : String? = None,
+  num_id~ : Int32? = None,
+  ilvl~ : Int32? = None,
   runs~ : ReadOnlyArray[RunSlice] = ReadOnlyArray::from_array([]),
   anchors~ : ReadOnlyArray[InlineAnchor] = ReadOnlyArray::from_array([]),
   protected_spans~ : ReadOnlyArray[ProtectedSpan] = ReadOnlyArray::from_array([]),
   readonly_reason~ : String? = None,
   dirty~ : Bool = false,
+  props_dirty~ : Bool = false,
+  is_merged~ : Bool = false,
+  has_resolved_revisions~ : Bool = false,
 ) -> Paragraph raise @base.CoreError {
   let len = text.length()
   for anchor in anchors {
@@ -442,11 +467,16 @@ pub fn Paragraph::new(
     insert_end_offset,
     text,
     style_id,
+    num_id,
+    ilvl,
     runs,
     anchors,
     protected_spans,
     readonly_reason,
     dirty,
+    props_dirty,
+    is_merged,
+    has_resolved_revisions,
   }
 }
 
@@ -475,288 +505,90 @@ pub fn Paragraph::with_edit(
     insert_end_offset=self.insert_end_offset,
     text~,
     style_id=self.style_id,
+    num_id=self.num_id,
+    ilvl=self.ilvl,
     runs~,
     anchors~,
     protected_spans~,
     readonly_reason=self.readonly_reason,
     dirty~,
+    props_dirty=self.props_dirty,
+    is_merged=self.is_merged,
+    has_resolved_revisions=self.has_resolved_revisions,
   )
 }
 
 ///|
-/// Immutable document state backed by `wasmoffice/core/sequence.PersistentSeq`.
-struct DocumentState {
-  paragraphs : @sequence.PersistentSeq[Paragraph]
-  resources : ReadOnlyArray[@base.LogicalResourceRef]
-  protection : ProtectionState
-  extensions : ExtensionSummary
-  content_rev : @base.ContentRevision
-  dirty_paragraphs : @immut_hashmap.HashMap[@base.NodeId, Bool]
-  dirty_count : Int32
-  last_changed_paragraph_ids : ReadOnlyArray[@base.NodeId]
-  layout_snapshot : DocLayoutSnapshot?
-}
-
-///|
-/// Construct a `DocumentState` from ordered paragraphs and package metadata.
-///
-/// Rejects duplicate paragraph `NodeId` values.
-pub fn DocumentState::new(
-  paragraphs~ : Array[Paragraph],
-  resources~ : ReadOnlyArray[@base.LogicalResourceRef] = ReadOnlyArray::from_array([],
-  ),
-  protection~ : ProtectionState = ProtectionState::none(),
-  extensions~ : ExtensionSummary = ExtensionSummary::empty(),
-  content_rev~ : @base.ContentRevision = @base.ContentRevision::new(0UL),
-  layout_snapshot~ : DocLayoutSnapshot? = None,
-) -> DocumentState raise @base.CoreError {
-  let seen : Map[UInt64, Bool] = Map([])
-  let entries : Array[@sequence.SeqEntry[Paragraph]] = Array(
-    capacity=paragraphs.length(),
-  )
-  let mut dirty_paragraphs = @immut_hashmap.HashMap::empty()
-  let mut dirty_count = 0
-  for p in paragraphs {
-    let key = p.id.value()
-    guard !seen.contains(key) else {
-      raise @base.InvalidTarget(reason="duplicate paragraph NodeId: \{key}")
-    }
-    seen[key] = true
-    if p.dirty {
-      dirty_paragraphs = dirty_paragraphs.insert(p.id, true)
-      dirty_count += 1
-    }
-    entries.push(
-      @sequence.SeqEntry::new(
-        p.id,
-        @base.NodeRev::new(p.content_rev.value() + 1UL),
-        p.text.length(),
-        p,
-      ),
-    )
-  }
-  let seq = @sequence.PersistentSeq::from_array(entries)
-  {
-    paragraphs: seq,
-    resources,
-    protection,
-    extensions,
-    content_rev,
-    dirty_paragraphs,
-    dirty_count,
-    last_changed_paragraph_ids: ReadOnlyArray::from_array([]),
-    layout_snapshot,
-  }
-}
-
-///|
-/// Return the underlying persistent sequence of paragraphs.
-pub fn DocumentState::paragraphs(
-  self : DocumentState,
-) -> @sequence.PersistentSeq[Paragraph] {
-  self.paragraphs
-}
-
-///|
-/// Return the number of paragraphs in the document.
-pub fn DocumentState::paragraph_count(self : DocumentState) -> Int32 {
-  self.paragraphs.length()
-}
-
-///|
-/// Return all paragraph `NodeId` values in document order.
-pub fn DocumentState::paragraph_ids(
-  self : DocumentState,
-) -> ReadOnlyArray[@base.NodeId] {
-  let arr = self.paragraphs.to_array()
-  let ids : Array[@base.NodeId] = Array(capacity=arr.length())
-  for entry in arr {
-    ids.push(entry.id)
-  }
-  ReadOnlyArray::from_array(ids)
-}
-
-///|
-/// Return the paragraph at 0-based document `rank`, if in bounds.
-pub fn DocumentState::paragraph_at(
-  self : DocumentState,
-  rank : Int32,
-) -> Paragraph? {
-  match self.paragraphs.get_by_rank(rank) {
-    Some(entry) => Some(entry.payload)
-    None => None
-  }
-}
-
-///|
-/// Return the paragraph matching `id`, if present.
-pub fn DocumentState::paragraph_by_id(
-  self : DocumentState,
-  id : @base.NodeId,
-) -> Paragraph? {
-  match self.paragraphs.get_by_id(id) {
-    Some(entry) => Some(entry.payload)
-    None => None
-  }
-}
-
-///|
-/// Return the 0-based rank of paragraph `id`, if present.
-pub fn DocumentState::locate_paragraph(
-  self : DocumentState,
-  id : @base.NodeId,
-) -> Int32? {
-  self.paragraphs.locate_by_id(id)
-}
-
-///|
-/// Return all logical resources referenced by the document (without decoded pixel payloads).
-pub fn DocumentState::resources(
-  self : DocumentState,
-) -> ReadOnlyArray[@base.LogicalResourceRef] {
-  self.resources
-}
-
-///|
-/// Return the document protection and signature state.
-pub fn DocumentState::protection(self : DocumentState) -> ProtectionState {
-  self.protection
-}
-
-///|
-/// Return the 4-tier extension summary.
-pub fn DocumentState::extensions(self : DocumentState) -> ExtensionSummary {
-  self.extensions
-}
-
-///|
-/// Return the document content revision associated with this state.
-pub fn DocumentState::content_rev(
-  self : DocumentState,
-) -> @base.ContentRevision {
-  self.content_rev
-}
-
-///|
-/// Return the `NodeId` values of paragraphs marked dirty relative to the opened source XML,
-/// enumerated on demand and sorted deterministically by `NodeId`.
-pub fn DocumentState::dirty_paragraph_ids(
-  self : DocumentState,
-) -> ReadOnlyArray[@base.NodeId] {
-  if self.dirty_count <= 0 {
-    return ReadOnlyArray::from_array([])
-  }
-  let ids : Array[@base.NodeId] = Array(capacity=self.dirty_count)
-  self.dirty_paragraphs.each((id, _) => ids.push(id))
-  ids.sort()
-  ReadOnlyArray::from_array(ids)
-}
-
-///|
-/// Return whether paragraph `id` is marked dirty relative to the opened source XML in O(log N).
-pub fn DocumentState::is_paragraph_dirty(
-  self : DocumentState,
-  id : @base.NodeId,
-) -> Bool {
-  self.dirty_paragraphs.contains(id)
-}
-
-///|
-/// Return whether any paragraph in this state is dirty relative to the opened source XML.
-pub fn DocumentState::has_dirty_paragraphs(self : DocumentState) -> Bool {
-  self.dirty_count > 0
-}
-
-///|
-/// Return the number of dirty paragraphs in O(1).
-pub fn DocumentState::dirty_paragraph_count(self : DocumentState) -> Int32 {
-  self.dirty_count
-}
-
-///|
-/// Return the paragraph `NodeId` values changed by the transition that produced this state.
-pub fn DocumentState::last_changed_paragraph_ids(
-  self : DocumentState,
-) -> ReadOnlyArray[@base.NodeId] {
-  self.last_changed_paragraph_ids
-}
-
-///|
-/// Return the optional semantic layout snapshot attached to this state.
-pub fn DocumentState::layout_snapshot(
-  self : DocumentState,
-) -> DocLayoutSnapshot? {
-  self.layout_snapshot
-}
-
-///|
-/// Return a new `DocumentState` sharing all paragraphs with an updated layout snapshot.
-pub fn DocumentState::with_layout_snapshot(
-  self : DocumentState,
-  layout_snapshot : DocLayoutSnapshot?,
-) -> DocumentState {
-  { ..self, layout_snapshot, }
-}
-
-///|
-/// Return a new `DocumentState` with paragraph `updated.id` replaced atomically.
-///
-/// Leaves `self` completely unchanged (persistent structural sharing).
-pub fn DocumentState::replace_paragraph(
-  self : DocumentState,
-  updated : Paragraph,
+/// Return a copy of this paragraph marked as merged across paragraphs.
+pub fn Paragraph::with_merge(
+  self : Paragraph,
   content_rev~ : @base.ContentRevision,
-) -> DocumentState raise @base.CoreError {
-  guard self.paragraphs.get_by_id(updated.id) is Some(existing) else {
-    raise @base.InvalidTarget(
-      reason="paragraph not found: \{updated.id.value()}",
-    )
-  }
-  let next_rev = existing.rev.next()
-  let next_seq = self.paragraphs.update_by_id(
-    updated.id,
-    next_rev,
-    updated.text.length(),
-    updated,
+  text~ : String,
+  runs~ : ReadOnlyArray[RunSlice],
+  anchors~ : ReadOnlyArray[InlineAnchor],
+  protected_spans~ : ReadOnlyArray[ProtectedSpan],
+) -> Paragraph raise @base.CoreError {
+  Paragraph::new(
+    id=self.id,
+    content_rev~,
+    xml_node_id=self.xml_node_id,
+    insert_start_offset=self.insert_start_offset,
+    insert_end_offset=self.insert_end_offset,
+    text~,
+    style_id=self.style_id,
+    num_id=self.num_id,
+    ilvl=self.ilvl,
+    runs~,
+    anchors~,
+    protected_spans~,
+    readonly_reason=self.readonly_reason,
+    dirty=true,
+    props_dirty=self.props_dirty,
+    is_merged=true,
+    has_resolved_revisions=self.has_resolved_revisions,
   )
-  let (next_dirty_paragraphs, next_dirty_count) = match
-    (existing.payload.dirty, updated.dirty) {
-    (false, true) =>
-      if self.dirty_paragraphs.contains(updated.id) {
-        (self.dirty_paragraphs, self.dirty_count)
-      } else {
-        (self.dirty_paragraphs.insert(updated.id, true), self.dirty_count + 1)
-      }
-    (true, false) =>
-      if self.dirty_paragraphs.contains(updated.id) {
-        (self.dirty_paragraphs.remove(updated.id), self.dirty_count - 1)
-      } else {
-        (self.dirty_paragraphs, self.dirty_count)
-      }
-    _ => (self.dirty_paragraphs, self.dirty_count)
-  }
-  {
-    paragraphs: next_seq,
-    resources: self.resources,
-    protection: self.protection,
-    extensions: self.extensions,
-    content_rev,
-    dirty_paragraphs: next_dirty_paragraphs,
-    dirty_count: next_dirty_count,
-    last_changed_paragraph_ids: ReadOnlyArray::from_array([updated.id]),
-    layout_snapshot: self.layout_snapshot,
-  }
 }
 
 ///|
-/// Return all paragraphs as an immutable array in document order.
-pub fn DocumentState::to_array(
-  self : DocumentState,
-) -> ReadOnlyArray[Paragraph] {
-  let entries = self.paragraphs.to_array()
-  let out : Array[Paragraph] = Array(capacity=entries.length())
-  for entry in entries {
-    out.push(entry.payload)
-  }
-  ReadOnlyArray::from_array(out)
+/// Return a copy of this paragraph marked as having accepted or rejected tracked revisions.
+pub fn Paragraph::with_revision_resolved(
+  self : Paragraph,
+  content_rev~ : @base.ContentRevision,
+  text~ : String,
+  runs~ : ReadOnlyArray[RunSlice],
+  anchors~ : ReadOnlyArray[InlineAnchor],
+  protected_spans~ : ReadOnlyArray[ProtectedSpan],
+) -> Paragraph raise @base.CoreError {
+  Paragraph::new(
+    id=self.id,
+    content_rev~,
+    xml_node_id=self.xml_node_id,
+    insert_start_offset=self.insert_start_offset,
+    insert_end_offset=self.insert_end_offset,
+    text~,
+    style_id=self.style_id,
+    num_id=self.num_id,
+    ilvl=self.ilvl,
+    runs~,
+    anchors~,
+    protected_spans~,
+    readonly_reason=self.readonly_reason,
+    dirty=true,
+    props_dirty=self.props_dirty,
+    is_merged=self.is_merged,
+    has_resolved_revisions=true,
+  )
+}
+
+///|
+/// Return a copy of this paragraph with updated style and list properties.
+pub fn Paragraph::with_props(
+  self : Paragraph,
+  content_rev~ : @base.ContentRevision,
+  style_id~ : String?,
+  num_id~ : Int32?,
+  ilvl~ : Int32?,
+  dirty~ : Bool = true,
+) -> Paragraph {
+  { ..self, content_rev, style_id, num_id, ilvl, dirty, props_dirty: true, }
 }

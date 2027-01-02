@@ -25,8 +25,16 @@ priv struct FieldFrame {
 }
 
 ///|
+priv struct PermFrame {
+  id : String
+  start_offset : Int32
+  xml_node_id : Int32
+}
+
+///|
 priv struct ParagraphParser {
   doc : @xml.XmlDocument
+  para_id : @base.NodeId
   supported_uris : Array[String]
   ext : ExtCounts
   text : StringBuilder
@@ -34,12 +42,85 @@ priv struct ParagraphParser {
   runs : Array[@model.RunSlice]
   anchors : Array[@model.InlineAnchor]
   protected_spans : Array[@model.ProtectedSpan]
+  revisions : Array[@model.RevisionModel]
   open_bookmarks : Map[String, (Int32, String?, Int32, Bool)]
   open_comments : Map[String, (Int32, Int32, Bool)]
+  open_perms : Array[PermFrame]
   field_stack : Array[FieldFrame]
   mut style_id : String?
+  mut num_id : Int32?
+  mut ilvl : Int32?
   mut insert_start_offset : Int32
   insert_end_offset : Int32
+}
+
+///|
+fn extract_run_format(
+  doc : @xml.XmlDocument,
+  rpr_node : @xml.XmlNode,
+) -> @model.RunFormat {
+  let mut bold : Bool? = None
+  let mut italic : Bool? = None
+  let mut color_hex : String? = None
+  for cid in rpr_node.children {
+    let child = doc.nodes()[cid]
+    if is_w(child, "b") {
+      bold = Some(parse_w_bool(child))
+    } else if is_w(child, "i") {
+      italic = Some(parse_w_bool(child))
+    } else if is_w(child, "color") {
+      if attr_ooxml_or_unqualified(child, "val", W_NS) is Some(v) {
+        let trimmed = v.trim().to_owned()
+        if !trimmed.is_empty() {
+          color_hex = Some(
+            if trimmed.to_lower() == "auto" {
+              "auto"
+            } else {
+              trimmed.to_upper()
+            },
+          )
+        }
+      }
+    }
+  }
+  @model.RunFormat::new(bold~, italic~, color_hex~)
+}
+
+///|
+fn collect_revision_text(
+  doc : @xml.XmlDocument,
+  node_id : Int32,
+  is_del : Bool,
+  buf : StringBuilder,
+) -> Unit {
+  let node = doc.nodes()[node_id]
+  if is_del && is_w(node, "delText") {
+    buf.write_string(node.text)
+    return
+  }
+  if !is_del && is_w(node, "t") {
+    buf.write_string(node.text)
+    return
+  }
+  if is_w(node, "tab") {
+    buf.write_char('\t')
+    return
+  }
+  if is_w(node, "br") || is_w(node, "cr") {
+    buf.write_char('\n')
+    return
+  }
+  for cid in node.children {
+    collect_revision_text(doc, cid, is_del, buf)
+  }
+}
+
+///|
+fn perm_start_is_protected(node : @xml.XmlNode) -> Bool {
+  match attr_ooxml_or_unqualified(node, "edGrp", W_NS) {
+    Some(g) => g.trim().to_owned().to_lower() != "everyone"
+    None => true
+  }
 }
 
 ///|
@@ -49,6 +130,7 @@ fn ParagraphParser::append_text(
   origin : @model.RunSliceOrigin,
   rpr_node_id : Int32,
   container_xml_id : Int32,
+  format~ : @model.RunFormat = @model.RunFormat::none(),
 ) -> Unit raise @base.CoreError {
   let start = self.cursor
   let end = start + slice_text.length()
@@ -62,6 +144,7 @@ fn ParagraphParser::append_text(
       origin~,
       rpr_node_id~,
       container_xml_id~,
+      format~,
     ),
   )
 }
@@ -133,10 +216,12 @@ fn ParagraphParser::walk_run_children(
 ) -> Unit raise @base.CoreError {
   self.ext.l1_unknown_elements += count_unknown_attrs(run_node)
   let mut rpr_node_id = -1
+  let mut run_format = @model.RunFormat::none()
   for cid in run_node.children {
     let child = self.doc.nodes()[cid]
     if is_w(child, "rPr") {
       rpr_node_id = child.id
+      run_format = extract_run_format(self.doc, child)
       self.ext.l1_unknown_elements += count_unknown_attrs(child)
       for gcid in child.children {
         let g = self.doc.nodes()[gcid]
@@ -179,7 +264,9 @@ fn ParagraphParser::walk_run_children(
       if in_deleted {
         continue
       }
-      let is_locked = in_protected || !self.field_stack.is_empty()
+      let is_locked = in_protected ||
+        !self.field_stack.is_empty() ||
+        !self.open_perms.is_empty()
       if is_locked {
         if !child.text.is_empty() {
           self.append_text(
@@ -187,6 +274,7 @@ fn ParagraphParser::walk_run_children(
             @model.NonEditable(xml_node_id=child.id),
             rpr_node_id,
             container_xml_id,
+            format=run_format,
           )
         }
       } else {
@@ -200,6 +288,7 @@ fn ParagraphParser::walk_run_children(
           ),
           rpr_node_id,
           container_xml_id,
+          format=run_format,
         )
       }
     } else if is_w(child, "tab") {
@@ -387,6 +476,23 @@ fn ParagraphParser::walk_inline_children(
         let g = self.doc.nodes()[gcid]
         if is_w(g, "pStyle") {
           self.style_id = attr_ooxml_or_unqualified(g, "val", W_NS)
+        } else if is_w(g, "numPr") {
+          for ncid in g.children {
+            let nc = self.doc.nodes()[ncid]
+            if is_w(nc, "numId") {
+              if attr_ooxml_or_unqualified(nc, "val", W_NS) is Some(v) {
+                if parse_i64_opt(v) is Some(n) {
+                  self.num_id = Some(n.to_int())
+                }
+              }
+            } else if is_w(nc, "ilvl") {
+              if attr_ooxml_or_unqualified(nc, "val", W_NS) is Some(v) {
+                if parse_i64_opt(v) is Some(l) {
+                  self.ilvl = Some(l.to_int())
+                }
+              }
+            }
+          }
         } else if !is_known_docx_element_ns(g.canonical_namespace_uri()) {
           self.ext.l1_unknown_elements += 1
         }
@@ -565,16 +671,42 @@ fn ParagraphParser::walk_inline_children(
       is_w(child, "moveTo") {
       self.ext.l3_revisions += 1
       let start = self.cursor
-      let child_deleted = in_deleted ||
-        child.local_name == "del" ||
-        child.local_name == "moveFrom"
+      let is_del = child.local_name == "del"
+      let child_deleted = in_deleted || is_del || child.local_name == "moveFrom"
+      let rev_id = attr_ooxml_or_unqualified(child, "id", W_NS).unwrap_or("")
       self.walk_inline_children(
         child, true, child_deleted, false, container_id, p_before, p_after,
       )
+      let label = if !rev_id.is_empty() && (child.local_name == "ins" || is_del) {
+        "w:\{child.local_name}:\{rev_id}"
+      } else {
+        "w:\{child.local_name}"
+      }
+      if !rev_id.is_empty() && (child.local_name == "ins" || is_del) {
+        let rev_buf = StringBuilder()
+        collect_revision_text(self.doc, child.id, is_del, rev_buf)
+        let author = attr_ooxml_or_unqualified(child, "author", W_NS).unwrap_or(
+          "",
+        )
+        let date = attr_ooxml_or_unqualified(child, "date", W_NS).unwrap_or("")
+        self.revisions.push({
+          id: rev_id,
+          kind: if is_del {
+            @model.Deletion
+          } else {
+            @model.Insertion
+          },
+          paragraph_id: self.para_id,
+          author,
+          date,
+          text: rev_buf.to_string(),
+          xml_node_id: child.id,
+        })
+      }
       self.protected_spans.push(
         @model.ProtectedSpan::new(
           kind=@model.Revision,
-          label="w:\{child.local_name}",
+          label~,
           start~,
           end=self.cursor,
           xml_node_id=child.id,
@@ -607,9 +739,37 @@ fn ParagraphParser::walk_inline_children(
           after_xml_offset=p_after,
         ),
       )
-    } else if is_w(child, "proofErr") ||
-      is_w(child, "permStart") ||
-      is_w(child, "permEnd") {
+    } else if is_w(child, "permStart") {
+      let pid = attr_ooxml_or_unqualified(child, "id", W_NS).unwrap_or("")
+      if perm_start_is_protected(child) {
+        self.open_perms.push({
+          id: pid,
+          start_offset: self.cursor,
+          xml_node_id: child.id,
+        })
+      }
+    } else if is_w(child, "permEnd") {
+      let pid = attr_ooxml_or_unqualified(child, "id", W_NS).unwrap_or("")
+      let mut idx = self.open_perms.length() - 1
+      while idx >= 0 {
+        if self.open_perms[idx].id == pid || pid.is_empty() {
+          let frame = self.open_perms.remove(idx)
+          self.protected_spans.push(
+            @model.ProtectedSpan::new(
+              kind=@model.PermissionRange,
+              label="w:permStart:\{frame.id}",
+              start=frame.start_offset,
+              end=self.cursor,
+              xml_node_id=frame.xml_node_id,
+              before_xml_offset=p_before,
+              after_xml_offset=p_after,
+            ),
+          )
+          break
+        }
+        idx -= 1
+      }
+    } else if is_w(child, "proofErr") {
       continue
     } else if !is_known_docx_element_ns(child.canonical_namespace_uri()) {
       self.ext.l1_unknown_elements += 1
@@ -639,6 +799,8 @@ fn parse_paragraph(
   ext : ExtCounts,
   field_stack : Array[FieldFrame],
   readonly_reason : String?,
+  revisions_out? : Array[@model.RevisionModel],
+  body_perms? : Array[PermFrame],
 ) -> @model.Paragraph raise @base.CoreError {
   ext.l1_unknown_elements += count_unknown_attrs(p_node)
   let entered_in_field = !field_stack.is_empty()
@@ -646,8 +808,22 @@ fn parse_paragraph(
     frame.start_offset = 0
     frame.continued_from_prev = true
   }
+  let active_perms : Array[PermFrame] = []
+  match body_perms {
+    Some(bp) =>
+      for pf in bp {
+        active_perms.push({
+          id: pf.id,
+          start_offset: 0,
+          xml_node_id: pf.xml_node_id,
+        })
+      }
+    None => ()
+  }
+  let local_revs : Array[@model.RevisionModel] = []
   let parser = ParagraphParser::{
     doc,
+    para_id: temp_id,
     supported_uris,
     ext,
     text: StringBuilder(),
@@ -655,10 +831,14 @@ fn parse_paragraph(
     runs: [],
     anchors: [],
     protected_spans: [],
+    revisions: local_revs,
     open_bookmarks: Map([]),
     open_comments: Map([]),
+    open_perms: active_perms,
     field_stack,
     style_id: None,
+    num_id: None,
+    ilvl: None,
     insert_start_offset: if p_node.empty {
       -1
     } else {
@@ -680,6 +860,59 @@ fn parse_paragraph(
       p_node.opening_end,
       p_node.closing_start,
     )
+  }
+  for pf in parser.open_perms {
+    parser.protected_spans.push(
+      @model.ProtectedSpan::new(
+        kind=@model.PermissionRange,
+        label="w:permStart:\{pf.id}",
+        start=pf.start_offset,
+        end=parser.cursor,
+        xml_node_id=pf.xml_node_id,
+        before_xml_offset=parser.insert_start_offset,
+        after_xml_offset=parser.insert_end_offset,
+      ),
+    )
+  }
+  if body_perms is Some(bp) {
+    // Sync cross-paragraph perms closed or opened inside this paragraph.
+    let closed_ids : Map[String, Bool] = Map([])
+    for old_pf in bp {
+      let mut still_open = false
+      for cur_pf in parser.open_perms {
+        if cur_pf.id == old_pf.id {
+          still_open = true
+          break
+        }
+      }
+      if !still_open {
+        closed_ids[old_pf.id] = true
+      }
+    }
+    let mut bi = bp.length() - 1
+    while bi >= 0 {
+      if closed_ids.contains(bp[bi].id) {
+        ignore(bp.remove(bi))
+      }
+      bi -= 1
+    }
+    for cur_pf in parser.open_perms {
+      let mut existed = false
+      for old_pf in bp {
+        if old_pf.id == cur_pf.id {
+          existed = true
+          break
+        }
+      }
+      if !existed {
+        bp.push(cur_pf)
+      }
+    }
+  }
+  if revisions_out is Some(ro) {
+    for rev in parser.revisions {
+      ro.push(rev)
+    }
   }
   let mut effective_readonly = readonly_reason
   if !parser.field_stack.is_empty() {
@@ -738,6 +971,8 @@ fn parse_paragraph(
     insert_end_offset=parser.insert_end_offset,
     text=parser.text.to_string(),
     style_id=parser.style_id,
+    num_id=parser.num_id,
+    ilvl=parser.ilvl,
     runs=ReadOnlyArray::from_array(parser.runs),
     anchors=ReadOnlyArray::from_array(parser.anchors),
     protected_spans=ReadOnlyArray::from_array(parser.protected_spans),

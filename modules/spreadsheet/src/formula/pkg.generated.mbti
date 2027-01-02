@@ -51,6 +51,7 @@ pub(all) enum AxisTransform {
 pub struct AxisTransformUndoDelta {
   affected_formulas : Array[(String, @store.CellCoord, String)]
   affected_charts : Array[(ChartSeriesBinding, Bool)]
+  affected_defined_names : Array[((String, String), DefinedNameEntry)]
   visited_formula_count : Int32
   target_sheet_formulas : Int32
   cross_sheet_candidates : Int32
@@ -105,13 +106,18 @@ pub fn CalcWorkbook::calc_env(Self) -> CalcEnv
 pub fn CalcWorkbook::calc_revision(Self) -> UInt64
 pub fn CalcWorkbook::cell_evaluated_count(Self, String, @store.CellCoord) -> Int32
 pub fn CalcWorkbook::chart_binding(Self, String, Int32) -> ChartSeriesBinding?
+pub fn CalcWorkbook::classify_formula_in_sheet(Self, String, String) -> FormulaCapability
 pub fn CalcWorkbook::clear_cell(Self, String, @store.CellCoord) -> Unit
 pub fn CalcWorkbook::clear_structural_dirty(Self) -> Unit
 pub fn CalcWorkbook::cleared_spill_coords(Self, String) -> Array[@store.CellCoord]
+pub fn CalcWorkbook::compact_storage(Self) -> @store.CompactionStats
+pub fn CalcWorkbook::copy_sheet(Self, String, String) -> Int32
+pub fn CalcWorkbook::defined_names(Self) -> Array[DefinedNameDef]
 pub fn CalcWorkbook::delete_cols(Self, String, Int32, Int32) -> Unit
 pub fn CalcWorkbook::delete_cols_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
 pub fn CalcWorkbook::delete_rows(Self, String, Int32, Int32) -> Unit
 pub fn CalcWorkbook::delete_rows_with_delta(Self, String, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::delete_sheet(Self, String) -> Array[(String, @store.CellCoord, String)]
 pub fn CalcWorkbook::dirty_chart_parts(Self) -> Array[String]
 pub fn CalcWorkbook::dirty_formula_coords(Self, String) -> Array[@store.CellCoord]
 pub fn CalcWorkbook::dynamic_array_budget(Self) -> DynamicArrayBudget
@@ -145,6 +151,7 @@ pub fn CalcWorkbook::min_structural_col(Self, String) -> Int32?
 pub fn CalcWorkbook::min_structural_row(Self, String) -> Int32?
 pub fn CalcWorkbook::move_rows(Self, String, Int32, Int32, Int32) -> Unit
 pub fn CalcWorkbook::move_rows_with_delta(Self, String, Int32, Int32, Int32) -> AxisTransformUndoDelta
+pub fn CalcWorkbook::move_sheet(Self, Int32, Int32) -> Unit
 pub fn CalcWorkbook::needs_external_recalc_coords(Self, String) -> Array[@store.CellCoord]
 pub fn CalcWorkbook::new(max_accumulators? : Int32, dynamic_array_budget? : DynamicArrayBudget) -> Self
 pub fn CalcWorkbook::read_epoch(Self) -> UInt64
@@ -152,10 +159,16 @@ pub fn CalcWorkbook::recalculate(Self) -> CalcStats
 pub fn CalcWorkbook::recalculate_checked(Self, cancel? : @base.CancellationToken) -> CalcStats raise @base.CoreError
 pub fn CalcWorkbook::recalculate_cold(Self) -> Map[(String, @store.CellCoord), @store.CellValue]
 pub fn CalcWorkbook::register_chart_series(Self, ChartSeriesBinding) -> Unit
+pub fn CalcWorkbook::register_defined_name(Self, DefinedNameDef) -> Unit
 pub fn CalcWorkbook::register_initial_spill_footprint(Self, String, @store.CellCoord, Int32, Int32, Int32, Int32, budget? : DynamicArrayBudget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn CalcWorkbook::register_table(Self, TableDef) -> Unit
+pub fn CalcWorkbook::rename_sheet(Self, String, String) -> Array[(String, @store.CellCoord, String)]
 pub fn CalcWorkbook::replace_sheet_grid_incremental(Self, String, @store.SheetGrid, Array[@store.CellCoord]) -> Unit
+pub fn CalcWorkbook::resolve_defined_name(Self, String, String) -> DefinedNameDef?
+pub fn CalcWorkbook::resolve_structured_ref(Self, String, String?, String?) -> (Int32, Int32, Int32, Int32, Int32)?
 pub fn CalcWorkbook::restore(Self, CalcWorkbookSnapshot) -> Unit
 pub fn CalcWorkbook::restore_chart_bindings(Self, Array[(ChartSeriesBinding, Bool)]) -> Unit
+pub fn CalcWorkbook::restore_defined_names(Self, Array[((String, String), DefinedNameEntry)]) -> Unit
 pub fn CalcWorkbook::set_calc_mode(Self, CalcMode) -> Unit
 pub fn CalcWorkbook::set_date_system(Self, DateSystem) -> Unit
 pub fn CalcWorkbook::set_dynamic_array_budget(Self, DynamicArrayBudget) -> Unit
@@ -169,6 +182,7 @@ pub fn CalcWorkbook::sheet_grid(Self, String) -> @store.SheetGrid?
 pub fn CalcWorkbook::snapshot(Self) -> CalcWorkbookSnapshot
 pub fn CalcWorkbook::spill_owner_of(Self, String, @store.CellCoord) -> @store.CellCoord?
 pub fn CalcWorkbook::spill_range_of(Self, String, @store.CellCoord) -> (Int32, Int32, Int32, Int32)?
+pub fn CalcWorkbook::table_defs(Self) -> Array[TableDef]
 pub fn CalcWorkbook::total_array_cells(Self) -> Int64
 pub fn CalcWorkbook::unresolved_formula_coords(Self, String) -> Array[@store.CellCoord]
 pub fn CalcWorkbook::workbook_id(Self) -> UInt64
@@ -204,6 +218,20 @@ pub(all) struct ChartSeriesBinding {
 pub(all) enum DateSystem {
   Date1900
   Date1904
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefinedNameDef {
+  name : String
+  local_sheet_id : Int32?
+  local_sheet_name : String?
+  formula_text : String
+}
+pub fn DefinedNameDef::new(name~ : String, formula_text~ : String, local_sheet_id? : Int32?, local_sheet_name? : String?) -> Self
+
+pub struct DefinedNameEntry {
+  def : DefinedNameDef
+  ast : Expr?
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -270,11 +298,14 @@ pub(all) enum Expr {
   CellRef(sheet~ : String?, coord~ : RefCoord)
   RangeRef(sheet~ : String?, start~ : RefCoord, end~ : RefCoord)
   SpillRef(sheet~ : String?, anchor~ : RefCoord)
+  StructuredRef(table~ : String, specifier~ : String?, column~ : String?)
+  NameRef(String)
   RefUnion(Array[Expr])
   Unary(op~ : UnaryOp, expr~ : Expr)
   Binary(op~ : BinaryOp, left~ : Expr, right~ : Expr)
   Call(name~ : String, args~ : ReadOnlyArray[Expr])
 }
+pub fn Expr::rewrite_sheet_ref(Self, String, String?) -> (Self, Bool)
 pub fn Expr::to_formula_string(Self, dr? : Int32, dc? : Int32) -> String
 pub fn Expr::transform_axis(Self, String, String, AxisTransform) -> (Self, Bool)
 
@@ -365,6 +396,19 @@ pub struct StructuralTransformMetrics {
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct SubscriptionId(Int32)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableDef {
+  name : String
+  sheet_name : String
+  r1 : Int32
+  c1 : Int32
+  r2 : Int32
+  c2 : Int32
+  header_row_count : Int32
+  totals_row_count : Int32
+  columns : ReadOnlyArray[String]
+}
 
 type TieredAggregateRegistry
 pub fn TieredAggregateRegistry::active_accumulator_count(Self) -> Int32

@@ -22,6 +22,7 @@ pub struct PptxOpenMetrics {
 struct PptxContainer {
   opc : @opc.OpcPackage
   main_part : String
+  pres_xml : @xml.XmlDocument
   theme_part : String?
   theme_xml : @xml.XmlDocument?
   slide_xml_cache : Map[String, @xml.XmlDocument]
@@ -31,8 +32,13 @@ struct PptxContainer {
   mut decoded_media_parts : Int32
   mut media_ref_index_ready : Bool
   non_slide_media_refs : Map[String, Int32]
+  non_slide_media_refs_by_part : Map[String, Map[String, Int32]]
   slide_media_ref_totals : Map[String, Int32]
   slide_media_refs_by_part : Map[String, Map[String, Int32]]
+  // Monotonic G01 allocators owned by the container so `undo()` never reuses IDs or part paths.
+  mut next_slide_id : UInt64
+  mut next_slide_num : Int32
+  mut next_pres_rel_num : Int32
   first_readable_bytes : Int32
   editable_bytes : Int32
   origin_digest : String
@@ -281,9 +287,16 @@ pub fn PptxContainer::open_source(
     initial_state~,
   )
   let editable_bytes = opc.bytes_read()
+  let mut init_next_slide_id = 256UL
+  for slot in slides {
+    if slot.slide_id.value() >= init_next_slide_id {
+      init_next_slide_id = slot.slide_id.value() + 1UL
+    }
+  }
   let container : PptxContainer = {
     opc,
     main_part,
+    pres_xml,
     theme_part,
     theme_xml,
     slide_xml_cache: Map([]),
@@ -293,8 +306,12 @@ pub fn PptxContainer::open_source(
     decoded_media_parts: 0,
     media_ref_index_ready: false,
     non_slide_media_refs: Map([]),
+    non_slide_media_refs_by_part: Map([]),
     slide_media_ref_totals: Map([]),
     slide_media_refs_by_part: Map([]),
+    next_slide_id: init_next_slide_id,
+    next_slide_num: 1,
+    next_pres_rel_num: 1,
     first_readable_bytes,
     editable_bytes,
     origin_digest,
@@ -440,14 +457,17 @@ fn parse_pic_shape(
     return None
   }
   let mut rel_id = ""
+  let mut picture_style : @model.PictureStyle? = None
   if first_child(doc, pic_id, P_NS, "blipFill") is Some(bf_id) {
-    if first_child(doc, bf_id, A_NS, "blip") is Some(blip_id) {
+    let blip_opt = first_child(doc, bf_id, A_NS, "blip")
+    if blip_opt is Some(blip_id) {
       let blip = doc.nodes()[blip_id]
       rel_id = match attr_ooxml(blip, "embed", R_NS) {
         Some(v) => v
         None => attr_ooxml(blip, "link", R_NS).unwrap_or("")
       }
     }
+    picture_style = Some(parse_picture_style(doc, bf_id, blip_opt))
   }
   let target_part = match find_rel_by_id(slide_rels, rel_id) {
     Some(rel) => {
@@ -472,6 +492,7 @@ fn parse_pic_shape(
       name~,
       kind=@model.Picture(rel_id~, target_part~),
       bounds_emu=bounds,
+      picture_style~,
     ),
   )
 }
@@ -570,6 +591,18 @@ fn parse_graphic_frame_shape(
         name~,
         kind=@model.SmartArt(data_part~, drawing_part~),
         bounds_emu=bounds,
+      ),
+    )
+  }
+  if first_child(doc, gd_id, A_NS, "tbl") is Some(tbl_id) {
+    let table = parse_table_model(doc, tbl_id)
+    return Some(
+      @model.ShapeModel::new(
+        shape_id~,
+        name~,
+        kind=@model.Rectangle,
+        bounds_emu=bounds,
+        table=Some(table),
       ),
     )
   }

@@ -19,9 +19,7 @@ fn XlsxSession::require_calc_engine(
 }
 
 ///|
-fn map_edit_op_to_calc(
-  op : @edit.CellEditOp,
-) -> @spxlsx.XlsxCalcEditOp raise @base.CoreError {
+fn map_edit_op_to_calc(op : @edit.CellEditOp) -> @spxlsx.XlsxCalcEditOp {
   match op {
     SetNumber(sheet_name~, coord~, value~) =>
       @spxlsx.XlsxCalcEditOp::SetNumber(sheet_name~, coord~, value~)
@@ -45,10 +43,31 @@ fn map_edit_op_to_calc(
       @spxlsx.XlsxCalcEditOp::DeleteCols(sheet_name~, at~, count~)
     MoveCols(sheet_name~, from~, count~, to~) =>
       @spxlsx.XlsxCalcEditOp::MoveCols(sheet_name~, from~, count~, to~)
-    Batch(..) =>
-      raise @base.InvalidTarget(
-        reason="batch edit op is not supported by single-op calculation sync",
+    AddSheet(name~, ..) => @spxlsx.XlsxCalcEditOp::AddSheet(name~)
+    RenameSheet(old_name~, new_name~) =>
+      @spxlsx.XlsxCalcEditOp::RenameSheet(old_name~, new_name~)
+    CopySheet(src_name~, new_name~, ..) =>
+      @spxlsx.XlsxCalcEditOp::CopySheet(src_name~, new_name~)
+    DeleteSheet(name~) => @spxlsx.XlsxCalcEditOp::DeleteSheet(name~)
+    MoveSheet(from_index~, to_index~) =>
+      @spxlsx.XlsxCalcEditOp::MoveSheet(from_index~, to_index~)
+    CopyRange(src_sheet~, src_range~, dst_sheet~, dst_top_left~) =>
+      @spxlsx.XlsxCalcEditOp::CopyRange(
+        src_sheet~,
+        src_range~,
+        dst_sheet~,
+        dst_top_left~,
       )
+    Batch(sheet_name~, ops~) => {
+      let coords : Array[@store.CellCoord] = []
+      for item in ops {
+        coords.push(item.0)
+      }
+      @spxlsx.XlsxCalcEditOp::Batch(
+        sheet_name~,
+        coords=ReadOnlyArray::from_array(coords),
+      )
+    }
   }
 }
 
@@ -223,6 +242,13 @@ fn XlsxSession::calc_set_value(
   permissions : @base.PermissionSet,
   cancel : @base.CancellationToken?,
 ) -> Unit raise @base.CoreError {
+  if cancel is Some(tok) {
+    tok.check()
+  }
+  permissions.require(
+    @base.Permission::EditContent,
+    detail="workbook cell edit requires EditContent permission",
+  )
   self.prepare_for_edit(sheet_name)
   let (_, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -243,6 +269,7 @@ fn XlsxSession::calc_set_value(
           allow_derived_edit=true,
         ),
       )
+      engine.prune_undo_from(self.session.undo_depth())
       engine.sync_set_number(sname, coord, n)
     }
     Text(s) => {
@@ -256,6 +283,7 @@ fn XlsxSession::calc_set_value(
           allow_derived_edit=true,
         ),
       )
+      engine.prune_undo_from(self.session.undo_depth())
       engine.sync_set_string(sname, coord, s)
     }
     Bool(b) => {
@@ -269,6 +297,7 @@ fn XlsxSession::calc_set_value(
           allow_derived_edit=true,
         ),
       )
+      engine.prune_undo_from(self.session.undo_depth())
       engine.sync_set_bool(sname, coord, b)
     }
     Empty => {
@@ -281,6 +310,7 @@ fn XlsxSession::calc_set_value(
           allow_derived_edit=true,
         ),
       )
+      engine.prune_undo_from(self.session.undo_depth())
       engine.sync_clear_cell(sname, coord)
     }
     Error(_) =>
@@ -307,6 +337,13 @@ pub fn XlsxSession::set_cell_formula(
   }
   let norm = @spxlsx.XlsxCalcEngine::validate_formula_expr(formula_expr)
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  if cancel is Some(tok) {
+    tok.check()
+  }
+  permissions.require(
+    @base.Permission::EditContent,
+    detail="workbook cell edit requires EditContent permission",
+  )
   self.prepare_for_edit(sheet_name)
   let (_, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -318,6 +355,7 @@ pub fn XlsxSession::set_cell_formula(
   ignore(
     self.session.set_cell_formula(sname, coord, norm, permissions~, cancel?),
   )
+  engine.prune_undo_from(self.session.undo_depth())
   engine.sync_set_formula(sname, coord, norm)
   self.sync_coordinator()
 }
@@ -346,6 +384,7 @@ fn XlsxSession::calc_apply_redo(
   engine.sync_redo(
     map_edit_op_to_calc(change.op),
     undo_depth=self.session.undo_depth(),
+    state=self.session.state(),
   )
 }
 

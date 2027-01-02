@@ -763,7 +763,15 @@ test "p0_03_pullback_reflow_spacing_height_table_footnote_and_float" {
           body_rows=[
             {
               id: 1UL,
-              cells: [{ text: cell_text, style, revision: rev, }],
+              cells: [
+                {
+                  text: cell_text,
+                  style,
+                  revision: rev,
+                  grid_span: 1,
+                  v_merge: @docx.MergeNone,
+                },
+              ],
               revision: rev,
             },
           ],

@@ -1,6 +1,7 @@
 ///|
-/// Surgical DOCX writer rewriting ONLY the main document XML part when paragraphs
-/// are dirty and passing all untouched OPC parts through byte-for-byte.
+/// Single-pass `O(Δ)` surgical DOCX writer rewriting ONLY modified XML parts
+/// directly from authoritative `DocumentState` and passing all untouched OPC
+/// parts through byte-for-byte.
 
 ///|
 /// Telemetry describing how a DOCX archive save executed.
@@ -468,29 +469,97 @@ fn append_t_node_patches(
 fn collect_xml_patches(
   doc : @xml.XmlDocument,
   state : @model.DocumentState,
-) -> Array[@xml.XmlPatch] raise @base.CoreError {
+  deleted_comment_set : Map[String, Bool],
+) -> (Array[@xml.XmlPatch], Bool) raise @base.CoreError {
   let patches : Array[@xml.XmlPatch] = []
+  let covered_xml_ids : Map[Int32, Bool] = Map([])
+  let supported_uris = supported_docx_namespaces()
+  let resolved_revisions = state.resolved_revisions()
+  let mut used_authoritative = false
+  // 1. Emit single-pass patches for structurally modified tables.
+  for tbl in state.tables() {
+    if tbl.struct_dirty && tbl.xml_node_id >= 0 {
+      let tbl_node = doc.nodes()[tbl.xml_node_id]
+      let tbl_xml = render_table_xml(
+        doc, tbl, state, supported_uris, deleted_comment_set, resolved_revisions,
+      )
+      patches.push(
+        @xml.XmlPatch::new(
+          start=tbl_node.raw_start,
+          end=tbl_node.raw_end,
+          replacement=tbl_xml,
+        ),
+      )
+      collect_covered_para_xml_ids(doc, tbl.xml_node_id, covered_xml_ids)
+      used_authoritative = true
+    }
+  }
+  // 2. Delete original paragraphs removed by cross-paragraph merge.
+  state
+  .deleted_para_xml_ids()
+  .each((xml_nid, _) => {
+    if !covered_xml_ids.contains(xml_nid) &&
+      xml_nid >= 0 &&
+      xml_nid < doc.nodes().length() {
+      let del_node = doc.nodes()[xml_nid]
+      patches.push(
+        @xml.XmlPatch::new(
+          start=del_node.raw_start,
+          end=del_node.raw_end,
+          replacement="",
+        ),
+      )
+      used_authoritative = true
+    }
+  })
+  // 3. Patch dirty paragraphs in a single pass directly from DocumentState.
   let inserted_by_offset : Map[Int32, String] = Map([])
   let inserted_p_node : Map[Int32, @xml.XmlNode] = Map([])
   let inserted_in_run_by_run_id : Map[Int32, Array[@model.RunSlice]] = Map([])
   let empty_p_text : Map[Int32, String] = Map([])
-  let supported_uris = supported_docx_namespaces()
   for pid in state.dirty_paragraph_ids() {
     guard state.paragraph_by_id(pid) is Some(p) else { continue }
-    if !p.dirty || p.xml_node_id < 0 {
+    if !p.dirty || p.xml_node_id < 0 || covered_xml_ids.contains(p.xml_node_id) {
       continue
     }
     let p_node = doc.nodes()[p.xml_node_id]
-    if !p_node.empty {
-      match build_anchor_plan(p_node, doc, p) {
-        Some(plan) => {
-          append_anchor_rewrite_patch(
-            doc, p, p_node, plan, supported_uris, patches,
-          )
-          continue
-        }
-        None => ()
-      }
+    if p.is_merged {
+      let (w_prefix, _) = doc.resolve_tag_context(
+        p_node.id,
+        W_NS,
+        preferred_ns_uri=doc.root().namespace_uri,
+      )
+      let inner = render_merged_paragraph_inner(
+        doc,
+        p,
+        Some(p_node),
+        w_prefix,
+        deleted_comment_set,
+      )
+      patches.push(make_paragraph_patch(doc, p_node, inner))
+      used_authoritative = true
+      continue
+    }
+    let plan_opt = build_anchor_plan(
+      Some(p_node),
+      doc,
+      p,
+      deleted_comment_set,
+      false,
+    )
+    let needs_authoritative = p.props_dirty ||
+      p.has_resolved_revisions ||
+      has_format_dirty_run(p) ||
+      has_new_direct_anchor(p) ||
+      has_deleted_comment_ref_in_node(doc, p_node.id, deleted_comment_set) ||
+      plan_opt is Some(_)
+    if needs_authoritative {
+      let inner = render_authoritative_paragraph_inner(
+        doc, p, p_node, plan_opt, supported_uris, deleted_comment_set, resolved_revisions,
+      )
+      patches.push(make_paragraph_patch(doc, p_node, inner))
+      used_authoritative = true
+      continue
     }
     for slice in p.runs {
       if !slice.modified {
@@ -556,12 +625,13 @@ fn collect_xml_patches(
       patches.push(enc_patch)
     }
   }
-  patches
+  (patches, used_authoritative)
 }
 
 ///|
-/// Surgically save `state` over `container`, rewriting ONLY the main document
-/// part when paragraphs are dirty and passing through all untouched parts verbatim.
+/// Surgically save `state` over `container` in a single `O(Δ)` pass directly
+/// from authoritative `DocumentState`, rewriting ONLY modified XML parts and
+/// passing through all untouched parts verbatim.
 ///
 /// Rejects L4 protected/signed documents, source-version drift, broken OPC
 /// relationships, and cancelled tokens with zero output.
@@ -587,7 +657,11 @@ pub fn save_docx(
       detail=reason,
     )
   }
-  if !state.has_dirty_paragraphs() {
+  let has_comments = !state.added_comments().is_empty() ||
+    !state.deleted_comment_ids().is_empty()
+  if !state.has_dirty_paragraphs() &&
+    !state.has_structural_edits() &&
+    !has_comments {
     let (out, metrics) = container.opc.save_with_updates([], cancel~)
     return (
       out,
@@ -600,8 +674,46 @@ pub fn save_docx(
       },
     )
   }
-  let patches = collect_xml_patches(container.document_xml, state)
-  if patches.is_empty() {
+  let deleted_comment_set = collect_deleted_comment_set(state)
+  let (patches, used_authoritative) = collect_xml_patches(
+    container.document_xml,
+    state,
+    deleted_comment_set,
+  )
+  let updates : Array[@opc.PartUpdate] = []
+  let serialized_parts : Array[String] = []
+  if !patches.is_empty() {
+    let patched_xml = @xml.apply_text_patches(
+      container.document_xml.source(),
+      patches,
+    )
+    if used_authoritative {
+      ignore(@xml.XmlDocument::parse_string(patched_xml))
+    }
+    updates.push(
+      @opc.SetPart(
+        name=container.main_part,
+        bytes=@utf8.encode(patched_xml),
+        content_type=None,
+      ),
+    )
+    serialized_parts.push(container.main_part)
+  }
+  if has_comments {
+    let (comment_updates, comment_parts) = build_comments_updates(
+      container.opc,
+      container.main_part,
+      state.added_comments(),
+      deleted_comment_set,
+    )
+    for u in comment_updates {
+      updates.push(u)
+    }
+    for part in comment_parts {
+      serialized_parts.push(part)
+    }
+  }
+  if updates.is_empty() {
     let (out, metrics) = container.opc.save_with_updates([], cancel~)
     return (
       out,
@@ -614,15 +726,7 @@ pub fn save_docx(
       },
     )
   }
-  let patched_xml = @xml.apply_text_patches(
-    container.document_xml.source(),
-    patches,
-  )
-  let xml_bytes = @utf8.encode(patched_xml)
-  let (out, metrics) = container.opc.save_with_updates(
-    [@opc.SetPart(name=container.main_part, bytes=xml_bytes, content_type=None)],
-    cancel~,
-  )
+  let (out, metrics) = container.opc.save_with_updates(updates, cancel~)
   (
     out,
     DocxSaveMetrics::{
@@ -630,7 +734,7 @@ pub fn save_docx(
       passthrough_parts: metrics.passthrough_parts,
       deleted_parts: metrics.deleted_parts,
       bytes_read: metrics.bytes_read,
-      serialized_xml_parts: ReadOnlyArray::from_array([container.main_part]),
+      serialized_xml_parts: ReadOnlyArray::from_array(serialized_parts),
     },
   )
 }

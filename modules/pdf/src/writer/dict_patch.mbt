@@ -281,14 +281,16 @@ fn append_slice(
 }
 
 ///|
-/// Verify `raw_dict` is a valid `/Type /Page` dictionary and return a new raw dictionary
-/// preserving every unrelated entry verbatim while updating or inserting `/Rotate <deg>`.
-pub fn patch_page_dict_rotate(
+/// Verify `raw_dict` is a valid PDF dictionary and return a new raw dictionary
+/// preserving every unrelated entry verbatim while removing `remove_keys` and
+/// appending `append_raw` key/value pairs (formatted without outer `<< >>`).
+pub fn patch_dict_raw(
   raw_dict : Bytes,
   obj_ref : @model.PdfObjRef,
-  new_rotation : Int32,
+  remove_keys : Array[String],
+  append_raw : String,
+  require_type? : String,
 ) -> Bytes raise @model.PdfError {
-  let norm = @model.normalize_rotation(new_rotation)
   let sc : DictScanner = { bytes: raw_dict, pos: 0, limit: raw_dict.length(), }
   sc.skip_ws_and_comments()
   guard sc.pos + 1 < sc.limit &&
@@ -297,12 +299,12 @@ pub fn patch_page_dict_rotate(
     raise @model.InvalidObject(
       obj_num=obj_ref.obj_num,
       gen_num=obj_ref.gen_num,
-      reason="target page object does not begin with '<<'",
+      reason="target object does not begin with '<<'",
     )
   }
   let inner_start = sc.pos + 2
   sc.pos = inner_start
-  let mut is_page = false
+  let mut matched_type = false
   let remove_ranges : Array[(Int32, Int32)] = []
   let mut close_pos = -1
   for ;; {
@@ -312,7 +314,7 @@ pub fn patch_page_dict_rotate(
       raise @model.InvalidObject(
         obj_num=obj_ref.obj_num,
         gen_num=obj_ref.gen_num,
-        reason="unterminated page dictionary",
+        reason="unterminated PDF dictionary",
       )
     }
     if raw_dict[sc.pos] == b'>' && raw_dict[sc.pos + 1] == b'>' {
@@ -323,28 +325,40 @@ pub fn patch_page_dict_rotate(
     let val_start = sc.pos
     sc.skip_value(1)
     let val_end = sc.pos
-    if key == "Type" {
-      if extract_type_name(raw_dict, val_start, val_end) == Some("Page") {
-        is_page = true
+    if require_type is Some(expected_type) && key == "Type" {
+      if extract_type_name(raw_dict, val_start, val_end) == Some(expected_type) {
+        matched_type = true
       } else {
         raise @model.InvalidObject(
           obj_num=obj_ref.obj_num,
           gen_num=obj_ref.gen_num,
-          reason="target object is not /Type /Page",
+          reason="target object is not /Type /\{expected_type}",
         )
       }
-    } else if key == "Rotate" {
+    }
+    let mut should_remove = false
+    for rk in remove_keys {
+      if key == rk {
+        should_remove = true
+        break
+      }
+    }
+    if should_remove {
       remove_ranges.push((before_ws, val_end))
     }
   }
-  guard is_page else {
-    raise @model.InvalidObject(
-      obj_num=obj_ref.obj_num,
-      gen_num=obj_ref.gen_num,
-      reason="target object is missing /Type /Page",
-    )
+  if require_type is Some(expected_type) {
+    guard matched_type else {
+      raise @model.InvalidObject(
+        obj_num=obj_ref.obj_num,
+        gen_num=obj_ref.gen_num,
+        reason="target object is missing /Type /\{expected_type}",
+      )
+    }
   }
-  let out : Array[Byte] = Array(capacity=raw_dict.length() + 16)
+  let out : Array[Byte] = Array(
+    capacity=raw_dict.length() + append_raw.length() + 8,
+  )
   append_ascii(out, "<<")
   let mut cursor = inner_start
   for rng in remove_ranges {
@@ -357,10 +371,33 @@ pub fn patch_page_dict_rotate(
   if close_pos > cursor {
     append_slice(out, raw_dict, cursor, close_pos)
   }
-  // Insert explicit /Rotate <deg> so inherited parent /Rotate is always overridden.
+  if !append_raw.is_empty() {
+    if out.length() > 2 && !@model.is_pdf_ws(out[out.length() - 1]) {
+      out.push(b' ')
+    }
+    append_ascii(out, append_raw)
+  }
   if out.length() > 2 && !@model.is_pdf_ws(out[out.length() - 1]) {
     out.push(b' ')
   }
-  append_ascii(out, "/Rotate \{norm} >>")
+  append_ascii(out, ">>")
   Bytes::from_array(out[:])
+}
+
+///|
+/// Verify `raw_dict` is a valid `/Type /Page` dictionary and return a new raw dictionary
+/// preserving every unrelated entry verbatim while updating or inserting `/Rotate <deg>`.
+pub fn patch_page_dict_rotate(
+  raw_dict : Bytes,
+  obj_ref : @model.PdfObjRef,
+  new_rotation : Int32,
+) -> Bytes raise @model.PdfError {
+  let norm = @model.normalize_rotation(new_rotation)
+  patch_dict_raw(
+    raw_dict,
+    obj_ref,
+    ["Rotate"],
+    "/Rotate \{norm}",
+    require_type="Page",
+  )
 }

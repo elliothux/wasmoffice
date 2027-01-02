@@ -75,6 +75,65 @@ fn parse_workbook_calc_meta(
 }
 
 ///|
+fn parse_workbook_defined_names(
+  doc : @xml.XmlDocument,
+  supported : Array[String],
+) -> Array[@formula.DefinedNameDef] raise @base.CoreError {
+  let out : Array[@formula.DefinedNameDef] = []
+  let root = doc.root()
+  guard find_effective_child(doc, root.id, "definedNames", supported)
+    is Some(dn_parent) else {
+    return out
+  }
+  let raw_sheet_names : Array[String] = []
+  if find_effective_child(doc, root.id, "sheets", supported) is Some(sheets_id) {
+    for cid in @xml.effective_children(doc, sheets_id, supported) {
+      let snode = doc.node(cid).unwrap()
+      if snode.canonical_namespace_uri() == SPREADSHEETML_NS &&
+        snode.local_name == "sheet" {
+        raw_sheet_names.push(snode.attribute("name").unwrap_or(""))
+      }
+    }
+  }
+  for cid in @xml.effective_children(doc, dn_parent, supported) {
+    let node = doc.node(cid).unwrap()
+    if node.canonical_namespace_uri() != SPREADSHEETML_NS ||
+      node.local_name != "definedName" {
+      continue
+    }
+    let name = node.attribute("name").unwrap_or("").trim().to_owned()
+    let formula_text = node.text.trim().to_owned()
+    if name.is_empty() || formula_text.is_empty() {
+      continue
+    }
+    let local_sheet_id = match node.attribute("localSheetId") {
+      Some(raw) => parse_non_neg_int_opt(Some(raw))
+      None => None
+    }
+    let local_sheet_name = match local_sheet_id {
+      Some(li) if li >= 0 && li < raw_sheet_names.length() => {
+        let s = raw_sheet_names[li]
+        if s.is_empty() {
+          None
+        } else {
+          Some(s)
+        }
+      }
+      _ => None
+    }
+    out.push(
+      @formula.DefinedNameDef::new(
+        name~,
+        formula_text~,
+        local_sheet_id~,
+        local_sheet_name~,
+      ),
+    )
+  }
+  out
+}
+
+///|
 fn parse_chart_ref_range(
   expr : String,
 ) -> (String, Int32, Int32, Int32, Int32)? {
@@ -203,6 +262,7 @@ fn format_ref_endpoint(
 /// and `$` absolute markers on start/end columns and rows.
 fn format_shifted_chart_ref(
   orig_formula : String,
+  orig_sheet : String,
   sheet_name : String,
   r1 : Int32,
   c1 : Int32,
@@ -210,7 +270,9 @@ fn format_shifted_chart_ref(
   c2 : Int32,
 ) -> String raise @base.CoreError {
   let (orig_prefix, rest) = split_chart_sheet_prefix(orig_formula)
-  let sheet_prefix = if !orig_prefix.is_empty() {
+  let sheet_prefix = if sheet_name != orig_sheet {
+    @store.format_sheet_ref_prefix(sheet_name)
+  } else if !orig_prefix.is_empty() {
     orig_prefix
   } else if sheet_name_needs_quotes(sheet_name) {
     quote_sheet_prefix(sheet_name)
@@ -665,6 +727,7 @@ fn patch_chart_part_xml(
           b.range_c1,
           b.range_r2,
           b.range_c2,
+          b.sheet_name != cr.sheet_name ||
           b.range_r1 != cr.range_r1 ||
           b.range_c1 != cr.range_c1 ||
           b.range_r2 != cr.range_r2 ||
@@ -705,7 +768,16 @@ fn patch_chart_part_xml(
     if invalidated {
       if f_id_opt is Some(f_id) {
         let f_node = doc.node(f_id).unwrap()
-        let inv_text = format_invalidated_chart_ref(cr.formula_text)
+        let sheet_still_exists = match
+          calc_wb.chart_binding(cr.chart_part, cr.series_index) {
+          Some(b) => calc_wb.sheet_grid(b.sheet_name) is Some(_)
+          None => calc_wb.sheet_grid(cr.sheet_name) is Some(_)
+        }
+        let inv_text = if sheet_still_exists {
+          format_invalidated_chart_ref(cr.formula_text)
+        } else {
+          "#REF!"
+        }
         if !f_node.empty && f_node.text != inv_text {
           patches.push(doc.replace_element_text_patch(f_id, inv_text))
         }
@@ -731,6 +803,7 @@ fn patch_chart_part_xml(
           b.range_c1,
           b.range_r2,
           b.range_c2,
+          b.sheet_name != cr.sheet_name ||
           b.range_r1 != cr.range_r1 ||
           b.range_c1 != cr.range_c1 ||
           b.range_r2 != cr.range_r2 ||
@@ -752,6 +825,7 @@ fn patch_chart_part_xml(
         if !f_node.empty {
           let next_formula = format_shifted_chart_ref(
             cr.formula_text,
+            cr.sheet_name,
             eff_sheet,
             eff_r1,
             eff_c1,

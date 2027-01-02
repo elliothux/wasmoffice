@@ -398,6 +398,7 @@ fn CalcWorkbook::ensure_fresh(
     stats_eval,
     current_anchor: Some(key),
     cancel,
+    visiting_names: [],
     array_error: None,
   }
   let result = ctx.eval_expr(ast)
@@ -646,6 +647,8 @@ pub fn CalcWorkbook::recalculate_cold(
   }
   cold.hidden_rows = clone_hidden_map(self.hidden_rows)
   cold.hidden_cols = clone_hidden_map(self.hidden_cols)
+  cold.tables = clone_tables_map(self.tables)
+  cold.defined_names = clone_defined_names_map(self.defined_names)
   self.shared_groups.each((gid, g) => {
     cold.shared_groups[gid] = clone_shared_group(g)
   })

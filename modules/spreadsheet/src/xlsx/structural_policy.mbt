@@ -365,14 +365,19 @@ fn XlsxContainer::check_workbook_policy(
       if fc.conservative_volatile_or_unresolved || fc.refs.is_empty() {
         policy_reject("definedName(\{dn_name})")
       }
+      let can_migrate = match @formula.parse_formula(expr) {
+        Ok(_) => @formula.classify_formula(expr) is Computable
+        Err(_) => false
+      }
       for r in fc.refs {
         match ref_sheet_opt(r) {
           Some(ref_sheet) =>
-            if @store.eq_sheet_name(ref_sheet, sheet_state.name) {
+            if @store.eq_sheet_name(ref_sheet, sheet_state.name) && !can_migrate {
               policy_reject("definedName(\{dn_name})")
             }
           None =>
-            if local_sid is None || local_sid == Some(wb_sheet_index) {
+            if (local_sid is None || local_sid == Some(wb_sheet_index)) &&
+              !can_migrate {
               policy_reject("definedName(\{dn_name})")
             }
         }

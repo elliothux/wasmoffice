@@ -88,7 +88,13 @@ pub struct ShapeModel {
   fill : ShapeColor?
   stroke : ShapeColor?
   stroke_width_emu : Int64
+  picture_style : PictureStyle?
+  table : TableModel?
   dirty : Bool
+  dirty_text : Bool
+  dirty_bounds : Bool
+  dirty_picture_style : Bool
+  dirty_table : Bool
   has_mce_fallback : Bool
 }
 
@@ -103,7 +109,13 @@ pub fn ShapeModel::new(
   fill~ : ShapeColor? = None,
   stroke~ : ShapeColor? = None,
   stroke_width_emu~ : Int64 = 0L,
+  picture_style~ : PictureStyle? = None,
+  table~ : TableModel? = None,
   dirty~ : Bool = false,
+  dirty_text~ : Bool = false,
+  dirty_bounds~ : Bool = false,
+  dirty_picture_style~ : Bool = false,
+  dirty_table~ : Bool = false,
   has_mce_fallback~ : Bool = false,
 ) -> ShapeModel {
   {
@@ -115,7 +127,13 @@ pub fn ShapeModel::new(
     fill,
     stroke,
     stroke_width_emu,
+    picture_style,
+    table,
     dirty,
+    dirty_text,
+    dirty_bounds,
+    dirty_picture_style,
+    dirty_table,
     has_mce_fallback,
   }
 }
@@ -146,7 +164,12 @@ pub fn ShapeModel::with_paragraphs(
   paragraphs : ReadOnlyArray[String],
   dirty~ : Bool = true,
 ) -> ShapeModel {
-  { ..self, paragraphs, dirty, }
+  {
+    ..self,
+    paragraphs,
+    dirty: self.dirty || dirty,
+    dirty_text: self.dirty_text || dirty,
+  }
 }
 
 ///|
@@ -482,7 +505,10 @@ struct PresentationState {
   loaded_slide_ids : @immut_hashmap.HashMap[@base.NodeId, Bool]
   dirty_slide_ids : @immut_hashmap.HashMap[@base.NodeId, Bool]
   pending_part_overrides : @immut_hashmap.HashMap[String, (String, Bytes)]
+  pending_part_content_types : @immut_hashmap.HashMap[String, (String, String)]
+  pending_deleted_parts : @immut_hashmap.HashMap[String, Bool]
   pending_deleted_media : @immut_hashmap.HashMap[String, Bool]
+  presentation_dirty : Bool
   signed : Bool
   last_changed_slide_ids : ReadOnlyArray[@base.NodeId]
 }
@@ -538,7 +564,10 @@ pub fn PresentationState::new(
     loaded_slide_ids,
     dirty_slide_ids,
     pending_part_overrides: @immut_hashmap.HashMap::empty(),
+    pending_part_content_types: @immut_hashmap.HashMap::empty(),
+    pending_deleted_parts: @immut_hashmap.HashMap::empty(),
     pending_deleted_media: @immut_hashmap.HashMap::empty(),
+    presentation_dirty: false,
     signed,
     last_changed_slide_ids: ReadOnlyArray::from_array([]),
   }
@@ -687,9 +716,12 @@ pub fn PresentationState::dirty_slide_ids(
 ///|
 /// Return whether any pending slide, theme, part override, or media deletion exists.
 pub fn PresentationState::has_pending_changes(self : PresentationState) -> Bool {
+  self.presentation_dirty ||
   !self.dirty_slide_ids.is_empty() ||
   self.theme.dirty ||
   !self.pending_part_overrides.is_empty() ||
+  !self.pending_part_content_types.is_empty() ||
+  !self.pending_deleted_parts.is_empty() ||
   !self.pending_deleted_media.is_empty()
 }
 

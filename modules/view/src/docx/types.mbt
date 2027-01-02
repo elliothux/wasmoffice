@@ -207,12 +207,23 @@ pub(all) struct FloatDef {
 }
 
 ///|
+/// Vertical merge state of a table cell inside a paginated table row.
+#derive(Eq, Compare, Hash, Debug)
+pub(all) enum TableVMerge {
+  MergeNone
+  MergeRestart
+  MergeContinue
+}
+
+///|
 /// One cell inside a table row.
 #derive(Eq, Debug)
 pub(all) struct TableCellDef {
   text : String
   style : @text.TextStyle
   revision : UInt64
+  grid_span : Int32
+  v_merge : TableVMerge
 }
 
 ///|

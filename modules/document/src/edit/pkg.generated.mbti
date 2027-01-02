@@ -9,17 +9,43 @@ import {
 }
 
 // Values
+pub fn accept_revision(DocumentSession, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn add_bookmark(DocumentSession, @base.NodeId, Int32, Int32, String, id_floor? : UInt64, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (@model.DocumentState, String) raise @base.CoreError
+
+pub fn add_comment(DocumentSession, @base.NodeId, Int32, Int32, String, String, date? : String, id_floor? : UInt64, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (@model.DocumentState, String) raise @base.CoreError
+
 pub fn attach_anchor(DocumentSession, @base.NodeId, @model.InlineAnchor, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
 
 pub fn close(DocumentSession) -> Unit
+
+pub fn delete_comment(DocumentSession, String, known_comment_exists? : Bool, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn delete_table_col(DocumentSession, @base.NodeId, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn delete_table_row(DocumentSession, @base.NodeId, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn insert_table_col(DocumentSession, @base.NodeId, Int32, width_twips? : Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn insert_table_row(DocumentSession, @base.NodeId, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
 
 pub fn is_valid_xml_text(String) -> Bool
 
 pub fn redo(DocumentSession) -> @model.DocumentState? raise @base.CoreError
 
+pub fn reject_revision(DocumentSession, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn replace_cross_paragraph_text(DocumentSession, @base.NodeId, Int32, @base.NodeId, Int32, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
 pub fn replace_paragraph_text(DocumentSession, @base.NodeId, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
 
 pub fn replace_text(DocumentSession, @base.NodeId, Int32, Int32, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn set_paragraph_list(DocumentSession, @base.NodeId, Int32?, Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn set_paragraph_style(DocumentSession, @base.NodeId, String?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
+
+pub fn set_run_format(DocumentSession, @base.NodeId, Int32, Int32, bold? : Bool?, italic? : Bool?, color_hex? : String?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.DocumentState raise @base.CoreError
 
 pub fn undo(DocumentSession) -> @model.DocumentState? raise @base.CoreError
 
@@ -30,7 +56,20 @@ pub fn undo(DocumentSession) -> @model.DocumentState? raise @base.CoreError
 pub(all) enum DocumentChange {
   ReplaceText(paragraph_id~ : @base.NodeId, start_utf16~ : Int32, end_utf16~ : Int32, new_text~ : String)
   AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
-  Batch(ops~ : ReadOnlyArray[DocxBatchOp])
+  ReplaceCrossParagraphText(start_para_id~ : @base.NodeId, start_offset~ : Int32, end_para_id~ : @base.NodeId, end_offset~ : Int32, replacement~ : String)
+  SetParagraphStyle(paragraph_id~ : @base.NodeId, style_id~ : String?)
+  SetParagraphList(paragraph_id~ : @base.NodeId, num_id~ : Int32?, ilvl~ : Int32?)
+  SetRunFormat(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, bold~ : Bool?, italic~ : Bool?, color_hex~ : String?)
+  InsertTableRow(table_id~ : @base.NodeId, row_index~ : Int32, id_start~ : UInt64)
+  DeleteTableRow(table_id~ : @base.NodeId, row_index~ : Int32)
+  InsertTableCol(table_id~ : @base.NodeId, col_index~ : Int32, width_twips~ : Int32, id_start~ : UInt64)
+  DeleteTableCol(table_id~ : @base.NodeId, col_index~ : Int32)
+  AddComment(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, author~ : String, text~ : String, date~ : String, id_floor~ : UInt64)
+  DeleteComment(comment_id~ : String, known_comment_exists~ : Bool)
+  AddBookmark(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, name~ : String, id_floor~ : UInt64)
+  AcceptRevision(rev_id~ : String)
+  RejectRevision(rev_id~ : String)
+  Batch(ops~ : ReadOnlyArray[DocxBatchOp], node_id_start~ : UInt64, comment_seq_start~ : UInt64, bookmark_seq_start~ : UInt64)
 }
 
 type DocumentSession
@@ -42,7 +81,7 @@ pub fn DocumentSession::export_tx_log(Self) -> @transaction.DomainTxLog[Document
 pub fn DocumentSession::from_texts(doc_id~ : @base.DocumentId, origin_digest~ : String, texts~ : Array[String], protection? : @model.ProtectionState) -> Self raise @base.CoreError
 pub fn DocumentSession::is_closed(Self) -> Bool
 pub fn DocumentSession::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
-pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary, layout_snapshot? : @model.DocLayoutSnapshot?) -> Self raise @base.CoreError
+pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary, layout_snapshot? : @model.DocLayoutSnapshot?, tables? : ReadOnlyArray[@model.TableModel], revisions? : ReadOnlyArray[@model.RevisionModel], next_comment_seq? : UInt64, next_bookmark_seq? : UInt64) -> Self raise @base.CoreError
 pub fn DocumentSession::replay_and_verify(@model.DocumentState, @transaction.StateIdentity, @transaction.DomainTxLog[DocumentChange], expected_head_id? : @transaction.StateIdentity, budget? : @base.Budget) -> (@model.DocumentState, @transaction.StateIdentity) raise @base.CoreError
 pub fn DocumentSession::snapshot(Self) -> @transaction.DomainSnapshot[@model.DocumentState] raise @base.CoreError
 pub fn DocumentSession::state(Self) -> @model.DocumentState raise @base.CoreError
@@ -52,6 +91,19 @@ pub(all) enum DocxBatchOp {
   ReplaceParagraphText(paragraph_id~ : @base.NodeId, new_text~ : String)
   ReplaceText(paragraph_id~ : @base.NodeId, start_utf16~ : Int32, end_utf16~ : Int32, new_text~ : String)
   AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
+  ReplaceCrossParagraphText(start_para_id~ : @base.NodeId, start_offset~ : Int32, end_para_id~ : @base.NodeId, end_offset~ : Int32, replacement~ : String)
+  SetParagraphStyle(paragraph_id~ : @base.NodeId, style_id~ : String?)
+  SetParagraphList(paragraph_id~ : @base.NodeId, num_id~ : Int32?, ilvl~ : Int32?)
+  SetRunFormat(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, bold~ : Bool?, italic~ : Bool?, color_hex~ : String?)
+  InsertTableRow(table_id~ : @base.NodeId, row_index~ : Int32)
+  DeleteTableRow(table_id~ : @base.NodeId, row_index~ : Int32)
+  InsertTableCol(table_id~ : @base.NodeId, col_index~ : Int32, width_twips~ : Int32)
+  DeleteTableCol(table_id~ : @base.NodeId, col_index~ : Int32)
+  AddComment(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, author~ : String, text~ : String, date~ : String, id_floor~ : UInt64)
+  DeleteComment(comment_id~ : String, known_comment_exists~ : Bool)
+  AddBookmark(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, name~ : String, id_floor~ : UInt64)
+  AcceptRevision(rev_id~ : String)
+  RejectRevision(rev_id~ : String)
 }
 
 // Type aliases

@@ -123,14 +123,30 @@ fn make_multi_page_doc(
           header_rows=[
             {
               id: 1UL,
-              cells: [{ text: "Col A", style: alt_style, revision: rev, }],
+              cells: [
+                {
+                  text: "Col A",
+                  style: alt_style,
+                  revision: rev,
+                  grid_span: 1,
+                  v_merge: @docx.MergeNone,
+                },
+              ],
               revision: rev,
             },
           ],
           body_rows=[
             {
               id: 2UL,
-              cells: [{ text: "Val 1", style: body_style, revision: rev, }],
+              cells: [
+                {
+                  text: "Val 1",
+                  style: body_style,
+                  revision: rev,
+                  grid_span: 1,
+                  v_merge: @docx.MergeNone,
+                },
+              ],
               revision: rev,
             },
           ],

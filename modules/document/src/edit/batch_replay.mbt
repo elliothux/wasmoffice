@@ -14,6 +14,54 @@ pub(all) enum DocxBatchOp {
     new_text~ : String,
   )
   AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
+  ReplaceCrossParagraphText(
+    start_para_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_para_id~ : @base.NodeId,
+    end_offset~ : Int32,
+    replacement~ : String,
+  )
+  SetParagraphStyle(paragraph_id~ : @base.NodeId, style_id~ : String?)
+  SetParagraphList(
+    paragraph_id~ : @base.NodeId,
+    num_id~ : Int32?,
+    ilvl~ : Int32?,
+  )
+  SetRunFormat(
+    paragraph_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_offset~ : Int32,
+    bold~ : Bool?,
+    italic~ : Bool?,
+    color_hex~ : String?,
+  )
+  InsertTableRow(table_id~ : @base.NodeId, row_index~ : Int32)
+  DeleteTableRow(table_id~ : @base.NodeId, row_index~ : Int32)
+  InsertTableCol(
+    table_id~ : @base.NodeId,
+    col_index~ : Int32,
+    width_twips~ : Int32,
+  )
+  DeleteTableCol(table_id~ : @base.NodeId, col_index~ : Int32)
+  AddComment(
+    paragraph_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_offset~ : Int32,
+    author~ : String,
+    text~ : String,
+    date~ : String,
+    id_floor~ : UInt64,
+  )
+  DeleteComment(comment_id~ : String, known_comment_exists~ : Bool)
+  AddBookmark(
+    paragraph_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_offset~ : Int32,
+    name~ : String,
+    id_floor~ : UInt64,
+  )
+  AcceptRevision(rev_id~ : String)
+  RejectRevision(rev_id~ : String)
 }
 
 ///|
@@ -100,12 +148,15 @@ fn apply_replace_text_to_state(
     updated_paragraph,
     content_rev=next_content_rev,
   )
+  let synced_state = sync_table_cell_text_in_state(
+    next_state, paragraph_id, next_content_rev,
+  )
   let delta_digest = compute_replace_delta_digest(
     paragraph_id, start_utf16, end_utf16, normalized_text, next_anchors,
   )
   let bytes_delta = utf16_bytes_delta(normalized_text, budget)
   {
-    next_state,
+    next_state: synced_state,
     normalized_text,
     delta_digest,
     mutates_content: true,
@@ -189,11 +240,25 @@ fn checked_add_bytes(
 }
 
 ///|
+fn record_changed_id(
+  seen_ids : Map[UInt64, Bool],
+  changed_ids : Array[@base.NodeId],
+  pid : @base.NodeId,
+) -> Unit {
+  if !seen_ids.contains(pid.value()) {
+    seen_ids[pid.value()] = true
+    changed_ids.push(pid)
+  }
+}
+
+///|
 fn apply_batch_to_state(
   state : @model.DocumentState,
   ops : ReadOnlyArray[DocxBatchOp],
   next_content_rev : @base.ContentRevision,
   budget : @base.Budget,
+  alloc : IdAlloc,
+  cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> (@model.DocumentState, String, Bool, Int32, ReadOnlyArray[@base.NodeId]) raise @base.CoreError {
   let mut cur_state = state
   let mut mutates_content = false
@@ -204,6 +269,7 @@ fn apply_batch_to_state(
   h.write_string("doc-batch-v1")
   h.write_int(ops.length())
   for op in ops {
+    cancel.check()
     let step = match op {
       ReplaceParagraphText(paragraph_id~, new_text~) => {
         guard cur_state.paragraph_by_id(paragraph_id) is Some(p) else {
@@ -223,10 +289,7 @@ fn apply_batch_to_state(
         h.write_int(1)
         h.write_u64(paragraph_id.value())
         h.write_string(s.delta_digest)
-        if !seen_ids.contains(paragraph_id.value()) {
-          seen_ids[paragraph_id.value()] = true
-          changed_ids.push(paragraph_id)
-        }
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
         s
       }
       ReplaceText(paragraph_id~, start_utf16~, end_utf16~, new_text~) => {
@@ -237,10 +300,7 @@ fn apply_batch_to_state(
         h.write_int(2)
         h.write_u64(paragraph_id.value())
         h.write_string(s.delta_digest)
-        if !seen_ids.contains(paragraph_id.value()) {
-          seen_ids[paragraph_id.value()] = true
-          changed_ids.push(paragraph_id)
-        }
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
         s
       }
       AttachAnchor(paragraph_id~, anchor~) => {
@@ -250,9 +310,180 @@ fn apply_batch_to_state(
         h.write_int(3)
         h.write_u64(paragraph_id.value())
         h.write_string(s.delta_digest)
-        if !seen_ids.contains(paragraph_id.value()) {
-          seen_ids[paragraph_id.value()] = true
-          changed_ids.push(paragraph_id)
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
+        s
+      }
+      ReplaceCrossParagraphText(
+        start_para_id~,
+        start_offset~,
+        end_para_id~,
+        end_offset~,
+        replacement~,
+      ) => {
+        let s = apply_replace_cross_paragraph_to_state(
+          cur_state, start_para_id, start_offset, end_para_id, end_offset, replacement,
+          next_content_rev, budget,
+        )
+        h.write_int(4)
+        h.write_string(s.delta_digest)
+        record_changed_id(seen_ids, changed_ids, start_para_id)
+        s
+      }
+      SetParagraphStyle(paragraph_id~, style_id~) => {
+        let s = apply_set_paragraph_style_to_state(
+          cur_state, paragraph_id, style_id, next_content_rev,
+        )
+        h.write_int(5)
+        h.write_string(s.delta_digest)
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
+        s
+      }
+      SetParagraphList(paragraph_id~, num_id~, ilvl~) => {
+        let s = apply_set_paragraph_list_to_state(
+          cur_state, paragraph_id, num_id, ilvl, next_content_rev,
+        )
+        h.write_int(6)
+        h.write_string(s.delta_digest)
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
+        s
+      }
+      SetRunFormat(
+        paragraph_id~,
+        start_offset~,
+        end_offset~,
+        bold~,
+        italic~,
+        color_hex~,
+      ) => {
+        let s = apply_set_run_format_to_state(
+          cur_state, paragraph_id, start_offset, end_offset, bold, italic, color_hex,
+          next_content_rev,
+        )
+        h.write_int(7)
+        h.write_string(s.delta_digest)
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
+        s
+      }
+      InsertTableRow(table_id~, row_index~) => {
+        let s = apply_insert_table_row_to_state(
+          cur_state,
+          table_id,
+          row_index,
+          next_content_rev,
+          alloc.next_node_id,
+        )
+        h.write_int(8)
+        h.write_string(s.delta_digest)
+        for pid in s.next_state.last_changed_paragraph_ids() {
+          record_changed_id(seen_ids, changed_ids, pid)
+        }
+        s
+      }
+      DeleteTableRow(table_id~, row_index~) => {
+        let s = apply_delete_table_row_to_state(
+          cur_state, table_id, row_index, next_content_rev,
+        )
+        h.write_int(9)
+        h.write_string(s.delta_digest)
+        s
+      }
+      InsertTableCol(table_id~, col_index~, width_twips~) => {
+        let s = apply_insert_table_col_to_state(
+          cur_state,
+          table_id,
+          col_index,
+          width_twips,
+          next_content_rev,
+          alloc.next_node_id,
+        )
+        h.write_int(10)
+        h.write_string(s.delta_digest)
+        for pid in s.next_state.last_changed_paragraph_ids() {
+          record_changed_id(seen_ids, changed_ids, pid)
+        }
+        s
+      }
+      DeleteTableCol(table_id~, col_index~) => {
+        let s = apply_delete_table_col_to_state(
+          cur_state, table_id, col_index, next_content_rev,
+        )
+        h.write_int(11)
+        h.write_string(s.delta_digest)
+        s
+      }
+      AddComment(
+        paragraph_id~,
+        start_offset~,
+        end_offset~,
+        author~,
+        text~,
+        date~,
+        id_floor~,
+      ) => {
+        let (s, _) = apply_add_comment_to_state(
+          cur_state,
+          paragraph_id,
+          start_offset,
+          end_offset,
+          author,
+          text,
+          date,
+          id_floor,
+          alloc.next_comment_seq,
+          next_content_rev,
+          budget,
+        )
+        h.write_int(12)
+        h.write_string(s.delta_digest)
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
+        s
+      }
+      DeleteComment(comment_id~, known_comment_exists~) => {
+        let s = apply_delete_comment_to_state(
+          cur_state, comment_id, known_comment_exists, next_content_rev,
+        )
+        h.write_int(13)
+        h.write_string(s.delta_digest)
+        for pid in s.next_state.last_changed_paragraph_ids() {
+          record_changed_id(seen_ids, changed_ids, pid)
+        }
+        s
+      }
+      AddBookmark(paragraph_id~, start_offset~, end_offset~, name~, id_floor~) => {
+        let (s, _) = apply_add_bookmark_to_state(
+          cur_state,
+          paragraph_id,
+          start_offset,
+          end_offset,
+          name,
+          id_floor,
+          alloc.next_bookmark_seq,
+          next_content_rev,
+        )
+        h.write_int(14)
+        h.write_string(s.delta_digest)
+        record_changed_id(seen_ids, changed_ids, paragraph_id)
+        s
+      }
+      AcceptRevision(rev_id~) => {
+        let s = apply_accept_revision_to_state(
+          cur_state, rev_id, next_content_rev,
+        )
+        h.write_int(15)
+        h.write_string(s.delta_digest)
+        for pid in s.next_state.last_changed_paragraph_ids() {
+          record_changed_id(seen_ids, changed_ids, pid)
+        }
+        s
+      }
+      RejectRevision(rev_id~) => {
+        let s = apply_reject_revision_to_state(
+          cur_state, rev_id, next_content_rev, budget,
+        )
+        h.write_int(16)
+        h.write_string(s.delta_digest)
+        for pid in s.next_state.last_changed_paragraph_ids() {
+          record_changed_id(seen_ids, changed_ids, pid)
         }
         s
       }
@@ -293,80 +524,140 @@ fn apply_document_change_to_state(
       )
       (step.next_state, step.delta_digest, step.mutates_content)
     }
-    Batch(ops~) => {
+    ReplaceCrossParagraphText(
+      start_para_id~,
+      start_offset~,
+      end_para_id~,
+      end_offset~,
+      replacement~,
+    ) => {
+      let s = apply_replace_cross_paragraph_to_state(
+        state, start_para_id, start_offset, end_para_id, end_offset, replacement,
+        next_content_rev, budget,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    SetParagraphStyle(paragraph_id~, style_id~) => {
+      let s = apply_set_paragraph_style_to_state(
+        state, paragraph_id, style_id, next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    SetParagraphList(paragraph_id~, num_id~, ilvl~) => {
+      let s = apply_set_paragraph_list_to_state(
+        state, paragraph_id, num_id, ilvl, next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    SetRunFormat(
+      paragraph_id~,
+      start_offset~,
+      end_offset~,
+      bold~,
+      italic~,
+      color_hex~,
+    ) => {
+      let s = apply_set_run_format_to_state(
+        state, paragraph_id, start_offset, end_offset, bold, italic, color_hex, next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    InsertTableRow(table_id~, row_index~, id_start~) => {
+      let s = apply_insert_table_row_to_state(
+        state,
+        table_id,
+        row_index,
+        next_content_rev,
+        Ref(id_start),
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    DeleteTableRow(table_id~, row_index~) => {
+      let s = apply_delete_table_row_to_state(
+        state, table_id, row_index, next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    InsertTableCol(table_id~, col_index~, width_twips~, id_start~) => {
+      let s = apply_insert_table_col_to_state(
+        state,
+        table_id,
+        col_index,
+        width_twips,
+        next_content_rev,
+        Ref(id_start),
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    DeleteTableCol(table_id~, col_index~) => {
+      let s = apply_delete_table_col_to_state(
+        state, table_id, col_index, next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    AddComment(
+      paragraph_id~,
+      start_offset~,
+      end_offset~,
+      author~,
+      text~,
+      date~,
+      id_floor~,
+    ) => {
+      let (s, _) = apply_add_comment_to_state(
+        state,
+        paragraph_id,
+        start_offset,
+        end_offset,
+        author,
+        text,
+        date,
+        id_floor,
+        Ref(id_floor),
+        next_content_rev,
+        budget,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    DeleteComment(comment_id~, known_comment_exists~) => {
+      let s = apply_delete_comment_to_state(
+        state, comment_id, known_comment_exists, next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    AddBookmark(paragraph_id~, start_offset~, end_offset~, name~, id_floor~) => {
+      let (s, _) = apply_add_bookmark_to_state(
+        state,
+        paragraph_id,
+        start_offset,
+        end_offset,
+        name,
+        id_floor,
+        Ref(id_floor),
+        next_content_rev,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    AcceptRevision(rev_id~) => {
+      let s = apply_accept_revision_to_state(state, rev_id, next_content_rev)
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    RejectRevision(rev_id~) => {
+      let s = apply_reject_revision_to_state(
+        state, rev_id, next_content_rev, budget,
+      )
+      (s.next_state, s.delta_digest, s.mutates_content)
+    }
+    Batch(ops~, node_id_start~, comment_seq_start~, bookmark_seq_start~) => {
+      let alloc = IdAlloc::{
+        next_node_id: Ref(node_id_start),
+        next_comment_seq: Ref(comment_seq_start),
+        next_bookmark_seq: Ref(bookmark_seq_start),
+      }
       let (next_state, digest, mutates_content, _, _) = apply_batch_to_state(
-        state, ops, next_content_rev, budget,
+        state, ops, next_content_rev, budget, alloc,
       )
       (next_state, digest, mutates_content)
-    }
-  }
-}
-
-///|
-fn compute_change_op_digest(change : DocumentChange) -> UInt64 {
-  let h = DigestHasher::new()
-  match change {
-    ReplaceText(paragraph_id~, start_utf16~, end_utf16~, new_text~) => {
-      h.write_int(1)
-      h.write_u64(paragraph_id.value())
-      h.write_int(start_utf16)
-      h.write_int(end_utf16)
-      h.write_string(new_text)
-    }
-    AttachAnchor(paragraph_id~, anchor~) => {
-      h.write_int(2)
-      h.write_u64(paragraph_id.value())
-      h.write_anchor(anchor)
-    }
-    Batch(ops~) => {
-      h.write_int(3)
-      h.write_int(ops.length())
-      for op in ops {
-        match op {
-          ReplaceParagraphText(paragraph_id~, new_text~) => {
-            h.write_int(1)
-            h.write_u64(paragraph_id.value())
-            h.write_string(new_text)
-          }
-          ReplaceText(paragraph_id~, start_utf16~, end_utf16~, new_text~) => {
-            h.write_int(2)
-            h.write_u64(paragraph_id.value())
-            h.write_int(start_utf16)
-            h.write_int(end_utf16)
-            h.write_string(new_text)
-          }
-          AttachAnchor(paragraph_id~, anchor~) => {
-            h.write_int(3)
-            h.write_u64(paragraph_id.value())
-            h.write_anchor(anchor)
-          }
-        }
-      }
-    }
-  }
-  h.h1
-}
-
-///|
-fn change_touches_paragraph(
-  change : DocumentChange,
-  target_para : @base.NodeId,
-) -> Bool {
-  match change {
-    ReplaceText(paragraph_id~, ..) => paragraph_id == target_para
-    AttachAnchor(paragraph_id~, ..) => paragraph_id == target_para
-    Batch(ops~) => {
-      for op in ops {
-        match op {
-          ReplaceParagraphText(paragraph_id~, ..)
-          | ReplaceText(paragraph_id~, ..)
-          | AttachAnchor(paragraph_id~, ..) =>
-            if paragraph_id == target_para {
-              return true
-            }
-        }
-      }
-      false
     }
   }
 }
@@ -452,6 +743,10 @@ pub fn DocumentSession::apply_atomic_batch(
     self.last_changed_ids = ReadOnlyArray::from_array([])
     return snap.state_identity()
   }
+  let alloc = self.clone_id_alloc()
+  let node_id_start = alloc.next_node_id.val
+  let comment_seq_start = alloc.next_comment_seq.val
+  let bookmark_seq_start = alloc.next_bookmark_seq.val
   let mut changed_ids : ReadOnlyArray[@base.NodeId] = ReadOnlyArray::from_array([],
   )
   let outcome = self.tx.commit(
@@ -462,12 +757,22 @@ pub fn DocumentSession::apply_atomic_batch(
     (state, next_content_rev, _usage, inner_cancel) => {
       inner_cancel.check()
       let (next_state, delta_digest, mutates_content, bytes_delta, touched) = apply_batch_to_state(
-        state, ops, next_content_rev, budget,
+        state,
+        ops,
+        next_content_rev,
+        budget,
+        alloc,
+        cancel=inner_cancel,
       )
       changed_ids = touched
       @transaction.DomainDraft::new(
         next_state~,
-        change=Batch(ops~),
+        change=Batch(
+          ops~,
+          node_id_start~,
+          comment_seq_start~,
+          bookmark_seq_start~,
+        ),
         semantic_delta_digest=delta_digest,
         mutates_content~,
         ops_used=ops.length(),
@@ -477,6 +782,7 @@ pub fn DocumentSession::apply_atomic_batch(
       )
     },
   )
+  self.commit_id_alloc(alloc)
   self.last_changed_ids = changed_ids
   outcome.target_state_identity()
 }

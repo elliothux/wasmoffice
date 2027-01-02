@@ -32,7 +32,7 @@ export interface ArtifactDefinition {
   readonly id: ArtifactId;
   readonly moonPackage: string;
   readonly wasmFile: string;
-  readonly kind: "headless" | "view" | "embedded";
+  readonly kind: "headless" | "view" | "embedded" | "output";
   readonly format: "docx" | "xlsx" | "pptx" | "pdf";
   readonly exportPrefix: string;
 }
@@ -47,6 +47,10 @@ export const ARTIFACT_IDS = [
   "view-pptx",
   "view-pdf",
   "embedded-pptx",
+  "output-docx",
+  "output-xlsx",
+  "output-pptx",
+  "output-pdf",
 ] as const;
 
 export type ArtifactId = (typeof ARTIFACT_IDS)[number];
@@ -126,6 +130,38 @@ export const ARTIFACT_DEFINITIONS: Readonly<
     format: "pptx",
     exportPrefix: "embedded_pptx",
   },
+  "output-docx": {
+    id: "output-docx",
+    moonPackage: "wasmoffice/ffi-wasm/output/docx",
+    wasmFile: "output-docx.wasm",
+    kind: "output",
+    format: "docx",
+    exportPrefix: "output_docx",
+  },
+  "output-xlsx": {
+    id: "output-xlsx",
+    moonPackage: "wasmoffice/ffi-wasm/output/xlsx",
+    wasmFile: "output-xlsx.wasm",
+    kind: "output",
+    format: "xlsx",
+    exportPrefix: "output_xlsx",
+  },
+  "output-pptx": {
+    id: "output-pptx",
+    moonPackage: "wasmoffice/ffi-wasm/output/pptx",
+    wasmFile: "output-pptx.wasm",
+    kind: "output",
+    format: "pptx",
+    exportPrefix: "output_pptx",
+  },
+  "output-pdf": {
+    id: "output-pdf",
+    moonPackage: "wasmoffice/ffi-wasm/output/pdf",
+    wasmFile: "output-pdf.wasm",
+    kind: "output",
+    format: "pdf",
+    exportPrefix: "output_pdf",
+  },
 };
 
 export const DOCX_COMMANDS = [
@@ -134,6 +170,22 @@ export const DOCX_COMMANDS = [
   "paragraph_ids",
   "paragraph_text",
   "replace_paragraph_text",
+  "replace_cross_paragraph_text",
+  "set_paragraph_style",
+  "set_paragraph_list",
+  "set_run_format",
+  "tables",
+  "insert_table_row",
+  "delete_table_row",
+  "insert_table_col",
+  "delete_table_col",
+  "comments",
+  "add_comment",
+  "delete_comment",
+  "add_bookmark",
+  "revisions",
+  "accept_revision",
+  "reject_revision",
   "undo",
   "redo",
   "save",
@@ -154,6 +206,19 @@ export const XLSX_COMMANDS = [
   "set_cell_string",
   "set_cell_formula",
   "recalculate",
+  "add_sheet",
+  "rename_sheet",
+  "copy_sheet",
+  "delete_sheet",
+  "move_sheet",
+  "copy_range",
+  "insert_rows",
+  "delete_rows",
+  "insert_cols",
+  "delete_cols",
+  "set_calc_mode",
+  "compact_storage",
+  "apply_batch",
   "undo",
   "redo",
   "save",
@@ -172,6 +237,14 @@ export const PPTX_COMMANDS = [
   "set_shape_text",
   "delete_shape",
   "set_theme_color",
+  "available_layouts",
+  "add_slide",
+  "duplicate_slide",
+  "move_slide",
+  "delete_slide",
+  "edit_shape_bounds",
+  "edit_picture_style",
+  "edit_table_cell_text",
   "undo",
   "redo",
   "save",
@@ -190,6 +263,18 @@ export const PDF_COMMANDS = [
   "security_info",
   "rotate_page",
   "rotate_page_by",
+  "reorder_pages",
+  "move_page",
+  "delete_page",
+  "annotations",
+  "add_annotation",
+  "move_annotation",
+  "delete_annotation",
+  "form_fields",
+  "set_form_field",
+  "apply_redactions",
+  "confirm_redaction_replacement",
+  "redaction_status",
   "undo",
   "redo",
   "save",
@@ -274,6 +359,41 @@ export const EMBEDDED_PPTX_COMMANDS = [
 ] as const;
 
 export type EmbeddedPptxCommand = (typeof EMBEDDED_PPTX_COMMANDS)[number];
+
+export const OUTPUT_DOCX_COMMANDS = [
+  "open",
+  "export_print_job",
+  "export_vector_pdf",
+  "close",
+] as const;
+
+export type OutputDocxCommand = (typeof OUTPUT_DOCX_COMMANDS)[number];
+
+export const OUTPUT_XLSX_COMMANDS = [
+  "open",
+  "export_print_job",
+  "export_vector_pdf",
+  "close",
+] as const;
+
+export type OutputXlsxCommand = (typeof OUTPUT_XLSX_COMMANDS)[number];
+
+export const OUTPUT_PPTX_COMMANDS = [
+  "open",
+  "export_print_job",
+  "export_vector_pdf",
+  "close",
+] as const;
+
+export type OutputPptxCommand = (typeof OUTPUT_PPTX_COMMANDS)[number];
+
+export const OUTPUT_PDF_COMMANDS = [
+  "open",
+  "export_print_job",
+  "close",
+] as const;
+
+export type OutputPdfCommand = (typeof OUTPUT_PDF_COMMANDS)[number];
 
 export interface WireErrorPayload {
   readonly code: ErrorCode;

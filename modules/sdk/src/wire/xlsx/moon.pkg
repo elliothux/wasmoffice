@@ -1,6 +1,7 @@
 import {
   "wasmoffice/core/base",
   "wasmoffice/spreadsheet/store" @sp_store,
+  "wasmoffice/spreadsheet/edit" @sp_edit,
   "wasmoffice/spreadsheet/formula" @sp_formula,
   "wasmoffice/sdk/common" @sdk_common,
   "wasmoffice/sdk/xlsx" @sdk_xlsx,

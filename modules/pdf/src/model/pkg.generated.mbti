@@ -14,15 +14,45 @@ pub fn core_error_to_pdf(@base.CoreError) -> PdfError
 
 pub fn dict_entries_get(Array[(String, PdfValue)], String) -> PdfValue?
 
+pub fn escape_pdf_content_ascii(String) -> String
+
+pub fn format_pdf_name(String) -> String
+
+pub fn format_pdf_num(Double) -> String
+
+pub fn format_pdf_rect(PdfRect) -> String
+
+pub fn format_pdf_string(String) -> String
+
 pub fn is_pdf_delim(Byte) -> Bool
 
 pub fn is_pdf_ws(Byte) -> Bool
 
+pub fn normalize_button_value(String, String) -> String
+
 pub fn normalize_rotation(Int32) -> Int32 raise PdfError
+
+pub fn page_effective_box(PdfPageMeta) -> PdfRect
+
+pub fn pdf_bytes_to_string(Bytes) -> String
 
 pub fn pdf_error_to_core(PdfError) -> @base.CoreError
 
 pub fn pdf_hex_nibble(Byte) -> Int32?
+
+pub fn serialize_pdf_value(PdfValue) -> String
+
+pub fn string_to_utf16be_bytes(String) -> Bytes
+
+pub fn string_to_utf8_bytes(String) -> Bytes
+
+pub fn user_space_to_visual_rect(PdfRect, PdfRect, Int32) -> PdfRect
+
+pub fn validate_pdf_rect(PdfRect) -> PdfRect raise PdfError
+
+pub fn validate_rgb_color((Double, Double, Double)) -> (Double, Double, Double) raise PdfError
+
+pub fn visual_rect_to_user_space(PdfRect, PdfRect, Int32) -> PdfRect raise PdfError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -40,16 +70,103 @@ pub(all) suberror PdfError {
   BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
   Cancelled(reason~ : String)
   ReplayMismatch(reason~ : String)
+  RedactionResidueDetected(reason~ : String)
+  IoError(reason~ : String)
   ClosedSession(reason~ : String)
 }
 pub fn PdfError::message(Self) -> String
 
 // Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PdfAnnotSubtype {
+  Text
+  FreeText
+  Square
+  Highlight
+}
+pub fn PdfAnnotSubtype::default_color_rgb(Self) -> (Double, Double, Double)
+pub fn PdfAnnotSubtype::from_pdf_name(String) -> Self?
+pub fn PdfAnnotSubtype::to_pdf_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfAnnotWriteSet {
+  page_id : @base.NodeId
+  page_ref : PdfObjRef
+  annotations : Array[PdfAnnotation]
+  deleted_obj_refs : Array[PdfObjRef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfAnnotation {
+  id : UInt32
+  page_id : @base.NodeId
+  obj_ref : PdfObjRef?
+  subtype : PdfAnnotSubtype
+  rect : PdfRect
+  visual_rect : PdfRect
+  contents : String
+  color_rgb : (Double, Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfFormFieldInfo {
+  name : String
+  field_type : PdfFormFieldKind
+  value : String
+  default_value : String?
+  options : ReadOnlyArray[String]
+  obj_ref : PdfObjRef
+  widget_refs : ReadOnlyArray[PdfObjRef]
+  rect : PdfRect?
+  page_index : Int32?
+  page_obj_ref : PdfObjRef?
+  on_state_name : String?
+  read_only : Bool
+  required : Bool
+  is_radio : Bool
+  is_pushbutton : Bool
+  flags : Int32
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PdfFormFieldKind {
+  Text
+  Button
+  Choice
+}
+pub fn PdfFormFieldKind::from_pdf_name(String) -> Self?
+pub fn PdfFormFieldKind::to_pdf_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfFormWriteEntry {
+  field : PdfFormFieldInfo
+  new_value : String
+}
+
+pub(all) struct PdfFullSource {
+  original_bytes : Bytes
+  trailer : PdfTrailerMeta
+  security : PdfSecurityInfo
+  source_version : @base.VersionId
+  pages_root_ref : PdfObjRef
+  resolve_object : (PdfObjRef) -> PdfValue raise PdfError
+  decode_stream : (PdfValue) -> Bytes raise PdfError
+  resolve_raw_dict : (PdfObjRef) -> PdfRawDictResult
+}
+
 pub(all) struct PdfIncrementalSource {
   original_bytes : Bytes
   trailer : PdfTrailerMeta
   security : PdfSecurityInfo
   source_version : @base.VersionId
+  resolve_raw_dict : (PdfObjRef) -> PdfRawDictResult
+}
+
+pub(all) struct PdfIncrementalSourceExt {
+  base : PdfIncrementalSource
+  pages_root_ref : PdfObjRef
+  acroform_ref : PdfObjRef?
+  resolve_value : (PdfObjRef) -> PdfValue?
   resolve_raw_dict : (PdfObjRef) -> PdfRawDictResult
 }
 
@@ -100,6 +217,7 @@ pub(all) struct PdfPageMeta {
   explicit_rotate : Int32?
   effective_rotate : Int32
   resources_ref : PdfObjRef?
+  resources_dict : PdfValue?
 }
 pub fn PdfPageMeta::with_effective_rotate(Self, Int32) -> Self
 
@@ -127,6 +245,14 @@ pub fn PdfRect::normalized(Self) -> Self
 pub fn PdfRect::width(Self) -> Double
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PdfRedactionReceipt {
+  redaction_id : UInt64
+  redacted_bytes : Bytes
+  verified_zero_residue : Bool
+  target_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PdfSaveMetrics {
   original_bytes_len : Int32
   appended_suffix_len : Int32
@@ -148,22 +274,52 @@ pub fn PdfSecurityInfo::unrestricted() -> Self
 
 pub struct PdfState {
   pages : @sequence.PersistentSeq[PdfPageSlot]
+  baseline_page_ids : ReadOnlyArray[@base.NodeId]
+  baseline_pages : @sequence.Hamt[PdfPageMeta]
+  pages_root_ref : PdfObjRef?
   dirty_rotations : @sequence.Hamt[Int32]
+  base_annotations : @sequence.Hamt[ReadOnlyArray[PdfAnnotation]]
+  dirty_annotations : @sequence.Hamt[ReadOnlyArray[PdfAnnotation]]
+  deleted_annot_refs : @sequence.Hamt[ReadOnlyArray[PdfObjRef]]
+  next_annot_id : UInt32
+  base_form_fields : ReadOnlyArray[PdfFormFieldInfo]
+  form_overrides : ReadOnlyArray[(String, String)]
   security : PdfSecurityInfo
   source_version : @base.VersionId
   doc_id : UInt64
 }
+pub fn PdfState::all_pages(Self) -> Array[PdfPageMeta]
+pub fn PdfState::annotations_for_page(Self, @base.NodeId) -> Array[PdfAnnotation]
+pub fn PdfState::deleted_pages(Self) -> Array[PdfPageMeta]
+pub fn PdfState::dirty_annotation_entries(Self) -> Array[(UInt64, ReadOnlyArray[PdfAnnotation])]
+pub fn PdfState::dirty_annotation_pages(Self) -> Array[PdfAnnotWriteSet]
+pub fn PdfState::dirty_form_entries(Self) -> Array[PdfFormWriteEntry]
 pub fn PdfState::dirty_pages(Self) -> Array[(PdfPageMeta, Int32)]
 pub fn PdfState::dirty_rotation_entries(Self) -> Array[(UInt64, Int32)]
 pub fn PdfState::doc_id(Self) -> UInt64
-pub fn PdfState::new(Array[PdfPageMeta], security? : PdfSecurityInfo, source_version? : @base.VersionId, doc_id? : UInt64) -> Self raise PdfError
+pub fn PdfState::form_field(Self, String) -> PdfFormFieldInfo?
+pub fn PdfState::form_fields(Self) -> Array[PdfFormFieldInfo]
+pub fn PdfState::form_override_entries(Self) -> ReadOnlyArray[(String, String)]
+pub fn PdfState::has_dirty_edits(Self) -> Bool
+pub fn PdfState::has_page_order_change(Self) -> Bool
+pub fn PdfState::new(Array[PdfPageMeta], security? : PdfSecurityInfo, source_version? : @base.VersionId, doc_id? : UInt64, pages_root_ref? : PdfObjRef, annotations? : Array[(UInt64, ReadOnlyArray[PdfAnnotation])], next_annot_id? : UInt32, form_fields? : ReadOnlyArray[PdfFormFieldInfo]) -> Self raise PdfError
+pub fn PdfState::next_annot_id(Self) -> UInt32
 pub fn PdfState::page_at(Self, Int32) -> PdfPageMeta?
 pub fn PdfState::page_by_id(Self, @base.NodeId) -> PdfPageMeta?
 pub fn PdfState::page_count(Self) -> Int32
 pub fn PdfState::page_index_by_id(Self, @base.NodeId) -> Int32?
+pub fn PdfState::pages_root_ref(Self) -> PdfObjRef?
 pub fn PdfState::security(Self) -> PdfSecurityInfo
 pub fn PdfState::source_version(Self) -> @base.VersionId
+pub fn PdfState::with_added_annotation(Self, @base.NodeId, PdfAnnotSubtype, PdfRect, String, (Double, Double, Double)) -> (Self, UInt32) raise PdfError
+pub fn PdfState::with_added_annotation_with_id(Self, @base.NodeId, UInt32, PdfAnnotSubtype, PdfRect, String, (Double, Double, Double)) -> Self raise PdfError
+pub fn PdfState::with_form_field_value(Self, String, String) -> Self raise PdfError
+pub fn PdfState::with_moved_annotation(Self, @base.NodeId, UInt32, PdfRect) -> Self raise PdfError
+pub fn PdfState::with_page_moved(Self, @base.NodeId, Int32) -> Self raise PdfError
+pub fn PdfState::with_page_order(Self, Array[@base.NodeId]) -> Self raise PdfError
 pub fn PdfState::with_page_rotation(Self, @base.NodeId, Int32) -> Self raise PdfError
+pub fn PdfState::without_annotation(Self, @base.NodeId, UInt32) -> Self raise PdfError
+pub fn PdfState::without_page(Self, @base.NodeId) -> Self raise PdfError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PdfTrailerMeta {
@@ -205,6 +361,12 @@ pub fn PdfValue::dict_get(Self, String) -> Self?
 pub(all) enum PdfXrefStyle {
   ClassicTable
   XRefStream
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RedactionTarget {
+  TextMarker(page_index~ : Int32, secret_text~ : String, rect~ : PdfRect?)
+  ImageRegion(page_index~ : Int32, image_name~ : String, rect~ : PdfRect?)
 }
 
 // Type aliases

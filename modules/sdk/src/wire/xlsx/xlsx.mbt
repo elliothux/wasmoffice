@@ -492,5 +492,8 @@ pub fn XlsxSlot::dispatch(
       ver,
     )
   }
+  if dispatch_xlsx_ops(self, session, cmd, obj, cancels) is Some(res) {
+    return res
+  }
   @common.err_json(InvalidTarget, "unknown XLSX command: \{cmd}")
 }

@@ -6,3 +6,7 @@ import {
   "wasmoffice/document/docx" @docx_codec,
   "wasmoffice/sdk/common",
 }
+
+import {
+  "wasmoffice/ooxml/xml",
+} for "test"

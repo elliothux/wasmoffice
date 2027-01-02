@@ -64,26 +64,184 @@ pub fn DocxContainer::source_version(self : DocxContainer) -> UInt64 {
 }
 
 ///|
+fn parse_table_model(
+  doc : @xml.XmlDocument,
+  tbl_node : @xml.XmlNode,
+  table_id : @base.NodeId,
+  para_id_by_xml : Map[Int32, @base.NodeId],
+  para_text_by_xml : Map[Int32, String],
+) -> @model.TableModel {
+  let grid_cols : Array[Int32] = []
+  let rows : Array[@model.TableRowModel] = []
+  for cid in tbl_node.children {
+    let child = doc.nodes()[cid]
+    if is_w(child, "tblGrid") {
+      for gcid in child.children {
+        let g = doc.nodes()[gcid]
+        if is_w(g, "gridCol") {
+          match attr_ooxml_or_unqualified(g, "w", W_NS) {
+            Some(raw) =>
+              match parse_i64_opt(raw) {
+                Some(w) if w > 0L => grid_cols.push(w.to_int())
+                _ => grid_cols.push(1440)
+              }
+            None => grid_cols.push(1440)
+          }
+        }
+      }
+    } else if is_w(child, "tr") {
+      let mut is_header = false
+      let cells : Array[@model.TableCellModel] = []
+      for tcid in child.children {
+        let tc = doc.nodes()[tcid]
+        if is_w(tc, "trPr") {
+          for pr_cid in tc.children {
+            let pr_child = doc.nodes()[pr_cid]
+            if is_w(pr_child, "tblHeader") && parse_w_bool(pr_child) {
+              is_header = true
+            }
+          }
+        } else if is_w(tc, "tc") {
+          let mut grid_span = 1
+          let mut v_merge = @model.MergeNone
+          let pids : Array[@base.NodeId] = []
+          let text_buf = StringBuilder()
+          let mut first_p = true
+          for p_cid in tc.children {
+            let p_child = doc.nodes()[p_cid]
+            if is_w(p_child, "tcPr") {
+              for pr_id in p_child.children {
+                let pr_node = doc.nodes()[pr_id]
+                if is_w(pr_node, "gridSpan") {
+                  if attr_ooxml_or_unqualified(pr_node, "val", W_NS)
+                    is Some(raw_gs) {
+                    if parse_i64_opt(raw_gs) is Some(gs) && gs >= 1L {
+                      grid_span = gs.to_int()
+                    }
+                  }
+                } else if is_w(pr_node, "vMerge") {
+                  match attr_ooxml_or_unqualified(pr_node, "val", W_NS) {
+                    Some(v) if v.trim().to_owned().to_lower() == "restart" =>
+                      v_merge = @model.MergeRestart
+                    _ => v_merge = @model.MergeContinue
+                  }
+                }
+              }
+            } else if is_w(p_child, "p") {
+              if para_id_by_xml.get(p_child.id) is Some(pid) {
+                pids.push(pid)
+              }
+              if !first_p {
+                text_buf.write_char('\n')
+              }
+              if para_text_by_xml.get(p_child.id) is Some(ptxt) {
+                text_buf.write_string(ptxt)
+              }
+              first_p = false
+            }
+          }
+          cells.push(
+            @model.TableCellModel::new(
+              grid_span~,
+              v_merge~,
+              paragraph_ids=ReadOnlyArray::from_array(pids),
+              text=text_buf.to_string(),
+              xml_node_id=tc.id,
+            ),
+          )
+        }
+      }
+      rows.push({
+        is_header,
+        cells: ReadOnlyArray::from_array(cells),
+        xml_node_id: child.id,
+      })
+    }
+  }
+  if grid_cols.is_empty() && !rows.is_empty() {
+    let cols_needed = rows[0].grid_col_count()
+    for _ in 0..<cols_needed {
+      grid_cols.push(1440)
+    }
+  }
+  {
+    id: table_id,
+    xml_node_id: tbl_node.id,
+    grid_cols_twips: ReadOnlyArray::from_array(grid_cols),
+    rows: ReadOnlyArray::from_array(rows),
+    revision: 1UL,
+    struct_dirty: false,
+  }
+}
+
+///|
 fn collect_body_paragraphs(
   doc : @xml.XmlDocument,
   parent_id : Int32,
   supported_uris : Array[String],
   ext : ExtCounts,
   field_stack : Array[FieldFrame],
+  body_perms : Array[PermFrame],
   readonly_reason : String?,
   out : Array[@model.Paragraph],
+  revisions_out : Array[@model.RevisionModel],
+  tables_out : Array[@model.TableModel],
+  next_table_ord : Ref[UInt64],
+  para_id_by_xml : Map[Int32, @base.NodeId],
+  para_text_by_xml : Map[Int32, String],
+  in_table : Bool,
 ) -> Unit raise @base.CoreError {
   let parent = doc.nodes()[parent_id]
   for cid in parent.children {
     let child = doc.nodes()[cid]
     if is_w(child, "p") {
       let temp_id = @base.NodeId::new((out.length() + 1).to_uint64())
-      out.push(
-        parse_paragraph(
-          doc, child, temp_id, supported_uris, ext, field_stack, readonly_reason,
-        ),
+      let p = parse_paragraph(
+        doc,
+        child,
+        temp_id,
+        supported_uris,
+        ext,
+        field_stack,
+        readonly_reason,
+        revisions_out~,
+        body_perms~,
       )
-    } else if is_w(child, "tbl") || is_w(child, "tr") || is_w(child, "tc") {
+      para_id_by_xml[child.id] = temp_id
+      para_text_by_xml[child.id] = p.text
+      out.push(p)
+    } else if is_w(child, "tbl") {
+      ext.l1_unknown_elements += count_unknown_attrs(child)
+      let my_table_id = @base.NodeId::new(
+        SYNTH_TABLE_ID_BASE + next_table_ord.val,
+      )
+      if !in_table {
+        next_table_ord.val += 1UL
+      }
+      collect_body_paragraphs(
+        doc,
+        child.id,
+        supported_uris,
+        ext,
+        field_stack,
+        body_perms,
+        readonly_reason,
+        out,
+        revisions_out,
+        tables_out,
+        next_table_ord,
+        para_id_by_xml,
+        para_text_by_xml,
+        true,
+      )
+      if !in_table {
+        tables_out.push(
+          parse_table_model(
+            doc, child, my_table_id, para_id_by_xml, para_text_by_xml,
+          ),
+        )
+      }
+    } else if is_w(child, "tr") || is_w(child, "tc") {
       ext.l1_unknown_elements += count_unknown_attrs(child)
       collect_body_paragraphs(
         doc,
@@ -91,9 +249,31 @@ fn collect_body_paragraphs(
         supported_uris,
         ext,
         field_stack,
+        body_perms,
         readonly_reason,
         out,
+        revisions_out,
+        tables_out,
+        next_table_ord,
+        para_id_by_xml,
+        para_text_by_xml,
+        in_table,
       )
+    } else if is_w(child, "permStart") {
+      let pid = attr_ooxml_or_unqualified(child, "id", W_NS).unwrap_or("")
+      if perm_start_is_protected(child) {
+        body_perms.push({ id: pid, start_offset: 0, xml_node_id: child.id, })
+      }
+    } else if is_w(child, "permEnd") {
+      let pid = attr_ooxml_or_unqualified(child, "id", W_NS).unwrap_or("")
+      let mut idx = body_perms.length() - 1
+      while idx >= 0 {
+        if body_perms[idx].id == pid || pid.is_empty() {
+          ignore(body_perms.remove(idx))
+          break
+        }
+        idx -= 1
+      }
     } else if is_w(child, "sdt") {
       ext.l3_content_controls += 1
       for scid in child.children {
@@ -105,8 +285,15 @@ fn collect_body_paragraphs(
             supported_uris,
             ext,
             field_stack,
+            body_perms,
             Some("inside w:sdt content control"),
             out,
+            revisions_out,
+            tables_out,
+            next_table_ord,
+            para_id_by_xml,
+            para_text_by_xml,
+            in_table,
           )
         }
       }
@@ -120,8 +307,15 @@ fn collect_body_paragraphs(
           supported_uris,
           ext,
           field_stack,
+          body_perms,
           Some("inside mc:AlternateContent"),
           out,
+          revisions_out,
+          tables_out,
+          next_table_ord,
+          para_id_by_xml,
+          para_text_by_xml,
+          in_table,
         )
       }
     } else if is_w(child, "sectPr") ||
@@ -266,7 +460,13 @@ pub fn open_docx_source(
     }
   }
   let paragraphs : Array[@model.Paragraph] = []
+  let revisions : Array[@model.RevisionModel] = []
+  let tables : Array[@model.TableModel] = []
+  let next_table_ord = Ref(1UL)
+  let para_id_by_xml : Map[Int32, @base.NodeId] = Map([])
+  let para_text_by_xml : Map[Int32, String] = Map([])
   let field_stack : Array[FieldFrame] = []
+  let body_perms : Array[PermFrame] = []
   let body_children = @xml.effective_children(
     document_xml,
     root.id,
@@ -282,8 +482,15 @@ pub fn open_docx_source(
         supported_uris,
         ext,
         field_stack,
+        body_perms,
         None,
         paragraphs,
+        revisions,
+        tables,
+        next_table_ord,
+        para_id_by_xml,
+        para_text_by_xml,
+        false,
       )
     } else if !is_known_docx_element_ns(node.canonical_namespace_uri()) {
       ext.l1_unknown_elements += 1
@@ -325,6 +532,8 @@ pub fn open_docx_source(
     protection~,
     extensions~,
     layout_snapshot=Some(layout_snapshot),
+    tables=ReadOnlyArray::from_array(tables),
+    revisions=ReadOnlyArray::from_array(revisions),
   )
   let editable_bytes = opc.bytes_read()
   let open_metrics = DocxOpenMetrics::{

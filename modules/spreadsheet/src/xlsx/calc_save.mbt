@@ -108,6 +108,9 @@ pub fn XlsxContainer::build_calc_workbook(
   calc_wb.set_date_system(xml_date_system)
   // Hydrate in Manual mode so dep edges are built once in a single pass.
   calc_wb.set_calc_mode(@formula.CalcMode::Manual)
+  for dn in parse_workbook_defined_names(wb_doc, supported) {
+    calc_wb.register_defined_name(dn)
+  }
   let initial_formulas : Map[(String, @store.CellCoord), String] = Map([])
   let all_file_formulas : Map[(String, @store.CellCoord), String] = Map([])
   let unparsed_formulas : Map[(String, @store.CellCoord), Bool] = Map([])
@@ -156,6 +159,9 @@ pub fn XlsxContainer::build_calc_workbook(
       }
     })
     ignore(calc_wb.add_sheet(effective_sheet.name, grid~))
+    for td in self.discover_tables_for_sheet(effective_sheet, supported) {
+      calc_wb.register_table(td)
+    }
     pending_formulas.sort_by((a, b) => Compare::compare(a.0, b.0))
     for item in pending_formulas {
       let (coord, rec, fc) = item
@@ -341,7 +347,8 @@ fn emit_formula_plan_entry(
     Some(r) => r.style_index
     None => None
   }
-  let (style_idx, locked) = if use_session_style {
+  let (style_idx, locked) = if use_session_style ||
+    session_sheet.dirty_coords.contains(coord) {
     match session_sheet.cell(coord) {
       Some(sr) => (sr.style_index, sr.locked)
       None => (None, true)
@@ -630,20 +637,31 @@ fn build_sheet_calc_plan(
         Some(r) => r.formula is Some(_)
         None => false
       }
-      if base_had_formula || !calc_values_equal(live_val, base_val) {
-        let is_spill_clear = live_val is Empty &&
-          (
-            cleared_spill_set.contains(coord) ||
-            manual_cleared_spill.contains(coord)
-          )
-        let (style_idx, locked) = if is_spill_clear {
-          (None, true)
-        } else {
-          match base_rec {
-            Some(r) => (r.style_index, r.locked)
-            None => (None, true)
-          }
+      let is_spill_clear = live_val is Empty &&
+        (
+          cleared_spill_set.contains(coord) ||
+          manual_cleared_spill.contains(coord)
+        )
+      let (style_idx, locked) = if is_spill_clear {
+        (None, true)
+      } else if session_sheet.dirty_coords.contains(coord) {
+        match session_sheet.cell(coord) {
+          Some(sr) => (sr.style_index, sr.locked)
+          None => (None, true)
         }
+      } else {
+        match base_rec {
+          Some(r) => (r.style_index, r.locked)
+          None => (None, true)
+        }
+      }
+      let base_style = match base_rec {
+        Some(r) => r.style_index
+        None => None
+      }
+      if base_had_formula ||
+        !calc_values_equal(live_val, base_val) ||
+        style_idx != base_style {
         live_dirty_map[coord] = make_calc_record(
           coord,
           live_val,
@@ -716,56 +734,72 @@ pub fn XlsxContainer::save_with_calc(
     (
       @store.SheetState,
       @store.SheetState,
+      @xml.XmlDocument,
+      Bool,
       Array[@store.CellRecord],
       Map[@store.CellCoord, FormulaSaveState],
     ),
   ] = []
   for sheet_idx in 0..<state.sheet_count() {
     let sheet_header = state.sheet_at(sheet_idx)
-    let (loaded_sheet, _) = self.load_sheet(sheet_header)
+    let is_new_part = !self.initial_sheet_parts.contains(sheet_header.sheet_id)
+    let (sheet_doc, loaded_sheet_raw) = if is_new_part {
+      let (d, b, _) = self.prepare_sheet_xml_for_save(sheet_header)
+      (d, b)
+    } else {
+      let (ls, _) = self.load_sheet(sheet_header)
+      (self.parsed_sheets.get(ls.part_path).unwrap().doc, ls)
+    }
+    let loaded_sheet = loaded_sheet_raw.with_name(sheet_header.name)
     verify_sheet_save_bounds(
       sheet_header,
-      calc_wb.sheet_grid(loaded_sheet.name),
+      calc_wb.sheet_grid(sheet_header.name),
     )
-    let dirty_f_coords = calc_wb.dirty_formula_coords(loaded_sheet.name)
+    let dirty_f_coords = calc_wb.dirty_formula_coords(sheet_header.name)
     let dirty_f_set : Map[@store.CellCoord, Bool] = Map([])
     for fc in dirty_f_coords {
       dirty_f_set[fc] = true
     }
     if !dirty_f_coords.is_empty() {
-      dirty_formulas_by_sheet[loaded_sheet.name] = dirty_f_coords
+      dirty_formulas_by_sheet[sheet_header.name] = dirty_f_coords
       any_dirty_formula = true
     }
-    let ext_coords = calc_wb.needs_external_recalc_coords(loaded_sheet.name)
+    let ext_coords = calc_wb.needs_external_recalc_coords(sheet_header.name)
     let ext_recalc_set : Map[@store.CellCoord, Bool] = Map([])
     for ec in ext_coords {
       ext_recalc_set[ec] = true
     }
     if !ext_coords.is_empty() {
-      ext_recalc_by_sheet[loaded_sheet.name] = ext_coords
+      ext_recalc_by_sheet[sheet_header.name] = ext_coords
       any_ext_recalc = true
     }
     let cleared_spill_set : Map[@store.CellCoord, Bool] = Map([])
-    for sc in calc_wb.cleared_spill_coords(loaded_sheet.name) {
+    for sc in calc_wb.cleared_spill_coords(sheet_header.name) {
       cleared_spill_set[sc] = true
     }
-    let (live_dirty, formula_states) = build_sheet_calc_plan(
-      loaded_sheet,
-      sheet_header,
-      hydrated,
-      is_manual,
-      dirty_f_set,
-      ext_recalc_set,
-      cleared_spill_set,
-      dirty_values,
-      dirty_formulas,
-      tracked_extra_coords,
-      stale_formula_overrides,
-      cancel?,
-    )
+    let (live_dirty, formula_states) = if is_new_part {
+      build_new_sheet_calc_plan(
+        loaded_sheet, sheet_header, calc_wb, is_manual, dirty_f_set,
+      )
+    } else {
+      build_sheet_calc_plan(
+        loaded_sheet,
+        sheet_header,
+        hydrated,
+        is_manual,
+        dirty_f_set,
+        ext_recalc_set,
+        cleared_spill_set,
+        dirty_values,
+        dirty_formulas,
+        tracked_extra_coords,
+        stale_formula_overrides,
+        cancel?,
+      )
+    }
     let merges_changed = sheet_header.merge_ranges() !=
       loaded_sheet.merge_ranges()
-    if !live_dirty.is_empty() || merges_changed {
+    if is_new_part || !live_dirty.is_empty() || merges_changed {
       if self.shared_strings_path is Some(_) {
         for rec in live_dirty {
           collect_calc_sst_for_record(
@@ -778,33 +812,55 @@ pub fn XlsxContainer::save_with_calc(
           )
         }
       }
-      sheet_plans.push((loaded_sheet, sheet_header, live_dirty, formula_states))
+      sheet_plans.push(
+        (
+          loaded_sheet, sheet_header, sheet_doc, is_new_part, live_dirty, formula_states,
+        ),
+      )
     }
   }
   let updates : Array[@opc.PartUpdate] = []
   let mut sst_ref_delta = 0
   for plan in sheet_plans {
-    let (loaded_sheet, session_sheet, live_dirty, formula_states) = plan
-    let parsed = self.parsed_sheets.get(loaded_sheet.part_path).unwrap()
+    let (
+      loaded_sheet,
+      session_sheet,
+      sheet_doc,
+      is_new_part,
+      live_dirty,
+      formula_states,
+    ) = plan
     let sheet_bytes = serialize_worksheet_surgical(
-      parsed.doc,
+      sheet_doc,
       session_sheet,
       live_dirty,
       planned_index,
       formula_states=Some(formula_states),
       base_merge_ranges=loaded_sheet.merge_ranges(),
     )
+    let ct : String? = if is_new_part {
+      Some(WORKSHEET_CONTENT_TYPE)
+    } else {
+      None
+    }
     updates.push(
       @opc.PartUpdate::SetPart(
-        name=loaded_sheet.part_path,
+        name=session_sheet.part_path,
         bytes=sheet_bytes,
-        content_type=None,
+        content_type=ct,
       ),
     )
+    let init_sst_opt = self.parsed_sheets
+      .get(session_sheet.part_path)
+      .map(p => p.initial_sst_indices)
     for rec in live_dirty {
-      let had_sst = match parsed.initial_sst_indices.get(rec.coord) {
-        Some(Some(_)) => true
-        _ => false
+      let had_sst = match init_sst_opt {
+        Some(m) =>
+          match m.get(rec.coord) {
+            Some(Some(_)) => true
+            _ => false
+          }
+        None => false
       }
       let has_sst = if formula_states.contains(rec.coord) {
         false
@@ -871,6 +927,7 @@ pub fn XlsxContainer::save_with_calc(
   let chart_parts : Array[String] = []
   refs_by_part.each((part, _) => chart_parts.push(part))
   chart_parts.sort()
+  let patched_chart_parts : Map[String, Bool] = Map([])
   for part in chart_parts {
     let chart_doc = self.opc.read_xml(part)
     let part_manual = is_manual && dirty_chart_set.contains(part)
@@ -885,6 +942,7 @@ pub fn XlsxContainer::save_with_calc(
         supported,
       )
       is Some(chart_bytes) {
+      patched_chart_parts[part] = true
       updates.push(
         @opc.PartUpdate::SetPart(
           name=part,
@@ -894,15 +952,16 @@ pub fn XlsxContainer::save_with_calc(
       )
     }
   }
+  self.patch_chart_sheet_refs(state, supported, updates, patched_chart_parts)
   let need_full_calc = (
       is_manual && (any_dirty_formula || !dirty_chart_set.is_empty())
     ) ||
     any_ext_recalc
   let wb_doc = self.opc.read_xml(self.workbook_path)
-  if patch_workbook_calc_pr(
-      wb_doc, supported, need_full_calc, clear_full_calc_on_load,
-    )
-    is Some(wb_bytes) {
+  let calc_wb_bytes = patch_workbook_calc_pr(
+    wb_doc, supported, need_full_calc, clear_full_calc_on_load,
+  )
+  if calc_wb_bytes is Some(wb_bytes) {
     updates.push(
       @opc.PartUpdate::SetPart(
         name=self.workbook_path,
@@ -911,6 +970,12 @@ pub fn XlsxContainer::save_with_calc(
       ),
     )
   }
+  self.collect_workbook_topology_updates(
+    state,
+    supported,
+    find_update_bytes(updates, self.workbook_path),
+    updates,
+  )
   for drawing_update in self.collect_drawing_anchor_updates(state) {
     updates.push(drawing_update)
   }

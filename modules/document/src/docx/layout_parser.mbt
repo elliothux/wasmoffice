@@ -153,7 +153,35 @@ fn parse_table_meta(
             }
           }
         } else if is_w(tc, "tc") {
-          cells.push({ text: parse_paragraphs_plain_text(doc, tc), })
+          let mut grid_span = 1
+          let mut v_merge = @model.MergeNone
+          for p_cid in tc.children {
+            let p_child = doc.nodes()[p_cid]
+            if is_w(p_child, "tcPr") {
+              for pr_id in p_child.children {
+                let pr_node = doc.nodes()[pr_id]
+                if is_w(pr_node, "gridSpan") {
+                  if attr_ooxml_or_unqualified(pr_node, "val", W_NS)
+                    is Some(raw_gs) {
+                    if parse_i64_opt(raw_gs) is Some(gs) && gs >= 1L {
+                      grid_span = gs.to_int()
+                    }
+                  }
+                } else if is_w(pr_node, "vMerge") {
+                  match attr_ooxml_or_unqualified(pr_node, "val", W_NS) {
+                    Some(v) if v.trim().to_owned().to_lower() == "restart" =>
+                      v_merge = @model.MergeRestart
+                    _ => v_merge = @model.MergeContinue
+                  }
+                }
+              }
+            }
+          }
+          cells.push({
+            text: parse_paragraphs_plain_text(doc, tc),
+            grid_span,
+            v_merge,
+          })
         }
       }
       rows.push({ is_header, cells: ReadOnlyArray::from_array(cells), })
@@ -163,6 +191,7 @@ fn parse_table_meta(
     id: table_id,
     col_widths_pt: ReadOnlyArray::from_array(col_widths),
     rows: ReadOnlyArray::from_array(rows),
+    revision: 1UL,
   }
 }
 

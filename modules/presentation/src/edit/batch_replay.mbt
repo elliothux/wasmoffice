@@ -471,6 +471,35 @@ fn apply_presentation_change(
         state, targets, embedded_xlsx_part, embedded_xlsx_bytes, next_content_rev,
         budget,
       )
+    AddSlide(insert_at~, new_slot~, part_overrides~, content_types~) =>
+      apply_add_or_duplicate_slide(
+        state, "pptx-add-slide-v1", insert_at, new_slot, part_overrides, content_types,
+        next_content_rev, budget,
+      )
+    DuplicateSlide(insert_at~, new_slot~, part_overrides~, content_types~, ..) =>
+      apply_add_or_duplicate_slide(
+        state, "pptx-duplicate-slide-v1", insert_at, new_slot, part_overrides, content_types,
+        next_content_rev, budget,
+      )
+    MoveSlide(slide_id~, to_index~) =>
+      apply_move_slide(state, slide_id, to_index, next_content_rev)
+    DeleteSlide(slide_id~, deleted_parts~, media_external_refs~) =>
+      apply_delete_slide(
+        state, slide_id, deleted_parts, media_external_refs, next_content_rev,
+      )
+    SetShapeBounds(slide_id~, shape_id~, x_emu~, y_emu~, cx_emu~, cy_emu~) =>
+      apply_set_shape_bounds(
+        state, slide_id, shape_id, x_emu, y_emu, cx_emu, cy_emu, next_content_rev,
+      )
+    SetPictureStyle(slide_id~, shape_id~, style~) =>
+      apply_set_picture_style(
+        state, slide_id, shape_id, style, next_content_rev,
+      )
+    SetTableCellText(slide_id~, shape_id~, row_index~, col_index~, paragraphs~) =>
+      apply_set_table_cell_text(
+        state, slide_id, shape_id, row_index, col_index, paragraphs, next_content_rev,
+        budget,
+      )
     Batch(ops~) => apply_batch(state, ops, next_content_rev, budget)
   }
   (step.next_state, step.delta_digest, step.mutates_content)
@@ -525,6 +554,95 @@ fn compute_change_op_digest(change : PresentationChange) -> UInt64 {
         h.write_bytes(entry.chart_xml_bytes)
       }
     }
+    AddSlide(insert_at~, new_slot~, part_overrides~, content_types~) => {
+      h.write_int(6)
+      h.write_int(insert_at)
+      h.write_u64(new_slot.slide_id.value())
+      h.write_string(new_slot.part_path)
+      h.write_string(new_slot.rel_id)
+      h.write_opt_string(new_slot.layout_part)
+      h.write_opt_string(new_slot.master_part)
+      h.write_int(part_overrides.length())
+      for p in part_overrides {
+        h.write_string(p.0)
+        h.write_bytes(p.1)
+      }
+      h.write_int(content_types.length())
+      for ct in content_types {
+        h.write_string(ct.0)
+        h.write_string(ct.1)
+      }
+    }
+    DuplicateSlide(
+      source_slide_id~,
+      insert_at~,
+      new_slot~,
+      part_overrides~,
+      content_types~,
+    ) => {
+      h.write_int(7)
+      h.write_u64(source_slide_id.value())
+      h.write_int(insert_at)
+      h.write_u64(new_slot.slide_id.value())
+      h.write_string(new_slot.part_path)
+      h.write_string(new_slot.rel_id)
+      h.write_opt_string(new_slot.layout_part)
+      h.write_opt_string(new_slot.master_part)
+      h.write_int(part_overrides.length())
+      for p in part_overrides {
+        h.write_string(p.0)
+        h.write_bytes(p.1)
+      }
+      h.write_int(content_types.length())
+      for ct in content_types {
+        h.write_string(ct.0)
+        h.write_string(ct.1)
+      }
+    }
+    MoveSlide(slide_id~, to_index~) => {
+      h.write_int(8)
+      h.write_u64(slide_id.value())
+      h.write_int(to_index)
+    }
+    DeleteSlide(slide_id~, deleted_parts~, media_external_refs~) => {
+      h.write_int(9)
+      h.write_u64(slide_id.value())
+      h.write_int(deleted_parts.length())
+      for p in deleted_parts {
+        h.write_string(p)
+      }
+      h.write_int(media_external_refs.length())
+      for e in media_external_refs {
+        h.write_string(e.0)
+        h.write_int(e.1)
+      }
+    }
+    SetShapeBounds(slide_id~, shape_id~, x_emu~, y_emu~, cx_emu~, cy_emu~) => {
+      h.write_int(10)
+      h.write_u64(slide_id.value())
+      h.write_u32(shape_id)
+      h.write_u64(x_emu.reinterpret_as_uint64())
+      h.write_u64(y_emu.reinterpret_as_uint64())
+      h.write_u64(cx_emu.reinterpret_as_uint64())
+      h.write_u64(cy_emu.reinterpret_as_uint64())
+    }
+    SetPictureStyle(slide_id~, shape_id~, style~) => {
+      h.write_int(11)
+      h.write_u64(slide_id.value())
+      h.write_u32(shape_id)
+      h.write_picture_style(style)
+    }
+    SetTableCellText(slide_id~, shape_id~, row_index~, col_index~, paragraphs~) => {
+      h.write_int(12)
+      h.write_u64(slide_id.value())
+      h.write_u32(shape_id)
+      h.write_int(row_index)
+      h.write_int(col_index)
+      h.write_int(paragraphs.length())
+      for p in paragraphs {
+        h.write_string(p)
+      }
+    }
     Batch(ops~) => {
       h.write_int(5)
       h.write_int(ops.length())
@@ -573,8 +691,14 @@ fn change_touches_shape(
 ) -> Bool {
   match change {
     SetShapeText(slide_id~, shape_id~, ..)
-    | DeleteShape(slide_id~, shape_id~, ..) =>
+    | DeleteShape(slide_id~, shape_id~, ..)
+    | SetShapeBounds(slide_id~, shape_id~, ..)
+    | SetPictureStyle(slide_id~, shape_id~, ..)
+    | SetTableCellText(slide_id~, shape_id~, ..) =>
       slide_id == target_slide && shape_id == target_shape
+    DeleteSlide(slide_id~, ..) => slide_id == target_slide
+    AddSlide(..) | DuplicateSlide(..) | MoveSlide(..) | SetThemeColor(..) =>
+      false
     CommitEmbeddedChartUpdates(targets~, ..) => {
       for entry in targets {
         if entry.slide_id == target_slide && entry.shape_id == target_shape {
@@ -583,7 +707,6 @@ fn change_touches_shape(
       }
       false
     }
-    SetThemeColor(..) => false
     Batch(ops~) => {
       for op in ops {
         match op {

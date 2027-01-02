@@ -79,6 +79,8 @@ fn shape_json(shape : @pmodel.ShapeModel) -> Json {
     }),
     "isSmartArt": Json::boolean(shape.is_smart_art()),
     "hasMceFallback": Json::boolean(shape.has_mce_fallback),
+    "pictureStyle": picture_style_json(shape.picture_style),
+    "table": pptx_table_json(shape.table),
   })
 }
 
@@ -500,6 +502,9 @@ pub fn PptxSlot::dispatch(
       session.pending_save_count(),
       ver,
     )
+  }
+  if dispatch_pptx_ops(self, session, cmd, obj, cancels) is Some(res) {
+    return res
   }
   @common.err_json(InvalidTarget, "unknown PPTX command: \{cmd}")
 }

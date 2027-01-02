@@ -272,12 +272,152 @@ pub fn require_double(
 }
 
 ///|
+pub fn opt_double(
+  obj : Map[String, Json],
+  key : String,
+) -> Result[Double?, String] {
+  match obj.get(key) {
+    None | Some(Null) => Ok(None)
+    Some(Number(n, ..)) =>
+      if n.is_nan() || n.is_inf() {
+        Err("field '\{key}' must be finite")
+      } else {
+        Ok(Some(n))
+      }
+    Some(_) => Err("field '\{key}' must be a number")
+  }
+}
+
+///|
+pub fn parse_decimal_int64(raw : String) -> Result[Int64, String] {
+  if raw.is_empty() {
+    return Err("empty integer string")
+  }
+  let negative = raw.code_unit_at(0).to_int() == 45
+  let start = if negative { 1 } else { 0 }
+  if start >= raw.length() {
+    return Err("invalid integer: '\{raw}'")
+  }
+  let mag_limit = if negative {
+    0x8000_0000_0000_0000UL
+  } else {
+    0x7FFF_FFFF_FFFF_FFFFUL
+  }
+  let max_div10 = mag_limit / 10UL
+  let max_mod10 = mag_limit % 10UL
+  let mut acc = 0UL
+  for i in start..<raw.length() {
+    let cu = raw.code_unit_at(i).to_int()
+    if cu < 48 || cu > 57 {
+      return Err("invalid integer: '\{raw}'")
+    }
+    let d = (cu - 48).to_uint64()
+    if acc > max_div10 || (acc == max_div10 && d > max_mod10) {
+      return Err("integer overflow: '\{raw}'")
+    }
+    acc = acc * 10UL + d
+  }
+  if negative {
+    if acc == 0x8000_0000_0000_0000UL {
+      Ok(-9223372036854775808L)
+    } else {
+      Ok(-acc.reinterpret_as_int64())
+    }
+  } else {
+    Ok(acc.reinterpret_as_int64())
+  }
+}
+
+///|
+pub fn require_int64(
+  obj : Map[String, Json],
+  key : String,
+) -> Result[Int64, String] {
+  match obj.get(key) {
+    Some(String(s)) =>
+      match parse_decimal_int64(s) {
+        Ok(v) => Ok(v)
+        Err(msg) => Err("field '\{key}': \{msg}")
+      }
+    Some(Number(n, ..)) => {
+      if n.is_nan() ||
+        n.is_inf() ||
+        n < -9007199254740991.0 ||
+        n > 9007199254740991.0 {
+        return Err(
+          "field '\{key}' must be a safe integer or decimal int64 string",
+        )
+      }
+      let v = n.to_int64()
+      if v.to_double() != n {
+        return Err("field '\{key}' must be an integer")
+      }
+      Ok(v)
+    }
+    Some(_) => Err("field '\{key}' must be an integer or decimal string")
+    None => Err("missing required int64 field '\{key}'")
+  }
+}
+
+///|
+pub fn require_bool(
+  obj : Map[String, Json],
+  key : String,
+) -> Result[Bool, String] {
+  match opt_bool(obj, key) {
+    Err(msg) => Err(msg)
+    Ok(Some(b)) => Ok(b)
+    Ok(None) => Err("missing required boolean field '\{key}'")
+  }
+}
+
+///|
 pub fn opt_bool(obj : Map[String, Json], key : String) -> Result[Bool?, String] {
   match obj.get(key) {
     None | Some(Null) => Ok(None)
     Some(True) => Ok(Some(true))
     Some(False) => Ok(Some(false))
     Some(_) => Err("field '\{key}' must be a boolean")
+  }
+}
+
+///|
+pub fn require_uint64_array(
+  obj : Map[String, Json],
+  key : String,
+) -> Result[Array[UInt64], String] {
+  match obj.get(key) {
+    Some(Array(items)) => {
+      let out : Array[UInt64] = []
+      for item in items {
+        match item {
+          String(s) =>
+            match parse_decimal_uint64(s) {
+              Ok(v) => out.push(v)
+              Err(msg) => return Err("field '\{key}': \{msg}")
+            }
+          Number(n, ..) => {
+            if n.is_nan() || n.is_inf() || n < 0.0 || n > 9007199254740991.0 {
+              return Err(
+                "field '\{key}' elements must be safe unsigned integers or decimal strings",
+              )
+            }
+            let v = n.to_uint64()
+            if v.to_double() != n {
+              return Err("field '\{key}' elements must be integers")
+            }
+            out.push(v)
+          }
+          _ =>
+            return Err(
+              "field '\{key}' must contain only unsigned integers or decimal strings",
+            )
+        }
+      }
+      Ok(out)
+    }
+    Some(_) => Err("field '\{key}' must be an array")
+    None => Err("missing required array field '\{key}'")
   }
 }
 

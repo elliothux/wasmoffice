@@ -574,6 +574,9 @@ fn Parser::parse_primary(self : Parser) -> Result[Expr, String] {
       }
     }
     self.pos = saved
+    if self.pos < self.len && self.src[self.pos] == '[' {
+      return self.parse_structured_ref(tok.to_owned())
+    }
     if self.pos < self.len &&
       (self.src[self.pos] == ':' || self.src[self.pos] == '#') {
       return self.finish_ref(None, tok)
@@ -584,6 +587,11 @@ fn Parser::parse_primary(self : Parser) -> Result[Expr, String] {
     }
     if upper == "FALSE" {
       return Ok(Expr::Bool(false))
+    }
+    if cu != '$' && parse_cell_ref_token(tok) is None {
+      if is_valid_defined_name_ident(tok) {
+        return Ok(Expr::NameRef(tok.to_owned()))
+      }
     }
     return self.finish_ref(None, tok)
   }

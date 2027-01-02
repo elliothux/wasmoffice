@@ -41,6 +41,15 @@ const HEADER_REL : String = "http://schemas.openxmlformats.org/officeDocument/20
 const FOOTER_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
 
 ///|
+const COMMENTS_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+
+///|
+const COMMENTS_CONTENT_TYPE : String = "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"
+
+///|
+const RELATIONSHIPS_NS : String = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+///|
 const WP_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 
 ///|

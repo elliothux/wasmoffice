@@ -37,6 +37,27 @@ let sub_kind_chart_bar : UInt64 = 8UL
 let sub_kind_chart_label : UInt64 = 9UL
 
 ///|
+let sub_kind_table_cell_fill : UInt64 = 10UL
+
+///|
+let sub_kind_table_cell_stroke : UInt64 = 11UL
+
+///|
+let sub_kind_table_cell_text : UInt64 = 12UL
+
+///|
+let sub_kind_pic_style : UInt64 = 13UL
+
+///|
+let max_table_dim_1024 : Int32 = 1024
+
+///|
+let max_table_text_dim : Int32 = 256
+
+///|
+let max_table_text_runs : Int32 = 16
+
+///|
 let max_slide_index_bits : Int32 = 0xFFFFF
 
 ///|
@@ -324,6 +345,48 @@ fn make_chart_bar_node_id(
   }
   let sub_slot = (series_idx << 10) | point_idx
   make_shape_node_id(sub_kind_chart_bar, slide_index, shape_ordinal, sub_slot)
+}
+
+///|
+fn make_table_cell_node_id(
+  sub_kind : UInt64,
+  slide_index : Int32,
+  shape_ordinal : Int32,
+  row_idx : Int32,
+  col_idx : Int32,
+) -> Result[UInt64, String] {
+  if row_idx < 0 ||
+    row_idx >= max_table_dim_1024 ||
+    col_idx < 0 ||
+    col_idx >= max_table_dim_1024 {
+    return Err("table_cell_node_id_overflow: row=\{row_idx}, col=\{col_idx}")
+  }
+  let sub_slot = (row_idx << 10) | col_idx
+  make_shape_node_id(sub_kind, slide_index, shape_ordinal, sub_slot)
+}
+
+///|
+fn make_table_cell_text_node_id(
+  slide_index : Int32,
+  shape_ordinal : Int32,
+  row_idx : Int32,
+  col_idx : Int32,
+  run_slot : Int32,
+) -> Result[UInt64, String] {
+  if row_idx < 0 ||
+    row_idx >= max_table_text_dim ||
+    col_idx < 0 ||
+    col_idx >= max_table_text_dim ||
+    run_slot < 0 ||
+    run_slot >= max_table_text_runs {
+    return Err(
+      "table_cell_text_node_id_overflow: row=\{row_idx}, col=\{col_idx}, run=\{run_slot}",
+    )
+  }
+  let sub_slot = (row_idx << 12) | (col_idx << 4) | run_slot
+  make_shape_node_id(
+    sub_kind_table_cell_text, slide_index, shape_ordinal, sub_slot,
+  )
 }
 
 ///|

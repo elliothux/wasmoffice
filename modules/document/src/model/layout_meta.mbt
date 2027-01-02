@@ -51,10 +51,12 @@ pub(all) struct DocFootnoteMeta {
 }
 
 ///|
-/// Cell text extracted from a document table.
+/// Cell metadata extracted from a document table.
 #derive(Eq, Debug)
 pub(all) struct DocTableCellMeta {
   text : String
+  grid_span : Int32
+  v_merge : TableVMerge
 }
 
 ///|
@@ -72,6 +74,7 @@ pub(all) struct DocTableMeta {
   id : @base.NodeId
   col_widths_pt : ReadOnlyArray[Double]
   rows : ReadOnlyArray[DocTableRowMeta]
+  revision : UInt64
 }
 
 ///|

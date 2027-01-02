@@ -18,6 +18,18 @@ pub(all) enum XlsxCalcEditOp {
   InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  AddSheet(name~ : String)
+  RenameSheet(old_name~ : String, new_name~ : String)
+  CopySheet(src_name~ : String, new_name~ : String)
+  DeleteSheet(name~ : String)
+  MoveSheet(from_index~ : Int32, to_index~ : Int32)
+  CopyRange(
+    src_sheet~ : String,
+    src_range~ : @store.MergeRange,
+    dst_sheet~ : String,
+    dst_top_left~ : @store.CellCoord,
+  )
+  Batch(sheet_name~ : String, coords~ : ReadOnlyArray[@store.CellCoord])
 }
 
 ///|
@@ -40,6 +52,8 @@ struct XlsxCalcEngine {
   pending_extra_coords : Map[(String, @store.CellCoord), Bool]
   pending_spill_rects : Map[(String, Int32, Int32, Int32, Int32), Bool]
   struct_undo_deltas : Map[Int32, @formula.AxisTransformUndoDelta]
+  cell_undo_deltas : Map[Int32, Array[CalcCellUndoEntry]]
+  sheet_undo_snaps : Map[Int32, CalcPendingSnapshot]
 }
 
 ///|
@@ -92,6 +106,8 @@ pub fn XlsxCalcEngine::hydrate(
     pending_extra_coords: Map([]),
     pending_spill_rects: Map([]),
     struct_undo_deltas: Map([]),
+    cell_undo_deltas: Map([]),
+    sheet_undo_snaps: Map([]),
   }
   if from_baseline {
     for i in 0..<state.sheet_count() {
@@ -333,6 +349,32 @@ fn XlsxCalcEngine::record_last_eval_outputs(self : XlsxCalcEngine) -> Unit {
 }
 
 ///|
+
+///|
+/// Return the number of full-workbook sheet undo snapshots currently retained.
+pub fn XlsxCalcEngine::sheet_undo_snap_count(self : XlsxCalcEngine) -> Int32 {
+  self.sheet_undo_snaps.length()
+}
+
+///|
+/// Return the number of cell-level undo deltas currently retained.
+pub fn XlsxCalcEngine::cell_undo_delta_count(self : XlsxCalcEngine) -> Int32 {
+  self.cell_undo_deltas.length()
+}
+
+///|
+/// Prune stale undo snapshots and deltas at or above `undo_depth` when a new
+/// edit branch commits.
+pub fn XlsxCalcEngine::prune_undo_from(
+  self : XlsxCalcEngine,
+  undo_depth : Int32,
+) -> Unit {
+  prune_pending_snaps_from(self.sheet_undo_snaps, undo_depth)
+  prune_cell_deltas_from(self.cell_undo_deltas, undo_depth)
+  prune_struct_deltas_from(self.struct_undo_deltas, undo_depth)
+}
+
+///|
 fn XlsxCalcEngine::is_initial_external_formula(
   self : XlsxCalcEngine,
   sheet_name : String,
@@ -342,7 +384,8 @@ fn XlsxCalcEngine::is_initial_external_formula(
   match self.hydrated.initial_formulas.get((sheet_name, coord)) {
     Some(init_expr) =>
       init_expr == normalize_formula_expr_eq(expr) &&
-      !(@formula.classify_formula(expr) is Computable)
+      !(self.hydrated.workbook.classify_formula_in_sheet(sheet_name, expr)
+      is Computable)
     None => false
   }
 }

@@ -32,7 +32,7 @@ import {
 import { runViewStatefulChecks } from "./view-stateful.js";
 
 describe("P58.7A WasmGC artifacts & headless pure-memory SDKs", () => {
-  test("all 9 artifacts exist in manifest, enforce 1-page memory limit, and match ABI version", async () => {
+  test("all 13 artifacts exist in manifest, enforce 1-page memory limit, and match ABI version", async () => {
     const manifestRaw = JSON.parse(
       fs.readFileSync(path.join(DIST_DIR, "manifest.json"), "utf-8"),
     ) as {

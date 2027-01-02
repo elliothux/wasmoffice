@@ -17,6 +17,8 @@ import {
 // Types and methods
 type PptxSession
 pub fn PptxSession::abort_save(Self, UInt64) -> Bool
+pub fn PptxSession::add_slide(Self, layout_part? : String?, insert_at? : Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.NodeId raise @base.CoreError
+pub fn PptxSession::available_layouts(Self) -> ReadOnlyArray[String] raise @base.CoreError
 pub fn PptxSession::baseline_identity(Self) -> @transaction.StateIdentity raise @base.CoreError
 pub fn PptxSession::baseline_state(Self) -> @model.PresentationState raise @base.CoreError
 pub fn PptxSession::begin_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @base.CoreError
@@ -29,12 +31,18 @@ pub fn PptxSession::commit_embedded_chart_updates(Self, ReadOnlyArray[@edit.Embe
 pub fn PptxSession::confirm_save(Self, @common.SaveReceipt) -> @common.AckResult raise @base.CoreError
 pub fn PptxSession::content_revision(Self) -> @base.ContentRevision raise @base.CoreError
 pub fn PptxSession::delete_shape(Self, @base.NodeId, UInt32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::delete_slide(Self, @base.NodeId, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
 pub fn PptxSession::doc_id(Self) -> @base.DocumentId
+pub fn PptxSession::duplicate_slide(Self, @base.NodeId, insert_at? : Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.NodeId raise @base.CoreError
+pub fn PptxSession::edit_picture_style(Self, @base.NodeId, UInt32, crop_l? : Int32?, crop_t? : Int32?, crop_r? : Int32?, crop_b? : Int32?, opacity_pct? : Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::edit_shape_bounds(Self, @base.NodeId, UInt32, Int64, Int64, Int64, Int64, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
+pub fn PptxSession::edit_table_cell_text(Self, @base.NodeId, UInt32, Int32, Int32, ReadOnlyArray[String], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
 pub fn PptxSession::export_tx_log(Self) -> @transaction.DomainTxLog[@edit.PresentationChange] raise @base.CoreError
 pub fn PptxSession::find_chart_targets_for_parts(Self, ReadOnlyArray[String]) -> ReadOnlyArray[(@base.NodeId, UInt32, String)] raise @base.CoreError
 pub fn PptxSession::is_closed(Self) -> Bool
 pub fn PptxSession::is_dirty(Self) -> Bool
 pub fn PptxSession::last_confirmed_version(Self) -> @base.VersionId?
+pub fn PptxSession::move_slide(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @base.CoreError
 pub fn PptxSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn PptxSession::open_metrics(Self) -> @wasmoffice/presentation/pptx.PptxOpenMetrics
 pub fn PptxSession::open_source(@archive.ByteSource, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
@@ -54,6 +62,8 @@ pub fn PptxSession::shape_text(Self, @base.NodeId, UInt32) -> ReadOnlyArray[Stri
 pub fn PptxSession::slide_count(Self) -> Int32 raise @base.CoreError
 pub fn PptxSession::slide_id_at(Self, Int32) -> @base.NodeId? raise @base.CoreError
 pub fn PptxSession::slide_ids(Self) -> ReadOnlyArray[@base.NodeId] raise @base.CoreError
+pub fn PptxSession::slide_layout_part(Self, @base.NodeId) -> String? raise @base.CoreError
+pub fn PptxSession::slide_master_part(Self, @base.NodeId) -> String? raise @base.CoreError
 pub fn PptxSession::slide_shapes(Self, Int32) -> ReadOnlyArray[@model.ShapeModel] raise @base.CoreError
 pub fn PptxSession::source_id(Self) -> String
 pub fn PptxSession::source_version(Self) -> UInt64

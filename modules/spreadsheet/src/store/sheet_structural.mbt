@@ -14,7 +14,7 @@ fn merge_min_opt(prev : Int32?, next : Int32) -> Int32? {
 ///|
 fn SheetState::ensure_structural_grid(self : SheetState) -> SheetGrid {
   match self.structural_grid {
-    Some(g) => g
+    Some(g) => g.grid
     None => {
       let mut max_r = 0
       let mut max_c = 0
@@ -223,7 +223,7 @@ fn SheetState::with_structural_state(
     dirty_coords: self.dirty_coords,
     dirty: true,
     local_formula_index: next_formula_index,
-    structural_grid: Some(grid),
+    structural_grid: Some(GridBox::{ grid, }),
     min_struct_row: min_row,
     min_struct_col: min_col,
     axis_op_log: self.axis_op_log.push(axis_op),
@@ -263,7 +263,7 @@ pub fn SheetState::min_structural_col(self : SheetState) -> Int32? {
 ///|
 /// Return the persistent structural `SheetGrid` if materialized.
 pub fn SheetState::structural_grid_opt(self : SheetState) -> SheetGrid? {
-  self.structural_grid
+  self.structural_grid.map(b => b.grid)
 }
 
 ///|
@@ -286,7 +286,7 @@ pub fn SheetState::has_live_cell_in_rows(
   let mut found = false
   match self.structural_grid {
     Some(g) =>
-      LiveSpanCursor::for_each_range(g, lo, 1, hi, g.col_axis.len(), cell => {
+      LiveSpanCursor::for_each_range(g.grid, lo, 1, hi, g.grid.col_axis.len(), cell => {
         if !found && is_non_empty_live_record(cell.record) {
           found = true
         }
@@ -319,7 +319,7 @@ pub fn SheetState::has_live_cell_in_cols(
   let mut found = false
   match self.structural_grid {
     Some(g) =>
-      LiveSpanCursor::for_each_range(g, 1, lo, g.row_axis.len(), hi, cell => {
+      LiveSpanCursor::for_each_range(g.grid, 1, lo, g.grid.row_axis.len(), hi, cell => {
         if !found && is_non_empty_live_record(cell.record) {
           found = true
         }
@@ -387,7 +387,7 @@ pub fn SheetState::collect_rows(
   let out : Array[CellRecord] = []
   match self.structural_grid {
     Some(g) =>
-      LiveSpanCursor::for_each_range(g, at, 1, end_r, MAX_COL, cell => {
+      LiveSpanCursor::for_each_range(g.grid, at, 1, end_r, MAX_COL, cell => {
         out.push(cell.record)
       })
     None =>
@@ -415,7 +415,7 @@ pub fn SheetState::collect_cols(
   let out : Array[CellRecord] = []
   match self.structural_grid {
     Some(g) =>
-      LiveSpanCursor::for_each_range(g, 1, at, MAX_ROW, end_c, cell => {
+      LiveSpanCursor::for_each_range(g.grid, 1, at, MAX_ROW, end_c, cell => {
         out.push(cell.record)
       })
     None =>

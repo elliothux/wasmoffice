@@ -13,7 +13,7 @@ pub fn FormulaCell::from_shared_master(
 ) -> FormulaCell {
   let dr = slave_coord.row - master_coord.row
   let dc = slave_coord.col - master_coord.col
-  let (shifted, failed) = shift_formula_expr(master_expr, dr, dc)
+  let (shifted, failed) = shift_formula_expr(master_expr, dr, dc, false)
   FormulaCell::from_xml(
     expr=if failed { master_expr } else { shifted },
     raw_f_xml~,
@@ -23,10 +23,23 @@ pub fn FormulaCell::from_shared_master(
 }
 
 ///|
+/// Shift relative cell, range, column, and row references by `(dr, dc)` while
+/// preserving `$` absolute anchors and sheet prefixes. Out-of-bounds shifted
+/// references become `#REF!`.
+pub fn shift_formula_relative(
+  expr : String,
+  dr : Int32,
+  dc : Int32,
+) -> (String, Bool) {
+  shift_formula_expr(expr, dr, dc, true)
+}
+
+///|
 fn shift_cell_token_str(
   tok : StringView,
   dr : Int32,
   dc : Int32,
+  ref_on_oob : Bool,
 ) -> (String, Bool)? {
   if tok.is_empty() {
     return None
@@ -73,7 +86,7 @@ fn shift_cell_token_str(
   let next_col = if abs_col { col } else { col + dc }
   let next_row = if abs_row { row } else { row + dr }
   if next_col < 1 || next_col > MAX_COL || next_row < 1 || next_row > MAX_ROW {
-    return Some((tok.to_owned(), true))
+    return Some((if ref_on_oob { "#REF!" } else { tok.to_owned() }, true))
   }
   let col_letters = col_to_letters(next_col) catch {
     _ => return Some((tok.to_owned(), true))
@@ -91,7 +104,11 @@ fn shift_cell_token_str(
 }
 
 ///|
-fn shift_col_token_str(tok : StringView, dc : Int32) -> (String, Bool)? {
+fn shift_col_token_str(
+  tok : StringView,
+  dc : Int32,
+  ref_on_oob : Bool,
+) -> (String, Bool)? {
   if tok.is_empty() {
     return None
   }
@@ -111,7 +128,7 @@ fn shift_col_token_str(tok : StringView, dc : Int32) -> (String, Bool)? {
   }
   let next_col = if abs_col { col } else { col + dc }
   if next_col < 1 || next_col > MAX_COL {
-    return Some((tok.to_owned(), true))
+    return Some((if ref_on_oob { "#REF!" } else { tok.to_owned() }, true))
   }
   let col_letters = col_to_letters(next_col) catch {
     _ => return Some((tok.to_owned(), true))
@@ -124,7 +141,11 @@ fn shift_col_token_str(tok : StringView, dc : Int32) -> (String, Bool)? {
 }
 
 ///|
-fn shift_row_token_str(tok : StringView, dr : Int32) -> (String, Bool)? {
+fn shift_row_token_str(
+  tok : StringView,
+  dr : Int32,
+  ref_on_oob : Bool,
+) -> (String, Bool)? {
   if tok.is_empty() {
     return None
   }
@@ -136,7 +157,7 @@ fn shift_row_token_str(tok : StringView, dr : Int32) -> (String, Bool)? {
   }
   let next_row = if abs_row { row } else { row + dr }
   if next_row < 1 || next_row > MAX_ROW {
-    return Some((tok.to_owned(), true))
+    return Some((if ref_on_oob { "#REF!" } else { tok.to_owned() }, true))
   }
   if abs_row {
     Some(("$\{next_row}", false))
@@ -150,6 +171,7 @@ fn shift_ref_after_sheet(
   c : FormulaCursor,
   dr : Int32,
   dc : Int32,
+  ref_on_oob : Bool,
   out : StringBuilder,
 ) -> Bool {
   let first = read_ref_token(c)
@@ -181,40 +203,60 @@ fn shift_ref_after_sheet(
     }
     match
       (
-        shift_cell_token_str(first, dr, dc),
-        shift_cell_token_str(second, dr, dc),
+        shift_cell_token_str(first, dr, dc, ref_on_oob),
+        shift_cell_token_str(second, dr, dc, ref_on_oob),
       ) {
       (Some((a, ba)), Some((b, bb))) => {
-        out.write_string(a)
-        out.write_char(':')
-        out.write_view(rhs_prefix)
-        out.write_string(b)
+        if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+          out.write_string("#REF!")
+        } else {
+          out.write_string(a)
+          out.write_char(':')
+          out.write_view(rhs_prefix)
+          out.write_string(b)
+        }
         return ba || bb
       }
       _ => ()
     }
-    match (shift_col_token_str(first, dc), shift_col_token_str(second, dc)) {
+    match
+      (
+        shift_col_token_str(first, dc, ref_on_oob),
+        shift_col_token_str(second, dc, ref_on_oob),
+      ) {
       (Some((a, ba)), Some((b, bb))) => {
-        out.write_string(a)
-        out.write_char(':')
-        out.write_view(rhs_prefix)
-        out.write_string(b)
+        if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+          out.write_string("#REF!")
+        } else {
+          out.write_string(a)
+          out.write_char(':')
+          out.write_view(rhs_prefix)
+          out.write_string(b)
+        }
         return ba || bb
       }
       _ => ()
     }
-    match (shift_row_token_str(first, dr), shift_row_token_str(second, dr)) {
+    match
+      (
+        shift_row_token_str(first, dr, ref_on_oob),
+        shift_row_token_str(second, dr, ref_on_oob),
+      ) {
       (Some((a, ba)), Some((b, bb))) => {
-        out.write_string(a)
-        out.write_char(':')
-        out.write_view(rhs_prefix)
-        out.write_string(b)
+        if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+          out.write_string("#REF!")
+        } else {
+          out.write_string(a)
+          out.write_char(':')
+          out.write_view(rhs_prefix)
+          out.write_string(b)
+        }
         return ba || bb
       }
       _ => return true
     }
   }
-  match shift_cell_token_str(first, dr, dc) {
+  match shift_cell_token_str(first, dr, dc, ref_on_oob) {
     Some((s, bad)) => {
       out.write_string(s)
       bad
@@ -224,7 +266,12 @@ fn shift_ref_after_sheet(
 }
 
 ///|
-fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
+fn shift_formula_expr(
+  expr : String,
+  dr : Int32,
+  dc : Int32,
+  ref_on_oob : Bool,
+) -> (String, Bool) {
   let c = FormulaCursor::{ src: expr, len: expr.length(), pos: 0, }
   let out = StringBuilder()
   let mut failed = false
@@ -273,9 +320,23 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
     if cu == '\'' {
       let start = c.pos
       let (_, bad) = c.read_quoted_sheet()
-      out.write_view(c.src[start:c.pos])
-      if bad || shift_ref_after_sheet(c, dr, dc, out) {
+      let prefix_view = c.src[start:c.pos]
+      if bad {
+        out.write_view(prefix_view)
         failed = true
+      } else {
+        let tmp = StringBuilder()
+        let sub_bad = shift_ref_after_sheet(c, dr, dc, ref_on_oob, tmp)
+        let shifted_body = tmp.to_string()
+        if ref_on_oob && shifted_body == "#REF!" {
+          out.write_string("#REF!")
+        } else {
+          out.write_view(prefix_view)
+          out.write_string(shifted_body)
+        }
+        if sub_bad {
+          failed = true
+        }
       }
       continue
     }
@@ -291,13 +352,17 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
         let second_tok = read_ref_token(c)
         match
           (
-            shift_row_token_str(first_tok, dr),
-            shift_row_token_str(second_tok, dr),
+            shift_row_token_str(first_tok, dr, ref_on_oob),
+            shift_row_token_str(second_tok, dr, ref_on_oob),
           ) {
           (Some((a, ba)), Some((b, bb))) => {
-            out.write_string(a)
-            out.write_char(':')
-            out.write_string(b)
+            if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+              out.write_string("#REF!")
+            } else {
+              out.write_string(a)
+              out.write_char(':')
+              out.write_string(b)
+            }
             if ba || bb {
               failed = true
             }
@@ -326,8 +391,17 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
       let tok = read_ref_token(c)
       if c.pos < c.len && c.src[c.pos] == '!' {
         c.pos += 1
-        out.write_view(c.src[tok_start:c.pos])
-        if shift_ref_after_sheet(c, dr, dc, out) {
+        let prefix_view = c.src[tok_start:c.pos]
+        let tmp = StringBuilder()
+        let sub_bad = shift_ref_after_sheet(c, dr, dc, ref_on_oob, tmp)
+        let shifted_body = tmp.to_string()
+        if ref_on_oob && shifted_body == "#REF!" {
+          out.write_string("#REF!")
+        } else {
+          out.write_view(prefix_view)
+          out.write_string(shifted_body)
+        }
+        if sub_bad {
           failed = true
         }
         continue
@@ -342,11 +416,18 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
           continue
         }
         match
-          (shift_cell_token_str(tok, dr, dc), shift_cell_token_str(rhs, dr, dc)) {
+          (
+            shift_cell_token_str(tok, dr, dc, ref_on_oob),
+            shift_cell_token_str(rhs, dr, dc, ref_on_oob),
+          ) {
           (Some((a, ba)), Some((b, bb))) => {
-            out.write_string(a)
-            out.write_char(':')
-            out.write_string(b)
+            if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+              out.write_string("#REF!")
+            } else {
+              out.write_string(a)
+              out.write_char(':')
+              out.write_string(b)
+            }
             if ba || bb {
               failed = true
             }
@@ -354,11 +435,19 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
           }
           _ => ()
         }
-        match (shift_col_token_str(tok, dc), shift_col_token_str(rhs, dc)) {
+        match
+          (
+            shift_col_token_str(tok, dc, ref_on_oob),
+            shift_col_token_str(rhs, dc, ref_on_oob),
+          ) {
           (Some((a, ba)), Some((b, bb))) => {
-            out.write_string(a)
-            out.write_char(':')
-            out.write_string(b)
+            if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+              out.write_string("#REF!")
+            } else {
+              out.write_string(a)
+              out.write_char(':')
+              out.write_string(b)
+            }
             if ba || bb {
               failed = true
             }
@@ -366,11 +455,19 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
           }
           _ => ()
         }
-        match (shift_row_token_str(tok, dr), shift_row_token_str(rhs, dr)) {
+        match
+          (
+            shift_row_token_str(tok, dr, ref_on_oob),
+            shift_row_token_str(rhs, dr, ref_on_oob),
+          ) {
           (Some((a, ba)), Some((b, bb))) => {
-            out.write_string(a)
-            out.write_char(':')
-            out.write_string(b)
+            if ref_on_oob && (a == "#REF!" || b == "#REF!") {
+              out.write_string("#REF!")
+            } else {
+              out.write_string(a)
+              out.write_char(':')
+              out.write_string(b)
+            }
             if ba || bb {
               failed = true
             }
@@ -402,7 +499,7 @@ fn shift_formula_expr(expr : String, dr : Int32, dc : Int32) -> (String, Bool) {
         out.write_view(tok)
         continue
       }
-      match shift_cell_token_str(tok, dr, dc) {
+      match shift_cell_token_str(tok, dr, dc, ref_on_oob) {
         Some((s, bad)) => {
           out.write_string(s)
           if bad {

@@ -23,7 +23,73 @@ pub(all) enum DocumentChange {
     new_text~ : String,
   )
   AttachAnchor(paragraph_id~ : @base.NodeId, anchor~ : @model.InlineAnchor)
-  Batch(ops~ : ReadOnlyArray[DocxBatchOp])
+  ReplaceCrossParagraphText(
+    start_para_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_para_id~ : @base.NodeId,
+    end_offset~ : Int32,
+    replacement~ : String,
+  )
+  SetParagraphStyle(paragraph_id~ : @base.NodeId, style_id~ : String?)
+  SetParagraphList(
+    paragraph_id~ : @base.NodeId,
+    num_id~ : Int32?,
+    ilvl~ : Int32?,
+  )
+  SetRunFormat(
+    paragraph_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_offset~ : Int32,
+    bold~ : Bool?,
+    italic~ : Bool?,
+    color_hex~ : String?,
+  )
+  InsertTableRow(
+    table_id~ : @base.NodeId,
+    row_index~ : Int32,
+    id_start~ : UInt64,
+  )
+  DeleteTableRow(table_id~ : @base.NodeId, row_index~ : Int32)
+  InsertTableCol(
+    table_id~ : @base.NodeId,
+    col_index~ : Int32,
+    width_twips~ : Int32,
+    id_start~ : UInt64,
+  )
+  DeleteTableCol(table_id~ : @base.NodeId, col_index~ : Int32)
+  AddComment(
+    paragraph_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_offset~ : Int32,
+    author~ : String,
+    text~ : String,
+    date~ : String,
+    id_floor~ : UInt64,
+  )
+  DeleteComment(comment_id~ : String, known_comment_exists~ : Bool)
+  AddBookmark(
+    paragraph_id~ : @base.NodeId,
+    start_offset~ : Int32,
+    end_offset~ : Int32,
+    name~ : String,
+    id_floor~ : UInt64,
+  )
+  AcceptRevision(rev_id~ : String)
+  RejectRevision(rev_id~ : String)
+  Batch(
+    ops~ : ReadOnlyArray[DocxBatchOp],
+    node_id_start~ : UInt64,
+    comment_seq_start~ : UInt64,
+    bookmark_seq_start~ : UInt64,
+  )
+}
+
+///|
+/// Monotonic non-undoable ID allocator held by `DocumentSession` (G01).
+priv struct IdAlloc {
+  next_node_id : Ref[UInt64]
+  next_comment_seq : Ref[UInt64]
+  next_bookmark_seq : Ref[UInt64]
 }
 
 ///|
@@ -31,6 +97,46 @@ pub(all) enum DocumentChange {
 struct DocumentSession {
   tx : @transaction.DomainSession[@model.DocumentState, DocumentChange]
   mut last_changed_ids : ReadOnlyArray[@base.NodeId]
+  mut next_node_id : UInt64
+  mut next_comment_seq : UInt64
+  mut next_bookmark_seq : UInt64
+}
+
+///|
+fn compute_initial_next_node_id(paragraphs : Array[@model.Paragraph]) -> UInt64 {
+  let mut max_id = 0UL
+  for p in paragraphs {
+    let key = p.id.value()
+    if key > max_id && key < 0x8000000000000000UL {
+      max_id = key
+    }
+  }
+  max_id + 1UL
+}
+
+///|
+fn DocumentSession::clone_id_alloc(self : DocumentSession) -> IdAlloc {
+  {
+    next_node_id: Ref(self.next_node_id),
+    next_comment_seq: Ref(self.next_comment_seq),
+    next_bookmark_seq: Ref(self.next_bookmark_seq),
+  }
+}
+
+///|
+fn DocumentSession::commit_id_alloc(
+  self : DocumentSession,
+  alloc : IdAlloc,
+) -> Unit {
+  if alloc.next_node_id.val > self.next_node_id {
+    self.next_node_id = alloc.next_node_id.val
+  }
+  if alloc.next_comment_seq.val > self.next_comment_seq {
+    self.next_comment_seq = alloc.next_comment_seq.val
+  }
+  if alloc.next_bookmark_seq.val > self.next_bookmark_seq {
+    self.next_bookmark_seq = alloc.next_bookmark_seq.val
+  }
 }
 
 ///|
@@ -44,6 +150,10 @@ pub fn DocumentSession::new(
   protection~ : @model.ProtectionState = @model.ProtectionState::none(),
   extensions~ : @model.ExtensionSummary = @model.ExtensionSummary::empty(),
   layout_snapshot~ : @model.DocLayoutSnapshot? = None,
+  tables~ : ReadOnlyArray[@model.TableModel] = ReadOnlyArray::from_array([]),
+  revisions~ : ReadOnlyArray[@model.RevisionModel] = ReadOnlyArray::from_array([]),
+  next_comment_seq~ : UInt64 = 1UL,
+  next_bookmark_seq~ : UInt64 = 1UL,
 ) -> DocumentSession raise @base.CoreError {
   let state = @model.DocumentState::new(
     paragraphs~,
@@ -52,6 +162,8 @@ pub fn DocumentSession::new(
     extensions~,
     content_rev=@base.ContentRevision::new(0UL),
     layout_snapshot~,
+    tables~,
+    revisions~,
   )
   let initial_state_digest = compute_initial_state_digest(state)
   let tx : @transaction.DomainSession[@model.DocumentState, DocumentChange] = @transaction.DomainSession::new(
@@ -60,7 +172,13 @@ pub fn DocumentSession::new(
     initial_state=state,
     initial_state_digest~,
   )
-  { tx, last_changed_ids: ReadOnlyArray::from_array([]), }
+  {
+    tx,
+    last_changed_ids: ReadOnlyArray::from_array([]),
+    next_node_id: compute_initial_next_node_id(paragraphs),
+    next_comment_seq,
+    next_bookmark_seq,
+  }
 }
 
 ///|

@@ -5,7 +5,7 @@ interface ArtifactDef {
   id: string;
   moonPackage: string;
   wasmFile: string;
-  kind: "headless" | "view" | "embedded";
+  kind: "headless" | "view" | "embedded" | "output";
   format: "docx" | "xlsx" | "pptx" | "pdf";
   exportPrefix: string;
 }
@@ -81,7 +81,12 @@ function loadSchema(): SdkSchema {
       throw new Error(`artifacts[${i}] must be an object`);
     }
     const kind = assertString(item["kind"], `artifacts[${i}].kind`);
-    if (kind !== "headless" && kind !== "view" && kind !== "embedded") {
+    if (
+      kind !== "headless" &&
+      kind !== "view" &&
+      kind !== "embedded" &&
+      kind !== "output"
+    ) {
       throw new Error(`Invalid artifact kind: ${kind}`);
     }
     const format = assertString(item["format"], `artifacts[${i}].format`);
@@ -231,7 +236,7 @@ function renderTypeScript(schema: SdkSchema): string {
     "  readonly id: ArtifactId;",
     "  readonly moonPackage: string;",
     "  readonly wasmFile: string;",
-    '  readonly kind: "headless" | "view" | "embedded";',
+    '  readonly kind: "headless" | "view" | "embedded" | "output";',
     '  readonly format: "docx" | "xlsx" | "pptx" | "pdf";',
     "  readonly exportPrefix: string;",
     "}",

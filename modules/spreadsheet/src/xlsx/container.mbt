@@ -28,6 +28,9 @@ struct XlsxContainer {
   mut derived_deps : @store.DerivedDependencyIndex?
   parsed_sheets : Map[String, ParsedWorksheet]
   drawing_anchor_cache : Map[(String, UInt64), Array[DrawingAnchorSnapshot]]
+  copied_templates : Map[String, CopiedSheetTemplate]
+  initial_sheet_parts : Map[Int32, String]
+  initial_max_sheet_id : Int32
 }
 
 ///|
@@ -36,6 +39,31 @@ pub fn XlsxContainer::open_package(
   opc : @opc.OpcPackage,
 ) -> XlsxContainer raise @base.CoreError {
   let index = parse_workbook_index(opc)
+  let initial_sheet_parts : Map[Int32, String] = Map([])
+  let mut initial_max_sheet_id = 0
+  for sh in index.sheets {
+    initial_sheet_parts[sh.sheet_id] = sh.part_path
+    if sh.sheet_id > initial_max_sheet_id {
+      initial_max_sheet_id = sh.sheet_id
+    }
+  }
+  let wb_doc = opc.read_xml(index.workbook_path)
+  let supported = supported_ooxml_uris()
+  if find_effective_child(wb_doc, wb_doc.root().id, "sheets", supported)
+    is Some(sheets_id) {
+    for cid in @xml.effective_children(wb_doc, sheets_id, supported) {
+      let snode = wb_doc.node(cid).unwrap()
+      if snode.canonical_namespace_uri() == SPREADSHEETML_NS &&
+        snode.local_name == "sheet" {
+        if snode.attribute("sheetId") is Some(sid_raw) {
+          let sid = parse_non_negative_int(sid_raw, "sheetId")
+          if sid > initial_max_sheet_id {
+            initial_max_sheet_id = sid
+          }
+        }
+      }
+    }
+  }
   let initial_state = @store.WorkbookState::new(
     sheets=index.sheets,
     has_shared_strings_part=index.shared_strings_path is Some(_),
@@ -54,6 +82,9 @@ pub fn XlsxContainer::open_package(
     derived_deps: None,
     parsed_sheets: Map([]),
     drawing_anchor_cache: Map([]),
+    copied_templates: Map([]),
+    initial_sheet_parts,
+    initial_max_sheet_id,
   }
 }
 
@@ -335,7 +366,15 @@ pub fn XlsxContainer::save(
   state : @store.WorkbookState,
   cancel? : @base.CancellationToken,
 ) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError {
-  let dirty_sheets : Array[(@store.SheetState, Array[@store.CellRecord])] = []
+  let dirty_sheets : Array[
+    (
+      @store.SheetState,
+      @xml.XmlDocument,
+      @store.SheetState,
+      Bool,
+      Array[@store.CellRecord],
+    ),
+  ] = []
   let planned_new_strings : Array[String] = []
   let planned_index : Map[String, Int32] = Map([])
   let mut base_sst_len = 0
@@ -344,9 +383,11 @@ pub fn XlsxContainer::save(
   for sheet_idx in 0..<state.sheet_count() {
     let sheet = state.sheet_at(sheet_idx)
     let parsed_opt = self.parsed_sheets.get(sheet.part_path)
-    match parsed_opt {
+    let (sheet_doc, base_sheet, is_new_part) = match parsed_opt {
       None =>
-        if !sheet.dirty {
+        if !self.initial_sheet_parts.contains(sheet.sheet_id) {
+          self.prepare_sheet_xml_for_save(sheet)
+        } else if !sheet.dirty {
           continue
         } else {
           raise @base.InvalidTarget(
@@ -356,15 +397,20 @@ pub fn XlsxContainer::save(
       Some(parsed) =>
         if !sheet.dirty && sheet.merge_ranges() == parsed.sheet.merge_ranges() {
           continue
+        } else {
+          (parsed.doc, parsed.sheet, false)
         }
     }
-    let parsed = parsed_opt.unwrap()
     let live_dirty : Array[@store.CellRecord] = []
-    if sheet.has_structural_change() {
+    if is_new_part {
+      for rec in build_full_sheet_dirty_records(base_sheet, sheet) {
+        live_dirty.push(rec)
+      }
+    } else if sheet.has_structural_change() {
       let live_dirty_map : Map[@store.CellCoord, @store.CellRecord] = Map([])
       let min_row_opt = sheet.min_structural_row()
       let min_col_opt = sheet.min_structural_col()
-      parsed.sheet.each_cell((coord, _) => {
+      base_sheet.each_cell((coord, _) => {
         if in_structural_region(coord, min_row_opt, min_col_opt) {
           let now_absent = match sheet.cell(coord) {
             None => true
@@ -385,7 +431,7 @@ pub fn XlsxContainer::save(
         for_each_structural_region(grid, min_row_opt, min_col_opt, cell => {
           let rec = cell.record
           let coord = rec.coord
-          let unchanged = match parsed.sheet.cell(coord) {
+          let unchanged = match base_sheet.cell(coord) {
             Some(b) =>
               b.value == rec.value &&
               b.style_index == rec.style_index &&
@@ -459,32 +505,43 @@ pub fn XlsxContainer::save(
         }
       }
     }
-    dirty_sheets.push((sheet, live_dirty))
+    dirty_sheets.push((sheet, sheet_doc, base_sheet, is_new_part, live_dirty))
   }
   let updates : Array[@opc.PartUpdate] = []
   let mut sst_ref_delta = 0
   for item in dirty_sheets {
-    let (sheet, live_dirty) = item
+    let (sheet, sheet_doc, base_sheet, is_new_part, live_dirty) = item
     verify_sheet_save_bounds(sheet, None)
-    let parsed = self.parsed_sheets.get(sheet.part_path).unwrap()
     let sheet_bytes = serialize_worksheet_surgical(
-      parsed.doc,
+      sheet_doc,
       sheet,
       live_dirty,
       planned_index,
-      base_merge_ranges=parsed.sheet.merge_ranges(),
+      base_merge_ranges=base_sheet.merge_ranges(),
     )
+    let ct : String? = if is_new_part {
+      Some(WORKSHEET_CONTENT_TYPE)
+    } else {
+      None
+    }
     updates.push(
       @opc.PartUpdate::SetPart(
         name=sheet.part_path,
         bytes=sheet_bytes,
-        content_type=None,
+        content_type=ct,
       ),
     )
+    let init_sst_opt = self.parsed_sheets
+      .get(sheet.part_path)
+      .map(p => p.initial_sst_indices)
     for rec in live_dirty {
-      let had_sst = match parsed.initial_sst_indices.get(rec.coord) {
-        Some(Some(_)) => true
-        _ => false
+      let had_sst = match init_sst_opt {
+        Some(m) =>
+          match m.get(rec.coord) {
+            Some(Some(_)) => true
+            _ => false
+          }
+        None => false
       }
       let has_sst = resolved_sst_index(rec, planned_index) is Some(_)
       if !had_sst && has_sst {
@@ -534,6 +591,9 @@ pub fn XlsxContainer::save(
       ),
     )
   }
+  let supported = supported_ooxml_uris()
+  self.collect_workbook_topology_updates(state, supported, None, updates)
+  self.patch_chart_sheet_refs(state, supported, updates, Map([]))
   for drawing_update in self.collect_drawing_anchor_updates(state) {
     updates.push(drawing_update)
   }

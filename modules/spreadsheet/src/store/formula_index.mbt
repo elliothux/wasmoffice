@@ -856,58 +856,18 @@ pub fn SheetState::with_name(self : SheetState, name : String) -> SheetState {
 
 ///|
 /// Update explicit cross-sheet formula references on this worksheet from `old_name`
-/// to `new_name`, keeping `formula_index` and formula metadata synchronized.
+/// to `new_name`, keeping `expr`, `formula_index`, dirty flags, and metadata synchronized.
 pub fn SheetState::with_target_sheet_renamed(
   self : SheetState,
   old_name : String,
   new_name : String,
 ) -> SheetState {
-  let cur_index = self.formula_index()
-  if !cur_index.references_sheet(old_name) {
-    return self
-  }
-  let owners = cur_index.owners_for_sheet(old_name)
-  let next_index = cur_index.with_sheet_renamed(old_name, new_name)
-  if self.structural_grid is Some(g) {
-    let mut next_g = g
-    for coord in owners {
-      if next_g.get_cell(coord.row, coord.col) is Some(rec) &&
-        rec.formula is Some(fc) {
-        let next_fc = fc.with_renamed_sheet(old_name, new_name)
-        let next_rec = CellRecord::{ ..rec, formula: Some(next_fc), }
-        let (g2, _) = next_g.set_cell(coord.row, coord.col, next_rec)
-        next_g = g2
-      }
-    }
-    return SheetState::{
-      ..self,
-      local_formula_index: Some(next_index),
-      structural_grid: Some(next_g),
-    }
-  }
-  let mut next_edited = self.edited_cells
-  let mut next_overrides = self.formula_overrides
-  for coord in owners {
-    if self.cell(coord) is Some(rec) && rec.formula is Some(fc) {
-      let next_fc = fc.with_renamed_sheet(old_name, new_name)
-      next_edited = next_edited.insert(coord, CellRecord::{
-        ..rec,
-        formula: Some(next_fc),
-      })
-      next_overrides = next_overrides.insert(coord, Some(next_fc))
-    }
-  }
-  SheetState::{
-    ..self,
-    edited_cells: next_edited,
-    formula_overrides: next_overrides,
-    local_formula_index: Some(next_index),
-  }
+  rewrite_target_sheet_on_sheet(self, old_name, Some(new_name))
 }
 
 ///|
 /// Purely return a copy of this workbook state with worksheet `index` renamed to `new_name`,
-/// updating reverse formula dependency indexes and derived dependencies transactionally.
+/// updating reverse formula dependency indexes, formula expressions, and derived dependencies.
 pub fn WorkbookState::with_sheet_renamed(
   self : WorkbookState,
   index : Int32,
@@ -916,9 +876,7 @@ pub fn WorkbookState::with_sheet_renamed(
   guard index >= 0 && index < self.sheet_count else {
     raise @base.OutOfBounds(index~, len=self.sheet_count)
   }
-  guard !new_name.trim().is_empty() else {
-    raise @base.InvalidTarget(reason="worksheet name must not be empty")
-  }
+  validate_sheet_name(new_name)
   let target = self.sheet_at(index)
   let old_name = target.name
   if old_name == new_name {
@@ -963,6 +921,10 @@ pub fn WorkbookState::with_sheet_renamed(
     has_shared_strings_part: self.has_shared_strings_part,
     workbook_protected: self.workbook_protected,
     signed: self.signed,
+    sheet_ref_log: append_sheet_ref_event(
+      self.sheet_ref_log,
+      SheetRefEvent::Rename(from=old_name, to=new_name),
+    ),
   }
 }
 

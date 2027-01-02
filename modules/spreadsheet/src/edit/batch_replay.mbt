@@ -332,6 +332,46 @@ fn compute_workbook_change_digest(change : WorkbookChange) -> UInt64 {
       h.write_int(count)
       h.write_int(to)
     }
+    AddSheet(name~, sheet_id~, node_id~, part_path~) => {
+      h.write_int(13)
+      h.write_string(name)
+      h.write_int(sheet_id)
+      h.write_u64(node_id.value())
+      h.write_string(part_path)
+    }
+    RenameSheet(old_name~, new_name~) => {
+      h.write_int(14)
+      h.write_string(old_name)
+      h.write_string(new_name)
+    }
+    CopySheet(src_name~, new_name~, sheet_id~, node_id~, part_path~) => {
+      h.write_int(15)
+      h.write_string(src_name)
+      h.write_string(new_name)
+      h.write_int(sheet_id)
+      h.write_u64(node_id.value())
+      h.write_string(part_path)
+    }
+    DeleteSheet(name~) => {
+      h.write_int(16)
+      h.write_string(name)
+    }
+    MoveSheet(from_index~, to_index~) => {
+      h.write_int(17)
+      h.write_int(from_index)
+      h.write_int(to_index)
+    }
+    CopyRange(src_sheet~, src_range~, dst_sheet~, dst_top_left~) => {
+      h.write_int(18)
+      h.write_string(src_sheet)
+      h.write_int(src_range.start.row)
+      h.write_int(src_range.start.col)
+      h.write_int(src_range.end.row)
+      h.write_int(src_range.end.col)
+      h.write_string(dst_sheet)
+      h.write_int(dst_top_left.row)
+      h.write_int(dst_top_left.col)
+    }
     Batch(sheet_name~, ops~) => {
       h.write_int(12)
       h.write_string(sheet_name)
@@ -365,6 +405,9 @@ fn change_conflicts_cell(
 ) -> Bool {
   if is_structural_op(change.op) {
     return @store.eq_sheet_name(structural_op_sheet_name(change.op), sheet_name)
+  }
+  if is_sheet_or_range_op(change.op) {
+    return true
   }
   match change.op {
     Batch(sheet_name=op_sheet, ops~) => {

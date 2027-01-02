@@ -104,23 +104,102 @@ fn effective_col_width(
 }
 
 ///|
-fn table_cell_width(
+fn table_row_total_cols(row : TableRowDef) -> Int32 {
+  let mut total = 0
+  for cell in row.cells {
+    total += if cell.grid_span >= 1 { cell.grid_span } else { 1 }
+  }
+  if total > 0 {
+    total
+  } else {
+    1
+  }
+}
+
+///|
+fn table_cell_span_width(
   col_widths : ReadOnlyArray[Double],
-  col_idx : Int32,
-  cell_count : Int32,
+  start_col : Int32,
+  grid_span : Int32,
+  total_cols : Int32,
   avail_col_width : Double,
 ) -> Double {
-  if col_idx < col_widths.length() && col_widths[col_idx] > 0.0 {
-    col_widths[col_idx]
-  } else {
-    let count = if cell_count > 0 { cell_count } else { 1 }
-    let w = avail_col_width / count.to_double()
+  let span = if grid_span >= 1 { grid_span } else { 1 }
+  let fallback = {
+    let denom = if col_widths.length() > 0 {
+      col_widths.length()
+    } else if total_cols > 0 {
+      total_cols
+    } else {
+      1
+    }
+    let w = avail_col_width / denom.to_double()
     if w > 24.0 {
       w
     } else {
       24.0
     }
   }
+  let mut sum = 0.0
+  for c in start_col..<(start_col + span) {
+    if c >= 0 && c < col_widths.length() && col_widths[c] > 0.0 {
+      sum += col_widths[c]
+    } else {
+      sum += fallback
+    }
+  }
+  if sum > 24.0 {
+    sum
+  } else {
+    24.0
+  }
+}
+
+///|
+fn row_has_vmerge_continue_in_cols(
+  row : TableRowDef,
+  cols : Map[Int32, Bool],
+) -> Bool {
+  let mut g = 0
+  for cell in row.cells {
+    let span = if cell.grid_span >= 1 { cell.grid_span } else { 1 }
+    if cell.v_merge == MergeContinue {
+      for c in g..<(g + span) {
+        if cols.contains(c) {
+          return true
+        }
+      }
+    }
+    g += span
+  }
+  false
+}
+
+///|
+fn vmerge_group_end(
+  body_rows : ReadOnlyArray[TableRowDef],
+  start_row : Int32,
+) -> Int32 {
+  let active : Map[Int32, Bool] = Map([])
+  let mut g = 0
+  for cell in body_rows[start_row].cells {
+    let span = if cell.grid_span >= 1 { cell.grid_span } else { 1 }
+    if cell.v_merge == MergeRestart {
+      for c in g..<(g + span) {
+        active[c] = true
+      }
+    }
+    g += span
+  }
+  if active.is_empty() {
+    return start_row + 1
+  }
+  let mut end = start_row + 1
+  while end < body_rows.length() &&
+        row_has_vmerge_continue_in_cols(body_rows[end], active) {
+    end += 1
+  }
+  end
 }
 
 ///|
@@ -143,32 +222,40 @@ fn measure_table_row(
   let mut max_h = 0.0
   let cells : Array[(Double, CachedShape)] = []
   let cell_count = row.cells.length()
+  let total_cols = table_row_total_cols(row)
+  let mut col_cursor = 0
   let mut x_off = 0.0
   for ci in 0..<cell_count {
     let cell = row.cells[ci]
-    let cw = table_cell_width(col_widths, ci, cell_count, avail_col_width)
-    let inner_w = if cw - 2.0 * row_padding > 12.0 {
-      cw - 2.0 * row_padding
-    } else {
-      12.0
-    }
-    let (shaped, delta) = ctx.shape(
-      table_id,
-      2,
-      row.id,
-      ci.to_uint64(),
-      cell.text,
-      cell.style,
-      cell.revision,
-      inner_w,
-      0.0,
-      deps,
+    let span = if cell.grid_span >= 1 { cell.grid_span } else { 1 }
+    let cw = table_cell_span_width(
+      col_widths, col_cursor, span, total_cols, avail_col_width,
     )
-    reshaped += delta
-    if shaped.paragraph.total_height > max_h {
-      max_h = shaped.paragraph.total_height
+    if cell.v_merge != MergeContinue {
+      let inner_w = if cw - 2.0 * row_padding > 12.0 {
+        cw - 2.0 * row_padding
+      } else {
+        12.0
+      }
+      let (shaped, delta) = ctx.shape(
+        table_id,
+        2,
+        row.id,
+        ci.to_uint64(),
+        cell.text,
+        cell.style,
+        cell.revision,
+        inner_w,
+        0.0,
+        deps,
+      )
+      reshaped += delta
+      if shaped.paragraph.total_height > max_h {
+        max_h = shaped.paragraph.total_height
+      }
+      cells.push((x_off, shaped))
     }
-    cells.push((x_off, shaped))
+    col_cursor += span
     x_off += cw
   }
   ({ height: max_h + 2.0 * row_padding, cells, }, reshaped)
@@ -654,8 +741,32 @@ fn build_single_page(
             reshaped += r
             measured
           }
-          if placed_rows > 0 && cur_y + sr.height > eff_bottom() + 1.0e-6 {
-            break
+          if placed_rows > 0 {
+            let group_end = vmerge_group_end(body_rows, row_idx)
+            if group_end > row_idx + 1 {
+              let mut group_h = sr.height
+              for gri in (row_idx + 1)..<group_end {
+                let (gm, gr) = measure_table_row(
+                  ctx,
+                  id,
+                  body_rows[gri],
+                  col_widths,
+                  row_padding,
+                  col_w,
+                  deps,
+                )
+                reshaped += gr
+                group_h += gm.height
+              }
+              let fresh_avail = max_body_bottom_y - body_top_y - headers_h
+              if cur_y + group_h > eff_bottom() + 1.0e-6 &&
+                group_h <= fresh_avail + 1.0e-6 {
+                break
+              }
+            }
+            if cur_y + sr.height > eff_bottom() + 1.0e-6 {
+              break
+            }
           }
           place_table_row(body_lines, id, sr, cx, cur_y, row_padding, TableCell)
           cur_y += sr.height

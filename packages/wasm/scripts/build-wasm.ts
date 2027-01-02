@@ -7,7 +7,7 @@ interface ArtifactSchemaEntry {
   id: string;
   moonPackage: string;
   wasmFile: string;
-  kind: "headless" | "view" | "embedded";
+  kind: "headless" | "view" | "embedded" | "output";
   format: "docx" | "xlsx" | "pptx" | "pdf";
   exportPrefix: string;
 }
@@ -23,7 +23,7 @@ interface ManifestArtifact {
   file: string;
   bytes: number;
   sha256: string;
-  kind: "headless" | "view" | "embedded";
+  kind: "headless" | "view" | "embedded" | "output";
   format: "docx" | "xlsx" | "pptx" | "pdf";
   exportPrefix: string;
 }
@@ -69,7 +69,10 @@ function loadSchema(): SchemaFile {
       typeof id !== "string" ||
       typeof moonPackage !== "string" ||
       typeof wasmFile !== "string" ||
-      (kind !== "headless" && kind !== "view" && kind !== "embedded") ||
+      (kind !== "headless" &&
+        kind !== "view" &&
+        kind !== "embedded" &&
+        kind !== "output") ||
       (format !== "docx" &&
         format !== "xlsx" &&
         format !== "pptx" &&

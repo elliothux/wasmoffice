@@ -20,6 +20,8 @@ pub(all) suberror PdfError {
   BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
   Cancelled(reason~ : String)
   ReplayMismatch(reason~ : String)
+  RedactionResidueDetected(reason~ : String)
+  IoError(reason~ : String)
   ClosedSession(reason~ : String)
 }
 
@@ -44,6 +46,8 @@ pub fn PdfError::message(self : PdfError) -> String {
       "budget exceeded (\{kind}): \{actual} > \{limit}"
     Cancelled(reason~) => "cancelled: \{reason}"
     ReplayMismatch(reason~) => "replay mismatch: \{reason}"
+    RedactionResidueDetected(reason~) => "redaction residue detected: \{reason}"
+    IoError(reason~) => "PDF I/O error: \{reason}"
     ClosedSession(reason~) => reason
   }
 }
@@ -69,7 +73,7 @@ pub fn core_error_to_pdf(err : @base.CoreError) -> PdfError {
     @base.ClosedSession(reason~) => ClosedSession(reason~)
     @base.VersionMismatch(expected~, actual~, ..) =>
       VersionMismatch(expected~, actual~)
-    @base.IoError(reason~) => InvalidTarget(reason~)
+    @base.IoError(reason~) => IoError(reason~)
   }
 }
 
@@ -100,6 +104,9 @@ pub fn pdf_error_to_core(err : PdfError) -> @base.CoreError {
         actual_rev=None,
       )
     ReplayMismatch(reason~) => @base.ReplayMismatch(reason~)
+    RedactionResidueDetected(reason~) =>
+      @base.CorruptFormat(part="pdf-redaction", reason~)
+    IoError(reason~) => @base.IoError(reason~)
     UnsupportedConstruct(reason~) => @base.UnsupportedConstruct(reason~)
     UnsupportedFilter(name~) =>
       @base.UnsupportedConstruct(

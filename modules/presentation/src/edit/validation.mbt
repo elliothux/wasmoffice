@@ -239,6 +239,18 @@ fn check_shape_not_mce_fallback(
 }
 
 ///|
+fn DigestHasher::write_picture_style(
+  self : DigestHasher,
+  style : @model.PictureStyle,
+) -> Unit {
+  self.write_int(style.crop_l)
+  self.write_int(style.crop_t)
+  self.write_int(style.crop_r)
+  self.write_int(style.crop_b)
+  self.write_int(style.opacity_pct)
+}
+
+///|
 fn DigestHasher::write_opt_string(self : DigestHasher, s : String?) -> Unit {
   match s {
     Some(v) => {

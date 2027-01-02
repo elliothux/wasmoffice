@@ -32,6 +32,18 @@ const SLIDE_REL : String = "http://schemas.openxmlformats.org/officeDocument/200
 const SLIDE_LAYOUT_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"
 
 ///|
+const SLIDE_MASTER_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster"
+
+///|
+const CHART_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
+
+///|
+const NOTES_SLIDE_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide"
+
+///|
+const COMMENTS_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+
+///|
 const THEME_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme"
 
 ///|
@@ -51,6 +63,21 @@ const PACKAGE_REL : String = "http://schemas.openxmlformats.org/officeDocument/2
 
 ///|
 const OLE_OBJECT_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject"
+
+///|
+const RELS_NS : String = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+///|
+const SLIDE_CONTENT_TYPE : String = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+
+///|
+const CHART_CONTENT_TYPE : String = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
+
+///|
+const XLSX_CONTENT_TYPE : String = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+///|
+const XML_HEADER : String = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
 
 ///|
 fn supported_pptx_namespaces() -> Array[String] {

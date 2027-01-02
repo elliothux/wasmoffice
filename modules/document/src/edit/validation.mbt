@@ -452,6 +452,8 @@ fn update_runs_for_replace(
               rpr_node_id=r.rpr_node_id,
               container_xml_id=r.container_xml_id,
               modified=true,
+              format=r.format,
+              format_dirty=r.format_dirty,
             ),
           )
         } else if i > chosen {
@@ -464,6 +466,8 @@ fn update_runs_for_replace(
               rpr_node_id=r.rpr_node_id,
               container_xml_id=r.container_xml_id,
               modified=r.modified,
+              format=r.format,
+              format_dirty=r.format_dirty,
             ),
           )
         } else {
@@ -499,6 +503,8 @@ fn update_runs_for_replace(
             rpr_node_id=r.rpr_node_id,
             container_xml_id=r.container_xml_id,
             modified=r.modified,
+            format=r.format,
+            format_dirty=r.format_dirty,
           ),
         )
       } else {
@@ -526,6 +532,8 @@ fn update_runs_for_replace(
           rpr_node_id=r.rpr_node_id,
           container_xml_id=r.container_xml_id,
           modified=r.modified,
+          format=r.format,
+          format_dirty=r.format_dirty,
         ),
       )
     } else if !r.is_editable() {
@@ -554,6 +562,8 @@ fn update_runs_for_replace(
           rpr_node_id=r.rpr_node_id,
           container_xml_id=r.container_xml_id,
           modified=true,
+          format=r.format,
+          format_dirty=r.format_dirty,
         ),
       )
       cursor = start + new_text.length() + suffix.length()
@@ -573,6 +583,8 @@ fn update_runs_for_replace(
           rpr_node_id=r.rpr_node_id,
           container_xml_id=r.container_xml_id,
           modified=true,
+          format=r.format,
+          format_dirty=r.format_dirty,
         ),
       )
       cursor = cursor + suffix.length()
@@ -774,6 +786,7 @@ fn span_kind_tag(kind : @model.ProtectedSpanKind) -> Int32 {
     @model.Drawing => 8
     @model.AlternateContent => 9
     @model.Revision => 10
+    @model.PermissionRange => 13
     @model.InlineObject => 11
     @model.UnknownExtension => 12
   }

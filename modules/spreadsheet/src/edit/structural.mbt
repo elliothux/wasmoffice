@@ -203,20 +203,49 @@ fn apply_structural_edit_detailed(
   check_structural_capacity(target_sheet, op)
   let empty_deleted : ReadOnlyArray[@store.CellRecord] = ReadOnlyArray::from_array([],
   )
-  let (next_sheet, deleted_cells) = match op {
+  let (next_sheet, deleted_cells, axis_op) = match op {
     InsertRows(at~, count~, ..) =>
-      (target_sheet.with_insert_rows(at, count), empty_deleted)
-    DeleteRows(at~, count~, ..) => target_sheet.with_delete_rows(at, count)
+      (
+        target_sheet.with_insert_rows(at, count),
+        empty_deleted,
+        @store.SheetAxisOp::InsertRows(at~, count~),
+      )
+    DeleteRows(at~, count~, ..) => {
+      let (sh, del) = target_sheet.with_delete_rows(at, count)
+      (sh, del, @store.SheetAxisOp::DeleteRows(at~, count~))
+    }
     MoveRows(from~, count~, to~, ..) =>
-      (target_sheet.with_move_rows(from, count, to), empty_deleted)
+      (
+        target_sheet.with_move_rows(from, count, to),
+        empty_deleted,
+        @store.SheetAxisOp::MoveRows(from~, count~, to~),
+      )
     InsertCols(at~, count~, ..) =>
-      (target_sheet.with_insert_cols(at, count), empty_deleted)
-    DeleteCols(at~, count~, ..) => target_sheet.with_delete_cols(at, count)
+      (
+        target_sheet.with_insert_cols(at, count),
+        empty_deleted,
+        @store.SheetAxisOp::InsertCols(at~, count~),
+      )
+    DeleteCols(at~, count~, ..) => {
+      let (sh, del) = target_sheet.with_delete_cols(at, count)
+      (sh, del, @store.SheetAxisOp::DeleteCols(at~, count~))
+    }
     MoveCols(from~, count~, to~, ..) =>
-      (target_sheet.with_move_cols(from, count, to), empty_deleted)
-    _ => (target_sheet, empty_deleted)
+      (
+        target_sheet.with_move_cols(from, count, to),
+        empty_deleted,
+        @store.SheetAxisOp::MoveCols(from~, count~, to~),
+      )
+    _ =>
+      (
+        target_sheet,
+        empty_deleted,
+        @store.SheetAxisOp::InsertRows(at=1, count=0),
+      )
   }
-  let next_state = state.with_sheet_at(sheet_idx, next_sheet)
+  let next_state = state
+    .with_sheet_at(sheet_idx, next_sheet)
+    .with_sheet_axis_event(target_sheet.name, axis_op)
   EditCommitDetail::{
     next_state,
     sheet_index: sheet_idx,

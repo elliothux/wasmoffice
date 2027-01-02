@@ -279,11 +279,37 @@ test "R4 P0-02C: row and col attribute allowlist respects affected axis and coor
 }
 
 ///|
-test "R4 P0-02D: definedNames targeting edited sheet rejected; scalar and other-sheet names allowed" {
+test "R4 P0-02D: computable definedNames migrate on insert_rows; dynamic names rejected; scalar/other-sheet allowed" {
   let sheet1 = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\"><v>10</v></c></row></sheetData></worksheet>"
-  let bad_zip = make_r4_xlsx(
+  let migrate_zip = make_r4_xlsx(
     sheet1,
     defined_names_xml="<definedNames><definedName name=\"Target\">Data!$A$2</definedName></definedNames>",
+  )
+  let sm = XlsxSession::open_bytes(
+    migrate_zip,
+    calc_mode=@formula.CalcMode::Automatic,
+  )
+  sm.insert_rows("Data", 1, 1)
+  let saved_m = sm
+    .prepare_save(target=@common.SaveTarget::Primary("primary"))
+    .output_bytes()
+  let wb_xml_m = p58_8b_zip_text(saved_m, "xl/workbook.xml")
+  assert_true(
+    wb_xml_m.contains("<definedName name=\"Target\">Data!$A$3</definedName>"),
+  )
+  assert_true(sm.undo())
+  let saved_u = sm
+    .prepare_save(target=@common.SaveTarget::Primary("primary"))
+    .output_bytes()
+  let wb_xml_u = p58_8b_zip_text(saved_u, "xl/workbook.xml")
+  assert_true(
+    wb_xml_u.contains("<definedName name=\"Target\">Data!$A$2</definedName>"),
+  )
+  sm.close()
+
+  let bad_zip = make_r4_xlsx(
+    sheet1,
+    defined_names_xml="<definedNames><definedName name=\"DynTarget\">OFFSET(Data!$A$2,1,0)</definedName></definedNames>",
   )
   let sp = XlsxSession::open_bytes(bad_zip)
   assert_true(is_policy_reject_err(() => sp.insert_rows("Data", 1, 1)))
@@ -443,11 +469,25 @@ test "R4 SR-R4-1: localSheetId resolves against raw workbook sheets including le
     ("xl/worksheets/sheet1.xml", @utf8.encode(sheet1)),
   ])
   let sp = XlsxSession::open_bytes(zip)
-  assert_true(is_policy_reject_err(() => sp.insert_rows("Data", 1, 1)))
-  assert_true(!sp.is_dirty())
+  sp.insert_rows("Data", 1, 1)
+  let saved_p = sp
+    .prepare_save(target=@common.SaveTarget::Primary("primary"))
+    .output_bytes()
+  assert_true(
+    p58_8b_zip_text(saved_p, "xl/workbook.xml").contains(
+      "<definedName name=\"LocalOnData\" localSheetId=\"1\">$A$2</definedName>",
+    ),
+  )
   sp.close()
   let sc = XlsxSession::open_bytes(zip, calc_mode=@formula.CalcMode::Automatic)
-  assert_true(is_policy_reject_err(() => sc.insert_rows("Data", 1, 1)))
-  assert_true(!sc.is_dirty())
+  sc.insert_rows("Data", 1, 1)
+  let saved_c = sc
+    .prepare_save(target=@common.SaveTarget::Primary("primary"))
+    .output_bytes()
+  assert_true(
+    p58_8b_zip_text(saved_c, "xl/workbook.xml").contains(
+      "<definedName name=\"LocalOnData\" localSheetId=\"1\">$A$2</definedName>",
+    ),
+  )
   sc.close()
 }

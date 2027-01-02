@@ -104,6 +104,8 @@ pub(all) enum Expr {
   CellRef(sheet~ : String?, coord~ : RefCoord)
   RangeRef(sheet~ : String?, start~ : RefCoord, end~ : RefCoord)
   SpillRef(sheet~ : String?, anchor~ : RefCoord)
+  StructuredRef(table~ : String, specifier~ : String?, column~ : String?)
+  NameRef(String)
   RefUnion(Array[Expr])
   Unary(op~ : UnaryOp, expr~ : Expr)
   Binary(op~ : BinaryOp, left~ : Expr, right~ : Expr)
@@ -282,6 +284,9 @@ fn Expr::render_prec(
         format_sheet_prefix(sheet) + a + "#"
       }
     }
+    StructuredRef(table~, specifier~, column~) =>
+      format_structured_ref(table, specifier, column)
+    NameRef(name) => name
     RefUnion(items) => {
       let out = StringBuilder()
       out.write_char('(')

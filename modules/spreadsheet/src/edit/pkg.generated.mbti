@@ -31,6 +31,12 @@ pub(all) enum CellEditOp {
   InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  AddSheet(name~ : String, sheet_id~ : Int32, node_id~ : @base.NodeId, part_path~ : String)
+  RenameSheet(old_name~ : String, new_name~ : String)
+  CopySheet(src_name~ : String, new_name~ : String, sheet_id~ : Int32, node_id~ : @base.NodeId, part_path~ : String)
+  DeleteSheet(name~ : String)
+  MoveSheet(from_index~ : Int32, to_index~ : Int32)
+  CopyRange(src_sheet~ : String, src_range~ : @store.MergeRange, dst_sheet~ : String, dst_top_left~ : @store.CellCoord)
   Batch(sheet_name~ : String, ops~ : ReadOnlyArray[(@store.CellCoord, XlsxBatchOp)])
 }
 
@@ -43,6 +49,7 @@ pub struct WorkbookChange {
 }
 
 type WorkbookSession
+pub fn WorkbookSession::add_sheet(Self, name~ : String, sheet_id~ : Int32, node_id~ : @base.NodeId, part_path~ : String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::apply_atomic_batch(Self, sheet_name~ : String, ReadOnlyArray[(@store.CellCoord, XlsxBatchOp)], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @transaction.StateIdentity raise @base.CoreError
 pub fn WorkbookSession::apply_candidate_cell_edit(Self, expected_base~ : @transaction.StateIdentity, sheet_name~ : String, coord~ : @store.CellCoord, XlsxBatchOp, expected_base_version? : @base.VersionId, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> (@transaction.StateIdentity, Bool) raise @base.CoreError
 pub fn WorkbookSession::apply_edit(Self, CellEditOp, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
@@ -50,9 +57,13 @@ pub fn WorkbookSession::can_redo(Self) -> Bool
 pub fn WorkbookSession::can_undo(Self) -> Bool
 pub fn WorkbookSession::clear_cell(Self, String, @store.CellCoord, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::close(Self) -> Unit
+pub fn WorkbookSession::compact_storage(Self) -> @store.CompactionStats raise @base.CoreError
 pub fn WorkbookSession::content_revision(Self) -> @base.ContentRevision raise @base.CoreError
+pub fn WorkbookSession::copy_range(Self, src_sheet~ : String, src_range~ : @store.MergeRange, dst_sheet~ : String, dst_top_left~ : @store.CellCoord, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::copy_sheet(Self, src_name~ : String, new_name~ : String, sheet_id~ : Int32, node_id~ : @base.NodeId, part_path~ : String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::delete_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::delete_rows(Self, String, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::delete_sheet(Self, name~ : String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::export_tx_log(Self) -> @transaction.DomainTxLog[WorkbookChange] raise @base.CoreError
 pub fn WorkbookSession::hydrate_derived_deps(Self, @store.DerivedDependencyIndex) -> Unit raise @base.CoreError
 pub fn WorkbookSession::hydrate_loaded_shared_strings(Self, ReadOnlyArray[@store.SharedStringEntry]) -> Unit raise @base.CoreError
@@ -64,9 +75,11 @@ pub fn WorkbookSession::last_guard_checked_formulas(Self) -> Int32
 pub fn WorkbookSession::last_guard_index_candidates(Self) -> Int32
 pub fn WorkbookSession::move_cols(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::move_rows(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
+pub fn WorkbookSession::move_sheet(Self, from_index~ : Int32, to_index~ : Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, initial_state~ : @store.WorkbookState) -> Self raise @base.CoreError
 pub fn WorkbookSession::redo(Self) -> @store.WorkbookState? raise @base.CoreError
 pub fn WorkbookSession::redo_with_change(Self) -> (@store.WorkbookState, WorkbookChange)? raise @base.CoreError
+pub fn WorkbookSession::rename_sheet(Self, old_name~ : String, new_name~ : String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::replay_and_verify(@store.WorkbookState, @transaction.StateIdentity, @transaction.DomainTxLog[WorkbookChange], expected_head_id? : @transaction.StateIdentity, permissions? : @base.PermissionSet, allow_derived_edit? : Bool) -> (@store.WorkbookState, @transaction.StateIdentity) raise @base.CoreError
 pub fn WorkbookSession::set_cell_bool(Self, String, @store.CellCoord, Bool, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken, allow_derived_edit? : Bool) -> @store.WorkbookState raise @base.CoreError
 pub fn WorkbookSession::set_cell_formula(Self, String, @store.CellCoord, String, cached_value? : @store.CellValue, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @store.WorkbookState raise @base.CoreError

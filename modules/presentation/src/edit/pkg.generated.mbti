@@ -36,10 +36,18 @@ pub(all) enum PresentationChange {
   SetThemeColor(slot~ : String, r~ : Byte, g~ : Byte, b~ : Byte)
   DeleteShape(slide_id~ : @base.NodeId, shape_id~ : UInt32, other_media_ref_count~ : Int32?)
   CommitEmbeddedChartUpdates(targets~ : ReadOnlyArray[EmbeddedChartTargetUpdate], embedded_xlsx_part~ : String, embedded_xlsx_bytes~ : Bytes)
+  AddSlide(insert_at~ : Int32, new_slot~ : @model.SlideSlot, part_overrides~ : ReadOnlyArray[(String, Bytes)], content_types~ : ReadOnlyArray[(String, String)])
+  DuplicateSlide(source_slide_id~ : @base.NodeId, insert_at~ : Int32, new_slot~ : @model.SlideSlot, part_overrides~ : ReadOnlyArray[(String, Bytes)], content_types~ : ReadOnlyArray[(String, String)])
+  MoveSlide(slide_id~ : @base.NodeId, to_index~ : Int32)
+  DeleteSlide(slide_id~ : @base.NodeId, deleted_parts~ : ReadOnlyArray[String], media_external_refs~ : ReadOnlyArray[(String, Int32)])
+  SetShapeBounds(slide_id~ : @base.NodeId, shape_id~ : UInt32, x_emu~ : Int64, y_emu~ : Int64, cx_emu~ : Int64, cy_emu~ : Int64)
+  SetPictureStyle(slide_id~ : @base.NodeId, shape_id~ : UInt32, style~ : @model.PictureStyle)
+  SetTableCellText(slide_id~ : @base.NodeId, shape_id~ : UInt32, row_index~ : Int32, col_index~ : Int32, paragraphs~ : ReadOnlyArray[String])
   Batch(ops~ : ReadOnlyArray[PresentationBatchOp])
 }
 
 type PresentationSession
+pub fn PresentationSession::add_slide(Self, Int32, @model.SlideSlot, ReadOnlyArray[(String, Bytes)], ReadOnlyArray[(String, String)], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
 pub fn PresentationSession::apply_atomic_batch(Self, ReadOnlyArray[PresentationBatchOp], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @transaction.StateIdentity raise @base.CoreError
 pub fn PresentationSession::apply_candidate_shape_text(Self, expected_base~ : @transaction.StateIdentity, @base.NodeId, UInt32, ReadOnlyArray[String], expected_base_version? : @base.VersionId, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (@transaction.StateIdentity, Bool) raise @base.CoreError
 pub fn PresentationSession::baseline_identity(Self) -> @transaction.StateIdentity
@@ -49,10 +57,16 @@ pub fn PresentationSession::can_undo(Self) -> Bool
 pub fn PresentationSession::close(Self) -> Unit
 pub fn PresentationSession::commit_embedded_chart_updates(Self, ReadOnlyArray[EmbeddedChartTargetUpdate], String, Bytes, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
 pub fn PresentationSession::delete_shape(Self, @base.NodeId, UInt32, other_media_ref_count? : Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::delete_slide(Self, @base.NodeId, ReadOnlyArray[String], ReadOnlyArray[(String, Int32)], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::duplicate_slide(Self, @base.NodeId, Int32, @model.SlideSlot, ReadOnlyArray[(String, Bytes)], ReadOnlyArray[(String, String)], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::edit_picture_style(Self, @base.NodeId, UInt32, crop_l? : Int32?, crop_t? : Int32?, crop_r? : Int32?, crop_b? : Int32?, opacity_pct? : Int32?, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::edit_shape_bounds(Self, @base.NodeId, UInt32, Int64, Int64, Int64, Int64, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
+pub fn PresentationSession::edit_table_cell_text(Self, @base.NodeId, UInt32, Int32, Int32, ReadOnlyArray[String], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
 pub fn PresentationSession::export_tx_log(Self) -> @transaction.DomainTxLog[PresentationChange] raise @base.CoreError
 pub fn PresentationSession::hydrate_slide(Self, @base.NodeId, @model.SlideData, layout_part? : String?, master_part? : String?) -> Unit raise @base.CoreError
 pub fn PresentationSession::is_closed(Self) -> Bool
 pub fn PresentationSession::last_changed_slide_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn PresentationSession::move_slide(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
 pub fn PresentationSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, initial_state~ : @model.PresentationState) -> Self raise @base.CoreError
 pub fn PresentationSession::redo(Self) -> @model.PresentationState? raise @base.CoreError
 pub fn PresentationSession::replay_and_verify(@model.PresentationState, @transaction.StateIdentity, @transaction.DomainTxLog[PresentationChange], expected_head_id? : @transaction.StateIdentity, budget? : @base.Budget) -> (@model.PresentationState, @transaction.StateIdentity) raise @base.CoreError

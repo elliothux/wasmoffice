@@ -1,0 +1,5 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+}

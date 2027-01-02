@@ -68,6 +68,54 @@ pub const CMD_DOCX_PARAGRAPH_TEXT : String = "paragraph_text"
 pub const CMD_DOCX_REPLACE_PARAGRAPH_TEXT : String = "replace_paragraph_text"
 
 ///|
+pub const CMD_DOCX_REPLACE_CROSS_PARAGRAPH_TEXT : String = "replace_cross_paragraph_text"
+
+///|
+pub const CMD_DOCX_SET_PARAGRAPH_STYLE : String = "set_paragraph_style"
+
+///|
+pub const CMD_DOCX_SET_PARAGRAPH_LIST : String = "set_paragraph_list"
+
+///|
+pub const CMD_DOCX_SET_RUN_FORMAT : String = "set_run_format"
+
+///|
+pub const CMD_DOCX_TABLES : String = "tables"
+
+///|
+pub const CMD_DOCX_INSERT_TABLE_ROW : String = "insert_table_row"
+
+///|
+pub const CMD_DOCX_DELETE_TABLE_ROW : String = "delete_table_row"
+
+///|
+pub const CMD_DOCX_INSERT_TABLE_COL : String = "insert_table_col"
+
+///|
+pub const CMD_DOCX_DELETE_TABLE_COL : String = "delete_table_col"
+
+///|
+pub const CMD_DOCX_COMMENTS : String = "comments"
+
+///|
+pub const CMD_DOCX_ADD_COMMENT : String = "add_comment"
+
+///|
+pub const CMD_DOCX_DELETE_COMMENT : String = "delete_comment"
+
+///|
+pub const CMD_DOCX_ADD_BOOKMARK : String = "add_bookmark"
+
+///|
+pub const CMD_DOCX_REVISIONS : String = "revisions"
+
+///|
+pub const CMD_DOCX_ACCEPT_REVISION : String = "accept_revision"
+
+///|
+pub const CMD_DOCX_REJECT_REVISION : String = "reject_revision"
+
+///|
 pub const CMD_DOCX_UNDO : String = "undo"
 
 ///|
@@ -113,6 +161,45 @@ pub const CMD_XLSX_SET_CELL_FORMULA : String = "set_cell_formula"
 pub const CMD_XLSX_RECALCULATE : String = "recalculate"
 
 ///|
+pub const CMD_XLSX_ADD_SHEET : String = "add_sheet"
+
+///|
+pub const CMD_XLSX_RENAME_SHEET : String = "rename_sheet"
+
+///|
+pub const CMD_XLSX_COPY_SHEET : String = "copy_sheet"
+
+///|
+pub const CMD_XLSX_DELETE_SHEET : String = "delete_sheet"
+
+///|
+pub const CMD_XLSX_MOVE_SHEET : String = "move_sheet"
+
+///|
+pub const CMD_XLSX_COPY_RANGE : String = "copy_range"
+
+///|
+pub const CMD_XLSX_INSERT_ROWS : String = "insert_rows"
+
+///|
+pub const CMD_XLSX_DELETE_ROWS : String = "delete_rows"
+
+///|
+pub const CMD_XLSX_INSERT_COLS : String = "insert_cols"
+
+///|
+pub const CMD_XLSX_DELETE_COLS : String = "delete_cols"
+
+///|
+pub const CMD_XLSX_SET_CALC_MODE : String = "set_calc_mode"
+
+///|
+pub const CMD_XLSX_COMPACT_STORAGE : String = "compact_storage"
+
+///|
+pub const CMD_XLSX_APPLY_BATCH : String = "apply_batch"
+
+///|
 pub const CMD_XLSX_UNDO : String = "undo"
 
 ///|
@@ -152,6 +239,30 @@ pub const CMD_PPTX_DELETE_SHAPE : String = "delete_shape"
 pub const CMD_PPTX_SET_THEME_COLOR : String = "set_theme_color"
 
 ///|
+pub const CMD_PPTX_AVAILABLE_LAYOUTS : String = "available_layouts"
+
+///|
+pub const CMD_PPTX_ADD_SLIDE : String = "add_slide"
+
+///|
+pub const CMD_PPTX_DUPLICATE_SLIDE : String = "duplicate_slide"
+
+///|
+pub const CMD_PPTX_MOVE_SLIDE : String = "move_slide"
+
+///|
+pub const CMD_PPTX_DELETE_SLIDE : String = "delete_slide"
+
+///|
+pub const CMD_PPTX_EDIT_SHAPE_BOUNDS : String = "edit_shape_bounds"
+
+///|
+pub const CMD_PPTX_EDIT_PICTURE_STYLE : String = "edit_picture_style"
+
+///|
+pub const CMD_PPTX_EDIT_TABLE_CELL_TEXT : String = "edit_table_cell_text"
+
+///|
 pub const CMD_PPTX_UNDO : String = "undo"
 
 ///|
@@ -189,6 +300,42 @@ pub const CMD_PDF_ROTATE_PAGE : String = "rotate_page"
 
 ///|
 pub const CMD_PDF_ROTATE_PAGE_BY : String = "rotate_page_by"
+
+///|
+pub const CMD_PDF_REORDER_PAGES : String = "reorder_pages"
+
+///|
+pub const CMD_PDF_MOVE_PAGE : String = "move_page"
+
+///|
+pub const CMD_PDF_DELETE_PAGE : String = "delete_page"
+
+///|
+pub const CMD_PDF_ANNOTATIONS : String = "annotations"
+
+///|
+pub const CMD_PDF_ADD_ANNOTATION : String = "add_annotation"
+
+///|
+pub const CMD_PDF_MOVE_ANNOTATION : String = "move_annotation"
+
+///|
+pub const CMD_PDF_DELETE_ANNOTATION : String = "delete_annotation"
+
+///|
+pub const CMD_PDF_FORM_FIELDS : String = "form_fields"
+
+///|
+pub const CMD_PDF_SET_FORM_FIELD : String = "set_form_field"
+
+///|
+pub const CMD_PDF_APPLY_REDACTIONS : String = "apply_redactions"
+
+///|
+pub const CMD_PDF_CONFIRM_REDACTION_REPLACEMENT : String = "confirm_redaction_replacement"
+
+///|
+pub const CMD_PDF_REDACTION_STATUS : String = "redaction_status"
 
 ///|
 pub const CMD_PDF_UNDO : String = "undo"
@@ -357,3 +504,48 @@ pub const CMD_EMBEDDED_PPTX_SAVE_STATUS : String = "save_status"
 
 ///|
 pub const CMD_EMBEDDED_PPTX_CLOSE : String = "close"
+
+///|
+pub const CMD_OUTPUT_DOCX_OPEN : String = "open"
+
+///|
+pub const CMD_OUTPUT_DOCX_EXPORT_PRINT_JOB : String = "export_print_job"
+
+///|
+pub const CMD_OUTPUT_DOCX_EXPORT_VECTOR_PDF : String = "export_vector_pdf"
+
+///|
+pub const CMD_OUTPUT_DOCX_CLOSE : String = "close"
+
+///|
+pub const CMD_OUTPUT_XLSX_OPEN : String = "open"
+
+///|
+pub const CMD_OUTPUT_XLSX_EXPORT_PRINT_JOB : String = "export_print_job"
+
+///|
+pub const CMD_OUTPUT_XLSX_EXPORT_VECTOR_PDF : String = "export_vector_pdf"
+
+///|
+pub const CMD_OUTPUT_XLSX_CLOSE : String = "close"
+
+///|
+pub const CMD_OUTPUT_PPTX_OPEN : String = "open"
+
+///|
+pub const CMD_OUTPUT_PPTX_EXPORT_PRINT_JOB : String = "export_print_job"
+
+///|
+pub const CMD_OUTPUT_PPTX_EXPORT_VECTOR_PDF : String = "export_vector_pdf"
+
+///|
+pub const CMD_OUTPUT_PPTX_CLOSE : String = "close"
+
+///|
+pub const CMD_OUTPUT_PDF_OPEN : String = "open"
+
+///|
+pub const CMD_OUTPUT_PDF_EXPORT_PRINT_JOB : String = "export_print_job"
+
+///|
+pub const CMD_OUTPUT_PDF_CLOSE : String = "close"

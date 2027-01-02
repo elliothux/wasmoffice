@@ -40,23 +40,33 @@ pub fn parse_chart_series_values(@xml.XmlDocument, Int32, String) -> (String, Re
 
 pub fn parse_chart_title_text(@xml.XmlDocument, Int32) -> String raise @base.CoreError
 
+pub fn serialize_presentation_rels_surgical(@opc.OpcPackage, String, @model.PresentationState) -> (String, Bytes) raise @base.CoreError
+
+pub fn serialize_presentation_xml_surgical(@xml.XmlDocument, @model.PresentationState) -> Bytes raise @base.CoreError
+
 pub fn serialize_slide_xml_surgical(@xml.XmlDocument, @model.SlideData) -> Bytes raise @base.CoreError
 
 // Errors
 
 // Types and methods
 type PptxContainer
+pub fn PptxContainer::available_layouts(Self) -> ReadOnlyArray[String]
 pub fn PptxContainer::chart_parts_for_embedded_xlsx(Self, String) -> ReadOnlyArray[String] raise @base.CoreError
+pub fn PptxContainer::chart_parts_for_embedded_xlsx_in_state(Self, @model.PresentationState, String) -> ReadOnlyArray[String] raise @base.CoreError
 pub fn PptxContainer::count_media_references(Self, @model.PresentationState, String, exclude_slide_id? : @base.NodeId?, exclude_shape_id? : UInt32?) -> Int32 raise @base.CoreError
-pub fn PptxContainer::external_media_references(Self, @model.PresentationState, String) -> Int32 raise @base.CoreError
+pub fn PptxContainer::external_media_references(Self, @model.PresentationState, String, excluding_part? : String?) -> Int32 raise @base.CoreError
 pub fn PptxContainer::find_slides_referencing_parts(Self, @model.PresentationState, ReadOnlyArray[String]) -> ReadOnlyArray[Int32] raise @base.CoreError
 pub fn PptxContainer::load_slide(Self, @model.PresentationState, Int32) -> (@model.SlideData, String?) raise @base.CoreError
 pub fn PptxContainer::main_part(Self) -> String
+pub fn PptxContainer::master_part_for_layout(Self, String) -> String? raise @base.CoreError
 pub fn PptxContainer::opc(Self) -> @opc.OpcPackage
 pub fn PptxContainer::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (Self, @edit.PresentationSession) raise @base.CoreError
 pub fn PptxContainer::open_metrics(Self) -> PptxOpenMetrics
 pub fn PptxContainer::open_source(@archive.ByteSource, doc_id? : @base.DocumentId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (Self, @edit.PresentationSession) raise @base.CoreError
 pub fn PptxContainer::origin_digest(Self) -> String
+pub fn PptxContainer::prepare_add_slide(Self, @model.PresentationState, layout_part? : String?, insert_at? : Int32?, cancel? : @base.CancellationToken) -> PreparedSlideCreate raise @base.CoreError
+pub fn PptxContainer::prepare_delete_slide(Self, @model.PresentationState, @base.NodeId, cancel? : @base.CancellationToken) -> PreparedSlideDelete raise @base.CoreError
+pub fn PptxContainer::prepare_duplicate_slide(Self, @model.PresentationState, @base.NodeId, insert_at? : Int32?, cancel? : @base.CancellationToken) -> PreparedSlideCreate raise @base.CoreError
 pub fn PptxContainer::read_chart_bytes(Self, @model.PresentationState, String) -> Bytes raise @base.CoreError
 pub fn PptxContainer::read_embedded_xlsx_bytes(Self, @model.PresentationState, String) -> Bytes raise @base.CoreError
 pub fn PptxContainer::read_media_part(Self, String) -> Bytes raise @base.CoreError
@@ -81,6 +91,19 @@ pub struct PptxSaveMetrics {
   deleted_parts : Int32
   bytes_read : Int32
   serialized_xml_parts : ReadOnlyArray[String]
+}
+
+pub(all) struct PreparedSlideCreate {
+  insert_at : Int32
+  new_slot : @model.SlideSlot
+  part_overrides : ReadOnlyArray[(String, Bytes)]
+  content_types : ReadOnlyArray[(String, String)]
+}
+
+pub(all) struct PreparedSlideDelete {
+  slide_id : @base.NodeId
+  deleted_parts : ReadOnlyArray[String]
+  media_external_refs : ReadOnlyArray[(String, Int32)]
 }
 
 // Type aliases

@@ -212,7 +212,13 @@ pub fn Expr::transform_axis(
   t : AxisTransform,
 ) -> (Expr, Bool) {
   match self {
-    EmptyArg | Number(_) | Text(_) | Bool(_) | Error(_) => (self, false)
+    EmptyArg
+    | Number(_)
+    | Text(_)
+    | Bool(_)
+    | Error(_)
+    | StructuredRef(..)
+    | NameRef(_) => (self, false)
     CellRef(sheet~, coord~) => {
       if !sheet_matches(sheet, formula_sheet, target_sheet) {
         return (self, false)
@@ -332,6 +338,92 @@ pub fn Expr::transform_axis(
       let mut changed = false
       for arg in args {
         let (na, ac) = arg.transform_axis(formula_sheet, target_sheet, t)
+        out.push(na)
+        if ac {
+          changed = true
+        }
+      }
+      if changed {
+        (Call(name~, args=ReadOnlyArray::from_array(out)), true)
+      } else {
+        (self, false)
+      }
+    }
+  }
+}
+
+///|
+/// Rewrite explicit sheet references matching `old_name` to `new_name` (or `#REF!`
+/// when `new_name` is `None`).
+pub fn Expr::rewrite_sheet_ref(
+  self : Expr,
+  old_name : String,
+  new_name : String?,
+) -> (Expr, Bool) {
+  match self {
+    EmptyArg
+    | Number(_)
+    | Text(_)
+    | Bool(_)
+    | Error(_)
+    | StructuredRef(..)
+    | NameRef(_) => (self, false)
+    CellRef(sheet=Some(s), coord~) if @store.eq_sheet_name(s, old_name) =>
+      match new_name {
+        Some(target) => (CellRef(sheet=Some(target), coord~), true)
+        None => (Error("#REF!"), true)
+      }
+    CellRef(..) => (self, false)
+    SpillRef(sheet=Some(s), anchor~) if @store.eq_sheet_name(s, old_name) =>
+      match new_name {
+        Some(target) => (SpillRef(sheet=Some(target), anchor~), true)
+        None => (Error("#REF!"), true)
+      }
+    SpillRef(..) => (self, false)
+    RangeRef(sheet=Some(s), start~, end~) if @store.eq_sheet_name(s, old_name) =>
+      match new_name {
+        Some(target) => (RangeRef(sheet=Some(target), start~, end~), true)
+        None => (Error("#REF!"), true)
+      }
+    RangeRef(..) => (self, false)
+    RefUnion(items) => {
+      let out : Array[Expr] = []
+      let mut changed = false
+      for item in items {
+        let (ni, ic) = item.rewrite_sheet_ref(old_name, new_name)
+        out.push(ni)
+        if ic {
+          changed = true
+        }
+      }
+      if changed {
+        (RefUnion(out), true)
+      } else {
+        (self, false)
+      }
+    }
+    Unary(op~, expr~) => {
+      let (next, changed) = expr.rewrite_sheet_ref(old_name, new_name)
+      if changed {
+        (Unary(op~, expr=next), true)
+      } else {
+        (self, false)
+      }
+    }
+    Binary(op~, left~, right~) => {
+      let (nl, lc) = left.rewrite_sheet_ref(old_name, new_name)
+      let (nr, rc) = right.rewrite_sheet_ref(old_name, new_name)
+      if lc || rc {
+        (Binary(op~, left=nl, right=nr), true)
+      } else {
+        (self, false)
+      }
+    }
+    Call(name~, args~) => {
+      let out : Array[Expr] = []
+      let mut changed = false
+      for arg in args {
+        let (na, ac) = arg.rewrite_sheet_ref(old_name, new_name)
         out.push(na)
         if ac {
           changed = true

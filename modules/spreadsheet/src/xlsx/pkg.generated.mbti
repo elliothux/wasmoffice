@@ -102,14 +102,23 @@ pub(all) enum XlsxCalcEditOp {
   InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  AddSheet(name~ : String)
+  RenameSheet(old_name~ : String, new_name~ : String)
+  CopySheet(src_name~ : String, new_name~ : String)
+  DeleteSheet(name~ : String)
+  MoveSheet(from_index~ : Int32, to_index~ : Int32)
+  CopyRange(src_sheet~ : String, src_range~ : @store.MergeRange, dst_sheet~ : String, dst_top_left~ : @store.CellCoord)
+  Batch(sheet_name~ : String, coords~ : ReadOnlyArray[@store.CellCoord])
 }
 
 type XlsxCalcEngine
 pub fn XlsxCalcEngine::calc_mode(Self) -> @formula.CalcMode
+pub fn XlsxCalcEngine::cell_undo_delta_count(Self) -> Int32
 pub fn XlsxCalcEngine::cell_value(Self, String, @store.CellCoord) -> @store.CellValue
 pub fn XlsxCalcEngine::chart_series_values(Self, String, Int32) -> ReadOnlyArray[@store.CellValue]
 pub fn XlsxCalcEngine::check_structural_capacity(Self, String, XlsxCalcStructuralOp) -> Unit raise @base.CoreError
 pub fn XlsxCalcEngine::check_unresolved_formula_guard(Self, @store.WorkbookState, String, @store.CellCoord?) -> Unit raise @base.CoreError
+pub fn XlsxCalcEngine::compact_storage(Self) -> @store.CompactionStats
 pub fn XlsxCalcEngine::dirty_formula_coords(Self, String) -> Array[@store.CellCoord]
 pub fn XlsxCalcEngine::effective_sheet_view(Self, @store.SheetState, content_version~ : UInt64) -> @formula.EffectiveSheetView
 pub fn XlsxCalcEngine::formula_text(Self, String, @store.CellCoord) -> String?
@@ -118,11 +127,20 @@ pub fn XlsxCalcEngine::has_external_recalc_needed(Self) -> Bool
 pub fn XlsxCalcEngine::hydrate(XlsxContainer, @store.WorkbookState, mode? : @formula.CalcMode, from_baseline? : Bool, dynamic_array_budget? : @formula.DynamicArrayBudget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxCalcEngine::last_structural_metrics(Self) -> @formula.StructuralTransformMetrics
 pub fn XlsxCalcEngine::last_structural_visited_formulas(Self) -> Int32
+pub fn XlsxCalcEngine::prune_undo_from(Self, Int32) -> Unit
 pub fn XlsxCalcEngine::recalculate(Self) -> @formula.CalcStats
 pub fn XlsxCalcEngine::save_with_calc(Self, XlsxContainer, @store.WorkbookState, cancel~ : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
 pub fn XlsxCalcEngine::set_calc_mode(Self, @formula.CalcMode) -> Bool
+pub fn XlsxCalcEngine::sheet_undo_snap_count(Self) -> Int32
+pub fn XlsxCalcEngine::sync_add_sheet(Self, String, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_batch_from_state(Self, String, ReadOnlyArray[@store.CellCoord], @store.WorkbookState, undo_depth~ : Int32) -> Unit
 pub fn XlsxCalcEngine::sync_clear_cell(Self, String, @store.CellCoord) -> Unit
-pub fn XlsxCalcEngine::sync_redo(Self, XlsxCalcEditOp, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_copy_range(Self, String, @store.MergeRange, String, @store.CellCoord, @store.WorkbookState, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_copy_sheet(Self, String, String, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_delete_sheet(Self, String, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_move_sheet(Self, Int32, Int32, undo_depth~ : Int32) -> Unit
+pub fn XlsxCalcEngine::sync_redo(Self, XlsxCalcEditOp, undo_depth~ : Int32, state? : @store.WorkbookState) -> Unit
+pub fn XlsxCalcEngine::sync_rename_sheet(Self, String, String, undo_depth~ : Int32) -> Unit
 pub fn XlsxCalcEngine::sync_set_bool(Self, String, @store.CellCoord, Bool) -> Unit
 pub fn XlsxCalcEngine::sync_set_formula(Self, String, @store.CellCoord, String) -> Unit
 pub fn XlsxCalcEngine::sync_set_number(Self, String, @store.CellCoord, Double) -> Unit
@@ -141,6 +159,7 @@ pub(all) enum XlsxCalcStructuralOp {
 }
 
 type XlsxContainer
+pub fn XlsxContainer::allocate_sheet_part_path(Self, @store.WorkbookState, Int32) -> String
 pub fn XlsxContainer::build_calc_workbook(Self, @store.WorkbookState, calc_mode? : @formula.CalcMode, from_baseline? : Bool, dynamic_array_budget? : @formula.DynamicArrayBudget, cancel? : @base.CancellationToken) -> HydratedCalcWorkbook raise @base.CoreError
 pub fn XlsxContainer::bytes_read(Self) -> Int32
 pub fn XlsxContainer::check_structural_edit_policy(Self, @store.SheetState, Int32, @store.SheetAxisOp) -> Unit raise @base.CoreError
@@ -154,11 +173,13 @@ pub fn XlsxContainer::inspect_chart_num_refs(Self) -> Array[(String, Int32, Stri
 pub fn XlsxContainer::inspect_sheet_drawing_anchors(Self, String) -> Array[DrawingAnchorSnapshot] raise @base.CoreError
 pub fn XlsxContainer::is_signed(Self) -> Bool
 pub fn XlsxContainer::load_sheet(Self, @store.SheetState) -> (@store.SheetState, ReadOnlyArray[@store.SharedStringEntry]?) raise @base.CoreError
+pub fn XlsxContainer::next_sheet_id(Self, @store.WorkbookState) -> Int32
 pub fn XlsxContainer::open_bytes(Bytes, source_id? : String, source_version? : UInt64, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxContainer::open_package(@opc.OpcPackage) -> Self raise @base.CoreError
 pub fn XlsxContainer::open_source(@archive.ByteSource, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxContainer::origin_digest(Self) -> String
 pub fn XlsxContainer::parsed_xml_parts(Self) -> Array[String]
+pub fn XlsxContainer::register_copied_sheet_template(Self, @store.SheetState, String) -> Unit raise @base.CoreError
 pub fn XlsxContainer::save(Self, @store.WorkbookState, cancel? : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
 pub fn XlsxContainer::save_with_calc(Self, @store.WorkbookState, HydratedCalcWorkbook, dirty_values? : Map[(String, @store.CellCoord), @store.CellValue], dirty_formulas? : Map[(String, @store.CellCoord), String?], tracked_extra_coords? : Map[(String, @store.CellCoord), Bool], clear_full_calc_on_load? : Bool, stale_formula_overrides? : Map[(String, @store.CellCoord), @store.CellValue], cancel? : @base.CancellationToken) -> (Bytes, XlsxSaveMetrics) raise @base.CoreError
 pub fn XlsxContainer::sheet_formula_manifest(Self, @store.SheetState) -> Array[(@store.CellCoord, String, Bool)] raise @base.CoreError

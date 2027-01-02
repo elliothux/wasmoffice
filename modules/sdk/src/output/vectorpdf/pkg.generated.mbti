@@ -1,0 +1,78 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/output/vectorpdf"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/sdk/output/print",
+}
+
+// Values
+pub fn export_print_job_to_vector_pdf(@print.PrintJobOutput, options? : VectorPdfOptions, font_env? : @fonts.LayoutFontEnv?, font_programs? : ReadOnlyArray[VectorPdfFontProgram], cancel? : @base.CancellationToken) -> VectorPdfResult raise @base.CoreError
+
+pub fn export_vector_pdf(ReadOnlyArray[VectorPdfPageInput], options? : VectorPdfOptions, font_env? : @fonts.LayoutFontEnv?, font_programs? : ReadOnlyArray[VectorPdfFontProgram], cancel? : @base.CancellationToken) -> VectorPdfResult raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorPdfFontProgram {
+  face_id : UInt64
+  sfnt_bytes : Bytes
+  face_index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorPdfMetrics {
+  page_count : Int32
+  vector_path_ops : Int32
+  vector_rect_ops : Int32
+  text_draw_ops : Int32
+  image_xobjects : Int32
+  ext_gstate_count : Int32
+  shading_count : Int32
+  full_page_raster_fallbacks : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorPdfOptions {
+  title : String?
+  producer : String
+  compress_streams : Bool
+  font_licenses : ReadOnlyArray[@print.OutputFontLicense]
+  require_explicit_font_license : Bool
+  embed_font_requested : Bool
+}
+pub fn VectorPdfOptions::default() -> Self
+
+#derive(@debug.Debug)
+pub(all) struct VectorPdfPageInput {
+  page_width_pt : Double
+  page_height_pt : Double
+  scene_nodes : ReadOnlyArray[@scene.DrawNode]
+  text_runs : ReadOnlyArray[VectorTextRun]
+  font_glyph_unicode : Map[UInt64, Map[UInt32, String]]?
+  images : ReadOnlyArray[@print.OutputImageAsset]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorPdfResult {
+  pdf_bytes : Bytes
+  metrics : VectorPdfMetrics
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorTextRun {
+  face_id : UInt64
+  font_size : Double
+  x : Double
+  y : Double
+  text : String
+  color : @scene.Rgba8
+}
+
+// Type aliases
+
+// Traits

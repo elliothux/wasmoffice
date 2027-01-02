@@ -37,6 +37,28 @@ pub(all) enum CellEditOp {
   InsertCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   DeleteCols(sheet_name~ : String, at~ : Int32, count~ : Int32)
   MoveCols(sheet_name~ : String, from~ : Int32, count~ : Int32, to~ : Int32)
+  AddSheet(
+    name~ : String,
+    sheet_id~ : Int32,
+    node_id~ : @base.NodeId,
+    part_path~ : String,
+  )
+  RenameSheet(old_name~ : String, new_name~ : String)
+  CopySheet(
+    src_name~ : String,
+    new_name~ : String,
+    sheet_id~ : Int32,
+    node_id~ : @base.NodeId,
+    part_path~ : String,
+  )
+  DeleteSheet(name~ : String)
+  MoveSheet(from_index~ : Int32, to_index~ : Int32)
+  CopyRange(
+    src_sheet~ : String,
+    src_range~ : @store.MergeRange,
+    dst_sheet~ : String,
+    dst_top_left~ : @store.CellCoord,
+  )
   Batch(
     sheet_name~ : String,
     ops~ : ReadOnlyArray[(@store.CellCoord, XlsxBatchOp)],
@@ -85,7 +107,12 @@ fn op_sheet_and_coord(
     ClearCell(sheet_name~, coord~) => (sheet_name, coord)
     SetFormula(sheet_name~, coord~, ..) => (sheet_name, coord)
     Batch(sheet_name~, ..) => (sheet_name, @store.CellCoord::new(row=1, col=1))
-    _ => (structural_op_sheet_name(op), @store.CellCoord::new(row=1, col=1))
+    _ =>
+      if is_sheet_or_range_op(op) {
+        (sheet_or_range_op_name(op), @store.CellCoord::new(row=1, col=1))
+      } else {
+        (structural_op_sheet_name(op), @store.CellCoord::new(row=1, col=1))
+      }
   }
 }
 
@@ -106,6 +133,9 @@ fn encode_edit_delta_digest(
 ) -> String {
   if is_structural_op(op) {
     return encode_structural_digest(sheet_index, op)
+  }
+  if is_sheet_or_range_op(op) {
+    return encode_sheet_or_range_digest(sheet_index, op)
   }
   let val_enc = match op {
     SetNumber(value~, ..) => "num:\{value.reinterpret_as_uint64()}"
@@ -310,6 +340,11 @@ fn apply_cell_edit_detailed(
 ) -> EditCommitDetail raise @base.CoreError {
   if is_structural_op(op) {
     return apply_structural_edit_detailed(
+      state, op, permissions, allow_derived_edit, metrics,
+    )
+  }
+  if is_sheet_or_range_op(op) {
+    return apply_sheet_or_range_detailed(
       state, op, permissions, allow_derived_edit, metrics,
     )
   }

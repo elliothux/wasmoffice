@@ -43,6 +43,45 @@ pub(all) enum PresentationChange {
     embedded_xlsx_part~ : String,
     embedded_xlsx_bytes~ : Bytes,
   )
+  AddSlide(
+    insert_at~ : Int32,
+    new_slot~ : @model.SlideSlot,
+    part_overrides~ : ReadOnlyArray[(String, Bytes)],
+    content_types~ : ReadOnlyArray[(String, String)],
+  )
+  DuplicateSlide(
+    source_slide_id~ : @base.NodeId,
+    insert_at~ : Int32,
+    new_slot~ : @model.SlideSlot,
+    part_overrides~ : ReadOnlyArray[(String, Bytes)],
+    content_types~ : ReadOnlyArray[(String, String)],
+  )
+  MoveSlide(slide_id~ : @base.NodeId, to_index~ : Int32)
+  DeleteSlide(
+    slide_id~ : @base.NodeId,
+    deleted_parts~ : ReadOnlyArray[String],
+    media_external_refs~ : ReadOnlyArray[(String, Int32)],
+  )
+  SetShapeBounds(
+    slide_id~ : @base.NodeId,
+    shape_id~ : UInt32,
+    x_emu~ : Int64,
+    y_emu~ : Int64,
+    cx_emu~ : Int64,
+    cy_emu~ : Int64,
+  )
+  SetPictureStyle(
+    slide_id~ : @base.NodeId,
+    shape_id~ : UInt32,
+    style~ : @model.PictureStyle,
+  )
+  SetTableCellText(
+    slide_id~ : @base.NodeId,
+    shape_id~ : UInt32,
+    row_index~ : Int32,
+    col_index~ : Int32,
+    paragraphs~ : ReadOnlyArray[String],
+  )
   Batch(ops~ : ReadOnlyArray[PresentationBatchOp])
 }
 

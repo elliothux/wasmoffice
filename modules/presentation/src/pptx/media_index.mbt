@@ -55,6 +55,15 @@ fn PptxContainer::ensure_media_ref_index(
           .get(tkey)
           .unwrap_or(0) +
           1
+        let per_part = match self.non_slide_media_refs_by_part.get(owner_key) {
+          Some(m) => m
+          None => {
+            let m : Map[String, Int32] = Map([])
+            self.non_slide_media_refs_by_part[owner_key] = m
+            m
+          }
+        }
+        per_part[tkey] = per_part.get(tkey).unwrap_or(0) + 1
       }
     }
   }
@@ -70,6 +79,7 @@ pub fn PptxContainer::external_media_references(
   self : PptxContainer,
   state : @model.PresentationState,
   target_part : String,
+  excluding_part~ : String? = None,
 ) -> Int32 raise @base.CoreError {
   self.ensure_media_ref_index()
   let tkey = target_part.to_lower()
@@ -80,6 +90,42 @@ pub fn PptxContainer::external_media_references(
       let owner_key = slot.part_path.to_lower()
       if self.slide_media_refs_by_part.get(owner_key) is Some(per_slide) {
         count -= per_slide.get(tkey).unwrap_or(0)
+      }
+    }
+  }
+  for del_part in state.pending_deleted_parts() {
+    let owner_key = del_part.to_lower()
+    if self.slide_media_refs_by_part.get(owner_key) is Some(per_slide) {
+      count -= per_slide.get(tkey).unwrap_or(0)
+    }
+    if self.non_slide_media_refs_by_part.get(owner_key) is Some(per_part) {
+      count -= per_part.get(tkey).unwrap_or(0)
+    }
+  }
+  if excluding_part is Some(raw_excl) {
+    let excl_key = @opc.normalize_part_name(raw_excl)
+    let mut already_subtracted = false
+    for loaded_id in state.loaded_slide_ids() {
+      if state.slide_by_id(loaded_id) is Some(slot) &&
+        @opc.normalize_part_name(slot.part_path) == excl_key {
+        already_subtracted = true
+        break
+      }
+    }
+    if !already_subtracted {
+      for del_part in state.pending_deleted_parts() {
+        if @opc.normalize_part_name(del_part) == excl_key {
+          already_subtracted = true
+          break
+        }
+      }
+    }
+    if !already_subtracted {
+      if self.slide_media_refs_by_part.get(excl_key) is Some(per_slide) {
+        count -= per_slide.get(tkey).unwrap_or(0)
+      }
+      if self.non_slide_media_refs_by_part.get(excl_key) is Some(per_part) {
+        count -= per_part.get(tkey).unwrap_or(0)
       }
     }
   }
@@ -169,6 +215,74 @@ pub fn PptxContainer::chart_parts_for_embedded_xlsx(
     }
     guard @opc.owner_for_rels_path(part_name) is Some(owner) &&
       !owner.is_empty() else {
+      continue
+    }
+    let rels = self.opc.relationships_for(owner)
+    for rel in rels {
+      if !rel.external && rel.target.to_lower() == xlsx_key {
+        let okey = owner.to_lower()
+        if !seen.contains(okey) {
+          seen[okey] = owner
+          keys.push(okey)
+        }
+        break
+      }
+    }
+  }
+  keys.sort()
+  let out : Array[String] = Array(capacity=keys.length())
+  for k in keys {
+    out.push(seen[k])
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Return all chart part paths bound to `embedded_xlsx_part` across BOTH the baseline
+/// OPC package and staged `state.pending_part_overrides()`, excluding deleted charts.
+pub fn PptxContainer::chart_parts_for_embedded_xlsx_in_state(
+  self : PptxContainer,
+  state : @model.PresentationState,
+  embedded_xlsx_part : String,
+) -> ReadOnlyArray[String] raise @base.CoreError {
+  let xlsx_key = embedded_xlsx_part.to_lower()
+  let seen : Map[String, String] = Map([])
+  let keys : Array[String] = []
+  let overridden_rels : Map[String, Bool] = Map([])
+  for pair in state.pending_part_overrides() {
+    let lower = pair.0.to_lower()
+    if !lower.has_suffix(".rels") || !lower.contains("charts/_rels/") {
+      continue
+    }
+    overridden_rels[lower] = true
+    guard @opc.owner_for_rels_path(pair.0) is Some(owner) &&
+      !owner.is_empty() &&
+      !state.is_part_deleted(owner) else {
+      continue
+    }
+    let (rels, _) = parse_rels_bytes(owner, pair.1)
+    for rel in rels {
+      if !rel.external && rel.target.to_lower() == xlsx_key {
+        let okey = owner.to_lower()
+        if !seen.contains(okey) {
+          seen[okey] = owner
+          keys.push(okey)
+        }
+        break
+      }
+    }
+  }
+  for part_name in self.opc.part_names() {
+    let lower = part_name.to_lower()
+    if !lower.has_suffix(".rels") ||
+      !lower.contains("charts/_rels/") ||
+      overridden_rels.contains(lower) ||
+      state.is_part_deleted(lower) {
+      continue
+    }
+    guard @opc.owner_for_rels_path(part_name) is Some(owner) &&
+      !owner.is_empty() &&
+      !state.is_part_deleted(owner) else {
       continue
     }
     let rels = self.opc.relationships_for(owner)

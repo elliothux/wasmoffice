@@ -300,3 +300,217 @@ pub fn write_incremental_pdf(
   }
   (result, { ..metrics, prefix_preserved: prefix_ok, })
 }
+
+///|
+fn emit_incremental_objects_suffix(
+  source : @model.PdfIncrementalSource,
+  patched : Array[(@model.PdfObjRef, Bytes)],
+  next_obj_num : Int32,
+) -> (Bytes, @model.PdfSaveMetrics) {
+  let orig_len = source.original_bytes.length()
+  let out : Array[Byte] = []
+  if orig_len > 0 &&
+    source.original_bytes[orig_len - 1] != 0x0A &&
+    source.original_bytes[orig_len - 1] != 0x0D {
+    out.push(0x0A)
+  }
+  let pdf_offset = source.trailer.pdf_offset
+  let written : Array[WrittenObject] = Array(capacity=patched.length() + 1)
+  for pair in patched {
+    let (obj_ref, obj_bytes) = pair
+    let rel_offset = orig_len + out.length() - pdf_offset
+    written.push({
+      obj_num: obj_ref.obj_num,
+      gen_num: obj_ref.gen_num,
+      rel_offset,
+    })
+    append_ascii(out, "\{obj_ref.obj_num} \{obj_ref.gen_num} obj\n")
+    append_bytes(out, obj_bytes)
+    append_ascii(out, "\nendobj\n")
+  }
+  written.sort_by((a, b) => a.obj_num.compare(b.obj_num))
+  let xref_rel_offset = orig_len + out.length() - pdf_offset
+  let base_size = if next_obj_num > source.trailer.size {
+    next_obj_num
+  } else {
+    source.trailer.size
+  }
+  match source.trailer.xref_style {
+    @model.ClassicTable => {
+      let runs = group_subsections(written)
+      append_ascii(out, "xref\n")
+      for run in runs {
+        let (start_obj, count, start_idx) = run
+        append_ascii(out, "\{start_obj} \{count}\n")
+        for k in 0..<count {
+          let entry = written[start_idx + k]
+          append_ascii(
+            out,
+            "\{pad_left_zero(entry.rel_offset, 10)} \{pad_left_zero(entry.gen_num, 5)} n\r\n",
+          )
+        }
+      }
+      append_ascii(out, "trailer\n<< ")
+      append_common_trailer_entries(out, base_size, source.trailer)
+      append_ascii(out, " >>\nstartxref\n\{xref_rel_offset}\n%%EOF\n")
+    }
+    @model.XRefStream => {
+      let xref_obj_num = base_size
+      let new_size = xref_obj_num + 1
+      written.push({
+        obj_num: xref_obj_num,
+        gen_num: 0,
+        rel_offset: xref_rel_offset,
+      })
+      written.sort_by((a, b) => a.obj_num.compare(b.obj_num))
+      let runs = group_subsections(written)
+      let stm_data : Array[Byte] = Array(capacity=written.length() * 7)
+      for entry in written {
+        stm_data.push(1)
+        push_be_u32(stm_data, entry.rel_offset)
+        push_be_u16(stm_data, entry.gen_num)
+      }
+      append_ascii(out, "\{xref_obj_num} 0 obj\n<< /Type /XRef ")
+      append_common_trailer_entries(out, new_size, source.trailer)
+      append_ascii(out, " /W [1 4 2] /Index [")
+      for r_idx in 0..<runs.length() {
+        let (start_obj, count, _) = runs[r_idx]
+        if r_idx > 0 {
+          out.push(b' ')
+        }
+        append_ascii(out, "\{start_obj} \{count}")
+      }
+      append_ascii(out, "] /Length \{stm_data.length()} >>\nstream\n")
+      for b in stm_data {
+        out.push(b)
+      }
+      append_ascii(
+        out,
+        "\nendstream\nendobj\nstartxref\n\{xref_rel_offset}\n%%EOF\n",
+      )
+    }
+  }
+  let suffix = Bytes::from_array(out[:])
+  let metrics : @model.PdfSaveMetrics = {
+    original_bytes_len: orig_len,
+    appended_suffix_len: suffix.length(),
+    output_bytes_len: orig_len + suffix.length(),
+    rewritten_objects: patched.length(),
+    prefix_preserved: false,
+  }
+  (suffix, metrics)
+}
+
+///|
+/// Build an incremental suffix covering rotations, page tree reorganization,
+/// annotations with `/AP /N` streams, and interactive AcroForm fills with `/AP /N` streams.
+pub fn write_incremental_edits_suffix(
+  source : @model.PdfIncrementalSourceExt,
+  state : @model.PdfState,
+  expected_source_version? : @base.VersionId,
+  cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
+) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError {
+  @model.check_pdf_cancel(cancel)
+  let base = source.base
+  if expected_source_version is Some(exp) && exp != base.source_version {
+    raise @model.VersionMismatch(
+      expected=exp.value(),
+      actual=base.source_version.value(),
+    )
+  }
+  if base.source_version != state.source_version() {
+    raise @model.VersionMismatch(
+      expected=base.source_version.value(),
+      actual=state.source_version().value(),
+    )
+  }
+  if base.security.is_encrypted {
+    raise @model.UnsupportedConstruct(reason="encrypted PDF cannot be modified")
+  }
+  if base.security.has_signatures {
+    raise @model.PermissionDenied(detail="signed PDF forbids page modification")
+  }
+  if !base.security.can_modify_pages {
+    raise @model.PermissionDenied(
+      detail="PDF security permissions forbid page modification",
+    )
+  }
+  let orig_len = base.original_bytes.length()
+  if !state.has_dirty_edits() {
+    return (
+      b"",
+      {
+        original_bytes_len: orig_len,
+        appended_suffix_len: 0,
+        output_bytes_len: orig_len,
+        rewritten_objects: 0,
+        prefix_preserved: false,
+      },
+    )
+  }
+  // Keep single-purpose rotation-only saves on the minimal 1-object path.
+  if !state.has_page_order_change() &&
+    state.dirty_annotation_entries().is_empty() &&
+    state.form_override_entries().is_empty() {
+    return write_incremental_suffix(
+      base,
+      state,
+      expected_source_version?,
+      cancel~,
+    )
+  }
+  let (emitted, next_obj) = collect_incremental_edit_objects(
+    source,
+    state,
+    base.trailer.size,
+    cancel,
+  )
+  @model.check_pdf_cancel(cancel)
+  if emitted.is_empty() {
+    return (
+      b"",
+      {
+        original_bytes_len: orig_len,
+        appended_suffix_len: 0,
+        output_bytes_len: orig_len,
+        rewritten_objects: 0,
+        prefix_preserved: false,
+      },
+    )
+  }
+  emit_incremental_objects_suffix(base, emitted, next_obj)
+}
+
+///|
+/// Build a complete PDF appending the incremental edit suffix with byte-for-byte prefix preservation.
+pub fn write_incremental_edits_pdf(
+  source : @model.PdfIncrementalSourceExt,
+  state : @model.PdfState,
+  expected_source_version? : @base.VersionId,
+  cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
+) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError {
+  let (suffix, metrics) = write_incremental_edits_suffix(
+    source,
+    state,
+    expected_source_version?,
+    cancel~,
+  )
+  if suffix.is_empty() {
+    return (source.base.original_bytes, { ..metrics, prefix_preserved: true, })
+  }
+  let orig = source.base.original_bytes
+  let out : Array[Byte] = Array(capacity=orig.length() + suffix.length())
+  append_bytes(out, orig)
+  append_bytes(out, suffix)
+  let result = Bytes::from_array(out[:])
+  let mut prefix_ok = result.length() >= orig.length()
+  if prefix_ok {
+    for i in 0..<orig.length() {
+      if result[i] != orig[i] {
+        prefix_ok = false
+        break
+      }
+    }
+  }
+  (result, { ..metrics, prefix_preserved: prefix_ok, })
+}

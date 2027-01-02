@@ -26,6 +26,26 @@ import {
   type SessionBinding,
   type WasmSource,
 } from "@wasmoffice/wasm";
+import {
+  parseDeleteSlideResult,
+  parsePictureStyle,
+  parsePptxTable,
+  parseSlideMutationResult,
+  toSignedInt64Wire,
+  type PptxDeleteSlideResult,
+  type PptxPictureStyle,
+  type PptxPictureStylePatch,
+  type PptxSlideMutationResult,
+  type PptxTableInfo,
+} from "./slide-ops.js";
+
+export type {
+  PptxDeleteSlideResult,
+  PptxPictureStyle,
+  PptxPictureStylePatch,
+  PptxSlideMutationResult,
+  PptxTableInfo,
+};
 
 export interface ShapeBoundsEmu {
   readonly x: string;
@@ -42,6 +62,8 @@ export interface PptxShapeInfo {
   readonly boundsEmu: ShapeBoundsEmu;
   readonly isSmartArt: boolean;
   readonly hasMceFallback: boolean;
+  readonly pictureStyle: PptxPictureStyle | null;
+  readonly table: PptxTableInfo | null;
 }
 
 export interface PptxSlideShapesResult {
@@ -114,6 +136,8 @@ function parseShape(raw: unknown): PptxShapeInfo {
     },
     isSmartArt: expectBoolean(obj, "isSmartArt"),
     hasMceFallback: expectBoolean(obj, "hasMceFallback"),
+    pictureStyle: parsePictureStyle(obj["pictureStyle"]),
+    table: parsePptxTable(obj["table"]),
   };
 }
 
@@ -318,6 +342,190 @@ export class PptxSession {
     options?: PptxEditOptions,
   ): PptxMutationResult {
     return this.mutate({ command: "set_theme_color", slot, r, g, b }, options);
+  }
+
+  availableLayouts(): string[] {
+    const value = expectRecord(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "available_layouts" }),
+          this.emptyInputs(),
+        ),
+      ),
+      "pptx.available_layouts",
+    );
+    return expectStringArray(value, "layouts");
+  }
+
+  addSlide(
+    params?: {
+      readonly layoutPart?: string | null;
+      readonly insertAt?: number | null;
+    },
+    options?: PptxEditOptions,
+  ): PptxSlideMutationResult {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const payload: Record<string, unknown> = {
+        command: "add_slide",
+        cancelId: scope.cancelId,
+      };
+      if (params?.layoutPart !== undefined) {
+        payload["layoutPart"] = params.layoutPart;
+      }
+      if (params?.insertAt !== undefined) payload["insertAt"] = params.insertAt;
+      if (options?.permissions !== undefined) {
+        payload["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) payload["budget"] = options.budget;
+      const result = parseSlideMutationResult(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(payload), this.emptyInputs()),
+        ),
+        "pptx.add_slide",
+      );
+      this.version = result.versionId;
+      this.dirty = result.isDirty;
+      return result;
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  duplicateSlide(
+    slideId: bigint | string | number,
+    insertAt?: number | null,
+    options?: PptxEditOptions,
+  ): PptxSlideMutationResult {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const payload: Record<string, unknown> = {
+        command: "duplicate_slide",
+        slideId: toWireUint64(slideId),
+        cancelId: scope.cancelId,
+      };
+      if (insertAt !== undefined) payload["insertAt"] = insertAt;
+      if (options?.permissions !== undefined) {
+        payload["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) payload["budget"] = options.budget;
+      const result = parseSlideMutationResult(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(payload), this.emptyInputs()),
+        ),
+        "pptx.duplicate_slide",
+      );
+      this.version = result.versionId;
+      this.dirty = result.isDirty;
+      return result;
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  moveSlide(
+    slideId: bigint | string | number,
+    toIndex: number,
+    options?: PptxEditOptions,
+  ): PptxMutationResult {
+    return this.mutate(
+      { command: "move_slide", slideId: toWireUint64(slideId), toIndex },
+      options,
+    );
+  }
+
+  deleteSlide(
+    slideId: bigint | string | number,
+    options?: PptxEditOptions,
+  ): PptxDeleteSlideResult {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const payload: Record<string, unknown> = {
+        command: "delete_slide",
+        slideId: toWireUint64(slideId),
+        cancelId: scope.cancelId,
+      };
+      if (options?.permissions !== undefined) {
+        payload["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) payload["budget"] = options.budget;
+      const result = parseDeleteSlideResult(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(payload), this.emptyInputs()),
+        ),
+        "pptx.delete_slide",
+      );
+      this.version = result.versionId;
+      this.dirty = result.isDirty;
+      return result;
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  editShapeBounds(
+    slideId: bigint | string | number,
+    shapeId: number,
+    bounds: {
+      readonly x: bigint | string | number;
+      readonly y: bigint | string | number;
+      readonly cx: bigint | string | number;
+      readonly cy: bigint | string | number;
+    },
+    options?: PptxEditOptions,
+  ): PptxMutationResult {
+    return this.mutate(
+      {
+        command: "edit_shape_bounds",
+        slideId: toWireUint64(slideId),
+        shapeId,
+        x: toSignedInt64Wire(bounds.x),
+        y: toSignedInt64Wire(bounds.y),
+        cx: toSignedInt64Wire(bounds.cx),
+        cy: toSignedInt64Wire(bounds.cy),
+      },
+      options,
+    );
+  }
+
+  editPictureStyle(
+    slideId: bigint | string | number,
+    shapeId: number,
+    style: PptxPictureStylePatch,
+    options?: PptxEditOptions,
+  ): PptxMutationResult {
+    const req: Record<string, unknown> = {
+      command: "edit_picture_style",
+      slideId: toWireUint64(slideId),
+      shapeId,
+    };
+    if (style.cropL !== undefined) req["cropL"] = style.cropL;
+    if (style.cropT !== undefined) req["cropT"] = style.cropT;
+    if (style.cropR !== undefined) req["cropR"] = style.cropR;
+    if (style.cropB !== undefined) req["cropB"] = style.cropB;
+    if (style.opacityPct !== undefined) req["opacityPct"] = style.opacityPct;
+    return this.mutate(req, options);
+  }
+
+  editTableCellText(
+    slideId: bigint | string | number,
+    shapeId: number,
+    rowIndex: number,
+    colIndex: number,
+    paragraphs: readonly string[],
+    options?: PptxEditOptions,
+  ): PptxMutationResult {
+    return this.mutate(
+      {
+        command: "edit_table_cell_text",
+        slideId: toWireUint64(slideId),
+        shapeId,
+        rowIndex,
+        colIndex,
+        paragraphs,
+      },
+      options,
+    );
   }
 
   undo(): PptxHistoryResult {

@@ -48,3 +48,23 @@ export {
   type WasmBytesLoader,
   type WasmSource,
 } from "./registry.js";
+export {
+  OutputExporter,
+  openOutputExporter,
+  type ExportPrintPage,
+  type OpenOutputExporterOptions,
+  type OutputCallOptions,
+  type OutputFontInput,
+  type OutputFontLicenseInput,
+  type OutputFormat,
+  type OutputRect,
+  type PrintJobConfigInput,
+  type PrintJobResult,
+  type PrintPageRangeInput,
+  type PrintPaperSizeInput,
+  type PrintScaleModeInput,
+  type VectorPdfExportResult,
+  type VectorPdfFormat,
+  type VectorPdfMetrics,
+  type VectorPdfOptionsInput,
+} from "./output.js";

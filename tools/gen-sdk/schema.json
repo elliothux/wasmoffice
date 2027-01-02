@@ -92,6 +92,38 @@
       "kind": "embedded",
       "format": "pptx",
       "exportPrefix": "embedded_pptx"
+    },
+    {
+      "id": "output-docx",
+      "moonPackage": "wasmoffice/ffi-wasm/output/docx",
+      "wasmFile": "output-docx.wasm",
+      "kind": "output",
+      "format": "docx",
+      "exportPrefix": "output_docx"
+    },
+    {
+      "id": "output-xlsx",
+      "moonPackage": "wasmoffice/ffi-wasm/output/xlsx",
+      "wasmFile": "output-xlsx.wasm",
+      "kind": "output",
+      "format": "xlsx",
+      "exportPrefix": "output_xlsx"
+    },
+    {
+      "id": "output-pptx",
+      "moonPackage": "wasmoffice/ffi-wasm/output/pptx",
+      "wasmFile": "output-pptx.wasm",
+      "kind": "output",
+      "format": "pptx",
+      "exportPrefix": "output_pptx"
+    },
+    {
+      "id": "output-pdf",
+      "moonPackage": "wasmoffice/ffi-wasm/output/pdf",
+      "wasmFile": "output-pdf.wasm",
+      "kind": "output",
+      "format": "pdf",
+      "exportPrefix": "output_pdf"
     }
   ],
   "commands": {
@@ -120,6 +152,86 @@
         "name": "replace_paragraph_text",
         "mutates": true,
         "summary": "Atomically replace the text of one paragraph."
+      },
+      {
+        "name": "replace_cross_paragraph_text",
+        "mutates": true,
+        "summary": "Atomically replace text spanning two paragraphs and relocate surviving anchors."
+      },
+      {
+        "name": "set_paragraph_style",
+        "mutates": true,
+        "summary": "Atomically set or clear paragraph style id."
+      },
+      {
+        "name": "set_paragraph_list",
+        "mutates": true,
+        "summary": "Atomically set or clear paragraph list numbering properties."
+      },
+      {
+        "name": "set_run_format",
+        "mutates": true,
+        "summary": "Atomically update bold, italic, and color formatting across a UTF-16 span."
+      },
+      {
+        "name": "tables",
+        "mutates": false,
+        "summary": "Return top-level tables in document order."
+      },
+      {
+        "name": "insert_table_row",
+        "mutates": true,
+        "summary": "Atomically insert a row into a DOCX table."
+      },
+      {
+        "name": "delete_table_row",
+        "mutates": true,
+        "summary": "Atomically delete a row from a DOCX table."
+      },
+      {
+        "name": "insert_table_col",
+        "mutates": true,
+        "summary": "Atomically insert a column into a DOCX table."
+      },
+      {
+        "name": "delete_table_col",
+        "mutates": true,
+        "summary": "Atomically delete a column from a DOCX table."
+      },
+      {
+        "name": "comments",
+        "mutates": false,
+        "summary": "Return all live document comments."
+      },
+      {
+        "name": "add_comment",
+        "mutates": true,
+        "summary": "Atomically add a comment anchored to a UTF-16 paragraph span."
+      },
+      {
+        "name": "delete_comment",
+        "mutates": true,
+        "summary": "Atomically delete a comment and its anchors."
+      },
+      {
+        "name": "add_bookmark",
+        "mutates": true,
+        "summary": "Atomically add a bookmark anchored to a UTF-16 paragraph span."
+      },
+      {
+        "name": "revisions",
+        "mutates": false,
+        "summary": "Return all pending tracked revisions."
+      },
+      {
+        "name": "accept_revision",
+        "mutates": true,
+        "summary": "Atomically accept a pending tracked revision."
+      },
+      {
+        "name": "reject_revision",
+        "mutates": true,
+        "summary": "Atomically reject a pending tracked revision."
       },
       {
         "name": "undo",
@@ -199,6 +311,71 @@
         "summary": "Enable calculation if needed and recalculate dirty formulas."
       },
       {
+        "name": "add_sheet",
+        "mutates": true,
+        "summary": "Add an empty worksheet transactionally."
+      },
+      {
+        "name": "rename_sheet",
+        "mutates": true,
+        "summary": "Rename a worksheet and rewrite cross-sheet references."
+      },
+      {
+        "name": "copy_sheet",
+        "mutates": true,
+        "summary": "Clone a worksheet into a new independent sheet."
+      },
+      {
+        "name": "delete_sheet",
+        "mutates": true,
+        "summary": "Delete a worksheet and rewrite cross-sheet references to #REF!."
+      },
+      {
+        "name": "move_sheet",
+        "mutates": true,
+        "summary": "Move a worksheet to a new zero-based index."
+      },
+      {
+        "name": "copy_range",
+        "mutates": true,
+        "summary": "Copy values, shifted formulas, styles, and contained merges to a destination cell."
+      },
+      {
+        "name": "insert_rows",
+        "mutates": true,
+        "summary": "Insert rows at a 1-based row index."
+      },
+      {
+        "name": "delete_rows",
+        "mutates": true,
+        "summary": "Delete rows starting at a 1-based row index."
+      },
+      {
+        "name": "insert_cols",
+        "mutates": true,
+        "summary": "Insert columns at a 1-based column index."
+      },
+      {
+        "name": "delete_cols",
+        "mutates": true,
+        "summary": "Delete columns starting at a 1-based column index."
+      },
+      {
+        "name": "set_calc_mode",
+        "mutates": true,
+        "summary": "Switch workbook calculation mode between automatic and manual."
+      },
+      {
+        "name": "compact_storage",
+        "mutates": true,
+        "summary": "Compact tombstoned and sparse physical worksheet storage chunks."
+      },
+      {
+        "name": "apply_batch",
+        "mutates": true,
+        "summary": "Apply a batch of cell edits atomically on one worksheet."
+      },
+      {
         "name": "undo",
         "mutates": true,
         "summary": "Undo the latest atomic edit."
@@ -266,6 +443,46 @@
         "summary": "Update one theme color slot atomically."
       },
       {
+        "name": "available_layouts",
+        "mutates": false,
+        "summary": "Return sorted slideLayout part paths available across slide masters."
+      },
+      {
+        "name": "add_slide",
+        "mutates": true,
+        "summary": "Atomically add a new slide using an optional layout part and insertion index."
+      },
+      {
+        "name": "duplicate_slide",
+        "mutates": true,
+        "summary": "Atomically duplicate a slide with isolated chart and workbook clones."
+      },
+      {
+        "name": "move_slide",
+        "mutates": true,
+        "summary": "Atomically move a slide to a new zero-based index."
+      },
+      {
+        "name": "delete_slide",
+        "mutates": true,
+        "summary": "Atomically delete a slide and its exclusively owned parts."
+      },
+      {
+        "name": "edit_shape_bounds",
+        "mutates": true,
+        "summary": "Atomically move and resize a shape in EMU."
+      },
+      {
+        "name": "edit_picture_style",
+        "mutates": true,
+        "summary": "Atomically edit picture crop and opacity overrides."
+      },
+      {
+        "name": "edit_table_cell_text",
+        "mutates": true,
+        "summary": "Atomically replace paragraph text inside a presentation table cell."
+      },
+      {
         "name": "undo",
         "mutates": true,
         "summary": "Undo the latest atomic edit."
@@ -331,6 +548,66 @@
         "name": "rotate_page_by",
         "mutates": true,
         "summary": "Rotate one page by a relative multiple of 90 degrees."
+      },
+      {
+        "name": "reorder_pages",
+        "mutates": true,
+        "summary": "Reorder all PDF pages according to a complete permutation of page IDs."
+      },
+      {
+        "name": "move_page",
+        "mutates": true,
+        "summary": "Move one PDF page to a new zero-based index."
+      },
+      {
+        "name": "delete_page",
+        "mutates": true,
+        "summary": "Delete one PDF page while preserving at least one page."
+      },
+      {
+        "name": "annotations",
+        "mutates": false,
+        "summary": "List annotations on a PDF page."
+      },
+      {
+        "name": "add_annotation",
+        "mutates": true,
+        "summary": "Add a Text, FreeText, Square, or Highlight annotation to a PDF page."
+      },
+      {
+        "name": "move_annotation",
+        "mutates": true,
+        "summary": "Move or resize an annotation on a PDF page."
+      },
+      {
+        "name": "delete_annotation",
+        "mutates": true,
+        "summary": "Delete an annotation from a PDF page."
+      },
+      {
+        "name": "form_fields",
+        "mutates": false,
+        "summary": "List interactive AcroForm fields in the PDF."
+      },
+      {
+        "name": "set_form_field",
+        "mutates": true,
+        "summary": "Set the value of an interactive AcroForm field."
+      },
+      {
+        "name": "apply_redactions",
+        "mutates": true,
+        "summary": "Execute physical redaction rewrite with zero-residue verification."
+      },
+      {
+        "name": "confirm_redaction_replacement",
+        "mutates": true,
+        "summary": "Confirm host replacement and cleanup to finalize redaction and cut history."
+      },
+      {
+        "name": "redaction_status",
+        "mutates": false,
+        "summary": "Return pending redaction id and cleanup failure state."
       },
       {
         "name": "undo",
@@ -621,6 +898,89 @@
         "name": "close",
         "mutates": true,
         "summary": "Close the embedded PPTX session."
+      }
+    ],
+    "output-docx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a DOCX byte input and optional font environment for on-demand print and vector PDF export."
+      },
+      {
+        "name": "export_print_job",
+        "mutates": false,
+        "summary": "Paginate and prepare print job layouts and per-page WOSC frames."
+      },
+      {
+        "name": "export_vector_pdf",
+        "mutates": false,
+        "summary": "Export DOCX pages to a vector PDF 1.7 byte stream and quantitative metrics."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the DOCX output exporter session."
+      }
+    ],
+    "output-xlsx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open an XLSX byte input and optional font environment for on-demand print and vector PDF export."
+      },
+      {
+        "name": "export_print_job",
+        "mutates": false,
+        "summary": "Project worksheets and prepare print job layouts and per-page WOSC frames."
+      },
+      {
+        "name": "export_vector_pdf",
+        "mutates": false,
+        "summary": "Export XLSX worksheets to a vector PDF 1.7 byte stream and quantitative metrics."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the XLSX output exporter session."
+      }
+    ],
+    "output-pptx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PPTX byte input and optional font environment for on-demand print and vector PDF export."
+      },
+      {
+        "name": "export_print_job",
+        "mutates": false,
+        "summary": "Project slides and prepare print job layouts and per-page WOSC frames."
+      },
+      {
+        "name": "export_vector_pdf",
+        "mutates": false,
+        "summary": "Export PPTX slides to a vector PDF 1.7 byte stream and quantitative metrics."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the PPTX output exporter session."
+      }
+    ],
+    "output-pdf": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PDF byte input and optional font environment for on-demand print job export."
+      },
+      {
+        "name": "export_print_job",
+        "mutates": false,
+        "summary": "Project PDF pages and prepare print job layouts and per-page WOSC frames."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the PDF output exporter session."
       }
     ]
   }

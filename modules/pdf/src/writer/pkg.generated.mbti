@@ -7,7 +7,33 @@ import {
 }
 
 // Values
+pub fn build_annotation_ap_stream(@model.PdfAnnotation, page_rotate? : Int32) -> Bytes
+
+pub fn build_annotation_dict_bytes(@model.PdfAnnotation, @model.PdfObjRef, @model.PdfObjRef) -> Bytes
+
+pub fn build_black_boxes_overlay(Array[@model.PdfRect]) -> Bytes
+
+pub fn build_button_ap_stream(@model.PdfRect, Bool, Bool) -> Bytes
+
+pub fn build_text_field_ap_stream(@model.PdfRect, String) -> Bytes
+
+pub fn collect_incremental_edit_objects(@model.PdfIncrementalSourceExt, @model.PdfState, Int32, @base.CancellationToken) -> (Array[(@model.PdfObjRef, Bytes)], Int32) raise @model.PdfError
+
+pub fn patch_dict_raw(Bytes, @model.PdfObjRef, Array[String], String, require_type? : String) -> Bytes raise @model.PdfError
+
 pub fn patch_page_dict_rotate(Bytes, @model.PdfObjRef, Int32) -> Bytes raise @model.PdfError
+
+pub fn redact_content_stream(Bytes, Array[String]) -> (Bytes, Array[@model.PdfRect], Bool)
+
+pub fn rewrite_redacted_pdf(@model.PdfFullSource, @model.PdfState, Array[@model.RedactionTarget], cancel? : @base.CancellationToken) -> (Bytes, Array[Bytes]) raise @model.PdfError
+
+pub fn scrub_image_pixels(Bytes, Int32, Int32, Int32, Int32, @model.PdfRect?) -> (Bytes, Array[Bytes])
+
+pub fn strip_secrets_from_string(String, Array[String]) -> (String, Bool)
+
+pub fn write_incremental_edits_pdf(@model.PdfIncrementalSourceExt, @model.PdfState, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError
+
+pub fn write_incremental_edits_suffix(@model.PdfIncrementalSourceExt, @model.PdfState, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError
 
 pub fn write_incremental_pdf(@model.PdfIncrementalSource, @model.PdfState, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> (Bytes, @model.PdfSaveMetrics) raise @model.PdfError
 

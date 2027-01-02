@@ -3,11 +3,15 @@ package "wasmoffice/document/model"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/immut/hashmap",
   "wasmoffice/core/base",
   "wasmoffice/core/sequence",
 }
 
 // Values
+pub fn mark_dirty_pair(@hashmap.HashMap[@base.NodeId, Bool], Int32, @base.NodeId) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
+
+pub fn unmark_dirty_pair(@hashmap.HashMap[@base.NodeId, Bool], Int32, @base.NodeId) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
 
 // Errors
 
@@ -16,6 +20,14 @@ import {
 pub(all) enum AnchorAffinity {
   Before
   After
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentModel {
+  id : String
+  author : String
+  text : String
+  date : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -57,6 +69,8 @@ pub fn DocSectionMeta::default() -> Self
 #derive(Eq, @debug.Debug)
 pub(all) struct DocTableCellMeta {
   text : String
+  grid_span : Int32
+  v_merge : TableVMerge
 }
 
 #derive(Eq, @debug.Debug)
@@ -64,6 +78,7 @@ pub(all) struct DocTableMeta {
   id : @base.NodeId
   col_widths_pt : ReadOnlyArray[Double]
   rows : ReadOnlyArray[DocTableRowMeta]
+  revision : UInt64
 }
 
 #derive(Eq, @debug.Debug)
@@ -73,16 +88,22 @@ pub(all) struct DocTableRowMeta {
 }
 
 type DocumentState
+pub fn DocumentState::added_comments(Self) -> ReadOnlyArray[CommentModel]
 pub fn DocumentState::content_rev(Self) -> @base.ContentRevision
+pub fn DocumentState::deleted_comment_ids(Self) -> ReadOnlyArray[String]
+pub fn DocumentState::deleted_para_xml_ids(Self) -> @hashmap.HashMap[Int32, Bool]
 pub fn DocumentState::dirty_paragraph_count(Self) -> Int32
 pub fn DocumentState::dirty_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn DocumentState::dirty_state(Self) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
 pub fn DocumentState::extensions(Self) -> ExtensionSummary
 pub fn DocumentState::has_dirty_paragraphs(Self) -> Bool
+pub fn DocumentState::has_structural_edits(Self) -> Bool
 pub fn DocumentState::is_paragraph_dirty(Self, @base.NodeId) -> Bool
 pub fn DocumentState::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentState::layout_snapshot(Self) -> DocLayoutSnapshot?
 pub fn DocumentState::locate_paragraph(Self, @base.NodeId) -> Int32?
-pub fn DocumentState::new(paragraphs~ : Array[Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : ProtectionState, extensions? : ExtensionSummary, content_rev? : @base.ContentRevision, layout_snapshot? : DocLayoutSnapshot?) -> Self raise @base.CoreError
+pub fn DocumentState::mark_dirty_id(Self, @base.NodeId) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
+pub fn DocumentState::new(paragraphs~ : Array[Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : ProtectionState, extensions? : ExtensionSummary, content_rev? : @base.ContentRevision, layout_snapshot? : DocLayoutSnapshot?, tables? : ReadOnlyArray[TableModel], revisions? : ReadOnlyArray[RevisionModel]) -> Self raise @base.CoreError
 pub fn DocumentState::paragraph_at(Self, Int32) -> Paragraph?
 pub fn DocumentState::paragraph_by_id(Self, @base.NodeId) -> Paragraph?
 pub fn DocumentState::paragraph_count(Self) -> Int32
@@ -90,9 +111,17 @@ pub fn DocumentState::paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentState::paragraphs(Self) -> @sequence.PersistentSeq[Paragraph]
 pub fn DocumentState::protection(Self) -> ProtectionState
 pub fn DocumentState::replace_paragraph(Self, Paragraph, content_rev~ : @base.ContentRevision) -> Self raise @base.CoreError
+pub fn DocumentState::resolved_revisions(Self) -> @hashmap.HashMap[Int32, Bool]
 pub fn DocumentState::resources(Self) -> ReadOnlyArray[@base.LogicalResourceRef]
+pub fn DocumentState::revision_by_id(Self, String) -> RevisionModel?
+pub fn DocumentState::revisions(Self) -> ReadOnlyArray[RevisionModel]
+pub fn DocumentState::table_by_id(Self, @base.NodeId) -> TableModel?
+pub fn DocumentState::tables(Self) -> ReadOnlyArray[TableModel]
 pub fn DocumentState::to_array(Self) -> ReadOnlyArray[Paragraph]
+pub fn DocumentState::unmark_dirty_id(Self, @base.NodeId) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
 pub fn DocumentState::with_layout_snapshot(Self, DocLayoutSnapshot?) -> Self
+pub fn DocumentState::with_structural_transition(Self, paragraphs~ : @sequence.PersistentSeq[Paragraph], content_rev~ : @base.ContentRevision, last_changed_paragraph_ids~ : ReadOnlyArray[@base.NodeId], dirty_paragraphs? : @hashmap.HashMap[@base.NodeId, Bool], dirty_count? : Int32, layout_snapshot? : DocLayoutSnapshot?, tables? : ReadOnlyArray[TableModel], revisions? : ReadOnlyArray[RevisionModel], added_comments? : ReadOnlyArray[CommentModel], deleted_comment_ids? : ReadOnlyArray[String], deleted_para_xml_ids? : @hashmap.HashMap[Int32, Bool], resolved_revisions? : @hashmap.HashMap[Int32, Bool], has_structural_edits? : Bool) -> Self
+pub fn DocumentState::with_tables(Self, ReadOnlyArray[TableModel], DocLayoutSnapshot?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct ExtensionSummary {
@@ -160,15 +189,23 @@ pub struct Paragraph {
   insert_end_offset : Int32
   text : String
   style_id : String?
+  num_id : Int32?
+  ilvl : Int32?
   runs : ReadOnlyArray[RunSlice]
   anchors : ReadOnlyArray[InlineAnchor]
   protected_spans : ReadOnlyArray[ProtectedSpan]
   readonly_reason : String?
   dirty : Bool
+  props_dirty : Bool
+  is_merged : Bool
+  has_resolved_revisions : Bool
 }
-pub fn Paragraph::new(id~ : @base.NodeId, content_rev? : @base.ContentRevision, xml_node_id? : Int32, insert_start_offset? : Int32, insert_end_offset? : Int32, text~ : String, style_id? : String?, runs? : ReadOnlyArray[RunSlice], anchors? : ReadOnlyArray[InlineAnchor], protected_spans? : ReadOnlyArray[ProtectedSpan], readonly_reason? : String?, dirty? : Bool) -> Self raise @base.CoreError
+pub fn Paragraph::new(id~ : @base.NodeId, content_rev? : @base.ContentRevision, xml_node_id? : Int32, insert_start_offset? : Int32, insert_end_offset? : Int32, text~ : String, style_id? : String?, num_id? : Int32?, ilvl? : Int32?, runs? : ReadOnlyArray[RunSlice], anchors? : ReadOnlyArray[InlineAnchor], protected_spans? : ReadOnlyArray[ProtectedSpan], readonly_reason? : String?, dirty? : Bool, props_dirty? : Bool, is_merged? : Bool, has_resolved_revisions? : Bool) -> Self raise @base.CoreError
 pub fn Paragraph::with_edit(Self, content_rev~ : @base.ContentRevision, text~ : String, runs~ : ReadOnlyArray[RunSlice], anchors~ : ReadOnlyArray[InlineAnchor], protected_spans~ : ReadOnlyArray[ProtectedSpan], dirty~ : Bool) -> Self raise @base.CoreError
 pub fn Paragraph::with_id(Self, @base.NodeId) -> Self
+pub fn Paragraph::with_merge(Self, content_rev~ : @base.ContentRevision, text~ : String, runs~ : ReadOnlyArray[RunSlice], anchors~ : ReadOnlyArray[InlineAnchor], protected_spans~ : ReadOnlyArray[ProtectedSpan]) -> Self raise @base.CoreError
+pub fn Paragraph::with_props(Self, content_rev~ : @base.ContentRevision, style_id~ : String?, num_id~ : Int32?, ilvl~ : Int32?, dirty? : Bool) -> Self
+pub fn Paragraph::with_revision_resolved(Self, content_rev~ : @base.ContentRevision, text~ : String, runs~ : ReadOnlyArray[RunSlice], anchors~ : ReadOnlyArray[InlineAnchor], protected_spans~ : ReadOnlyArray[ProtectedSpan]) -> Self raise @base.CoreError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ParagraphLayoutMeta {
@@ -215,6 +252,7 @@ pub(all) enum ProtectedSpanKind {
   Drawing
   AlternateContent
   Revision
+  PermissionRange
   InlineObject
   UnknownExtension
 }
@@ -230,6 +268,34 @@ pub fn ProtectionState::is_protected(Self) -> Bool
 pub fn ProtectionState::new(signed? : Bool, document_protected? : Bool, edit_restriction? : String?, reason? : String?) -> Self
 pub fn ProtectionState::none() -> Self
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum RevisionKind {
+  Insertion
+  Deletion
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RevisionModel {
+  id : String
+  kind : RevisionKind
+  paragraph_id : @base.NodeId
+  author : String
+  date : String
+  text : String
+  xml_node_id : Int32
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RunFormat {
+  bold : Bool?
+  italic : Bool?
+  color_hex : String?
+}
+pub fn RunFormat::apply_patch(Self, Self) -> Self
+pub fn RunFormat::is_empty(Self) -> Bool
+pub fn RunFormat::new(bold? : Bool?, italic? : Bool?, color_hex? : String?) -> Self
+pub fn RunFormat::none() -> Self
+
 #derive(Eq, @debug.Debug)
 pub struct RunSlice {
   start : Int32
@@ -239,9 +305,11 @@ pub struct RunSlice {
   rpr_node_id : Int32
   container_xml_id : Int32
   modified : Bool
+  format : RunFormat
+  format_dirty : Bool
 }
 pub fn RunSlice::is_editable(Self) -> Bool
-pub fn RunSlice::new(start~ : Int32, end~ : Int32, text~ : String, origin~ : RunSliceOrigin, rpr_node_id? : Int32, container_xml_id? : Int32, modified? : Bool) -> Self raise @base.CoreError
+pub fn RunSlice::new(start~ : Int32, end~ : Int32, text~ : String, origin~ : RunSliceOrigin, rpr_node_id? : Int32, container_xml_id? : Int32, modified? : Bool, format? : RunFormat, format_dirty? : Bool) -> Self raise @base.CoreError
 pub fn RunSlice::xml_node_id(Self) -> Int32
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -252,6 +320,48 @@ pub(all) enum RunSliceOrigin {
   NonEditable(xml_node_id~ : Int32)
 }
 
+#derive(Eq, @debug.Debug)
+pub struct TableCellModel {
+  grid_span : Int32
+  v_merge : TableVMerge
+  paragraph_ids : ReadOnlyArray[@base.NodeId]
+  text : String
+  xml_node_id : Int32
+  template_tc_xml_node_id : Int32
+  width_delta_twips : Int32
+}
+pub fn TableCellModel::new(grid_span? : Int32, v_merge? : TableVMerge, paragraph_ids? : ReadOnlyArray[@base.NodeId], text? : String, xml_node_id? : Int32, template_tc_xml_node_id? : Int32, width_delta_twips? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableModel {
+  id : @base.NodeId
+  xml_node_id : Int32
+  grid_cols_twips : ReadOnlyArray[Int32]
+  rows : ReadOnlyArray[TableRowModel]
+  revision : UInt64
+  struct_dirty : Bool
+}
+pub fn TableModel::col_count(Self) -> Int32
+pub fn TableModel::has_header(Self) -> Bool
+pub fn TableModel::row_count(Self) -> Int32
+pub fn TableModel::to_layout_meta(Self) -> DocTableMeta
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableRowModel {
+  is_header : Bool
+  cells : ReadOnlyArray[TableCellModel]
+  xml_node_id : Int32
+}
+pub fn TableRowModel::grid_col_count(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum TableVMerge {
+  MergeNone
+  MergeRestart
+  MergeContinue
+}
+
 // Type aliases
+pub type DirtyParaMap = @hashmap.HashMap[@base.NodeId, Bool]
 
 // Traits

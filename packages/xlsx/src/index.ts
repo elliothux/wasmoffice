@@ -26,6 +26,13 @@ import {
   type SessionBinding,
   type WasmSource,
 } from "@wasmoffice/wasm";
+import {
+  parseCompactionStats,
+  type CompactionStats,
+  type XlsxBatchOpInput,
+} from "./sheet-ops.js";
+
+export type { CompactionStats, XlsxBatchOpInput };
 
 export type CellValue =
   | { readonly kind: "empty" }
@@ -314,6 +321,144 @@ export class XlsxSession {
     return this.mutateCell(
       { command: "set_cell_formula", sheetName, coord, formula },
       options,
+    );
+  }
+
+  addSheet(name: string, options?: XlsxEditOptions): XlsxMutationResult {
+    return this.mutateCell({ command: "add_sheet", name }, options);
+  }
+
+  renameSheet(
+    oldName: string,
+    newName: string,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "rename_sheet", oldName, newName },
+      options,
+    );
+  }
+
+  copySheet(
+    sourceName: string,
+    newName: string,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "copy_sheet", sourceName, newName },
+      options,
+    );
+  }
+
+  deleteSheet(name: string, options?: XlsxEditOptions): XlsxMutationResult {
+    return this.mutateCell({ command: "delete_sheet", name }, options);
+  }
+
+  moveSheet(
+    fromIndex: number,
+    toIndex: number,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "move_sheet", fromIndex, toIndex },
+      options,
+    );
+  }
+
+  copyRange(
+    srcSheet: string,
+    srcRange: string,
+    dstSheet: string,
+    dstTopLeft: string,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "copy_range", srcSheet, srcRange, dstSheet, dstTopLeft },
+      options,
+    );
+  }
+
+  applyBatch(
+    sheetName: string,
+    ops: readonly XlsxBatchOpInput[],
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell({ command: "apply_batch", sheetName, ops }, options);
+  }
+
+  insertRows(
+    sheetName: string,
+    at: number,
+    count: number,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "insert_rows", sheetName, at, count },
+      options,
+    );
+  }
+
+  deleteRows(
+    sheetName: string,
+    at: number,
+    count: number,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "delete_rows", sheetName, at, count },
+      options,
+    );
+  }
+
+  insertCols(
+    sheetName: string,
+    at: number,
+    count: number,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "insert_cols", sheetName, at, count },
+      options,
+    );
+  }
+
+  deleteCols(
+    sheetName: string,
+    at: number,
+    count: number,
+    options?: XlsxEditOptions,
+  ): XlsxMutationResult {
+    return this.mutateCell(
+      { command: "delete_cols", sheetName, at, count },
+      options,
+    );
+  }
+
+  setCalcMode(calcMode: "automatic" | "manual"): "automatic" | "manual" {
+    const value = expectRecord(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "set_calc_mode", calcMode }),
+          this.emptyInputs(),
+        ),
+      ),
+      "xlsx.set_calc_mode",
+    );
+    const out = expectString(value, "calcMode");
+    if (out !== "automatic" && out !== "manual") {
+      throw new WasmOfficeError("Corruption", `Invalid calcMode: '${out}'`);
+    }
+    return out;
+  }
+
+  compactStorage(): CompactionStats {
+    return parseCompactionStats(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "compact_storage" }),
+          this.emptyInputs(),
+        ),
+      ),
     );
   }
 

@@ -54,6 +54,7 @@ fn emit_shaped_paragraph_nodes(
   color : @scene.Rgba8,
   nodes : Map[UInt64, @scene.DrawNode],
   resources : Map[@scene.ResourceRef, Bool],
+  scope_slot~ : Ref[Int32]? = None,
 ) -> Result[(Double, Bool), String] {
   let mut y = cur_y
   let mut emitted = has_emitted_any
@@ -88,12 +89,23 @@ fn emit_shaped_paragraph_nodes(
         run.push({ glyph_id: g.glyph_id, x: gx, y: gy, })
         idx += 1
       }
-      let node_id = match
-        make_text_run_node_id(
-          sub_kind, slide_index, shape_ordinal, para_idx, run_idx,
-        ) {
-        Ok(id) => id
-        Err(e) => return Err(e)
+      let node_id = match scope_slot {
+        Some(cursor) => {
+          let slot = cursor.val
+          cursor.val = slot + 1
+          match make_shape_node_id(sub_kind, slide_index, shape_ordinal, slot) {
+            Ok(id) => id
+            Err(e) => return Err(e)
+          }
+        }
+        None =>
+          match
+            make_text_run_node_id(
+              sub_kind, slide_index, shape_ordinal, para_idx, run_idx,
+            ) {
+            Ok(id) => id
+            Err(e) => return Err(e)
+          }
       }
       run_idx += 1
       let res_ref = @scene.ResourceRef::new(face_id, face_ver, @scene.FontFace)
@@ -148,6 +160,7 @@ fn emit_paragraphs(
   missed_cps : Map[UInt32, Bool],
   nodes : Map[UInt64, @scene.DrawNode],
   resources : Map[@scene.ResourceRef, Bool],
+  scope_slot~ : Ref[Int32]? = None,
 ) -> Result[Unit, String] {
   if paragraphs.is_empty() {
     return Ok(())
@@ -179,8 +192,21 @@ fn emit_paragraphs(
     }
     let (next_y, next_emitted) = match
       emit_shaped_paragraph_nodes(
-        shaped, origin_x, cur_y, remaining_h, emitted_any, sub_kind, slide_index,
-        shape_ordinal, para_idx, region_id, z_order, color, nodes, resources,
+        shaped,
+        origin_x,
+        cur_y,
+        remaining_h,
+        emitted_any,
+        sub_kind,
+        slide_index,
+        shape_ordinal,
+        para_idx,
+        region_id,
+        z_order,
+        color,
+        nodes,
+        resources,
+        scope_slot~,
       ) {
       Ok(v) => v
       Err(e) => return Err(e)
@@ -323,6 +349,7 @@ fn project_shape(
   slide_index : Int32,
   shape_ordinal : Int32,
   region_id : UInt64,
+  viewport : @scene.ViewportSpec,
   font_env : @fonts.LayoutFontEnv,
   deps : FontDepTrackers,
   nodes : Map[UInt64, @scene.DrawNode],
@@ -331,6 +358,12 @@ fn project_shape(
   let rect = match bounds_to_rect(shape.bounds_emu) {
     Ok(r) => r
     Err(e) => return Err("\{e}: shape_id=\{shape.shape_id}")
+  }
+  if shape.table is Some(table) {
+    return project_table_shape(
+      spec, theme, table, rect, slide_index, shape_ordinal, region_id, font_env,
+      deps, nodes, resources,
+    )
   }
   let stroke_w = resolve_stroke_width(shape)
   let text_color = resolve_shape_color(
@@ -375,25 +408,13 @@ fn project_shape(
       )
     }
     @pmodel.Picture(rel_id~, target_part~) => {
-      let fill_color = Some(
-        match shape.fill {
-          Some(c) => resolve_shape_color(theme, c, pptx_pic_fill)
-          None => pptx_pic_fill
-        },
-      )
-      let stroke_color = Some(
-        match shape.stroke {
-          Some(c) => resolve_shape_color(theme, c, pptx_pic_stroke)
-          None => pptx_pic_stroke
-        },
-      )
-      match
-        emit_shape_frame(
-          sub_kind_shape_fill, sub_kind_shape_stroke, slide_index, shape_ordinal,
-          region_id, rect, fill_color, stroke_color, stroke_w, nodes, resources,
-        ) {
-        Ok(_) => ()
-        Err(e) => return Err(e)
+      let fill_color = match shape.fill {
+        Some(c) => resolve_shape_color(theme, c, pptx_pic_fill)
+        None => pptx_pic_fill
+      }
+      let stroke_color = match shape.stroke {
+        Some(c) => resolve_shape_color(theme, c, pptx_pic_stroke)
+        None => pptx_pic_stroke
       }
       let label_paras : ReadOnlyArray[String] = if !shape.paragraphs.is_empty() {
         shape.paragraphs
@@ -406,23 +427,211 @@ fn project_shape(
       } else {
         ReadOnlyArray::from_array([])
       }
-      emit_paragraphs(
-        label_paras,
-        rect,
-        spec.shape_padding_pt,
-        spec.label_style,
-        text_color,
-        sub_kind_text_glyphs,
-        slide_index,
-        shape_ordinal,
+      let (has_opacity, has_crop) = match shape.picture_style {
+        Some(ps) => (ps.has_opacity(), ps.has_crop())
+        None => (false, false)
+      }
+      if !has_opacity && !has_crop {
+        match
+          emit_shape_frame(
+            sub_kind_shape_fill,
+            sub_kind_shape_stroke,
+            slide_index,
+            shape_ordinal,
+            region_id,
+            rect,
+            Some(fill_color),
+            Some(stroke_color),
+            stroke_w,
+            nodes,
+            resources,
+          ) {
+          Ok(_) => ()
+          Err(e) => return Err(e)
+        }
+        return emit_paragraphs(
+          label_paras,
+          rect,
+          spec.shape_padding_pt,
+          spec.label_style,
+          text_color,
+          sub_kind_text_glyphs,
+          slide_index,
+          shape_ordinal,
+          region_id,
+          12,
+          font_env,
+          deps.label_faces,
+          deps.label_missed,
+          nodes,
+          resources,
+        )
+      }
+      let ps = shape.picture_style.unwrap()
+      let content_rect : @scene.Rect = if has_crop {
+        let rem_w = 100000 - ps.crop_l - ps.crop_r
+        let rem_h = 100000 - ps.crop_t - ps.crop_b
+        if rem_w <= 0 || rem_h <= 0 {
+          return Err("invalid_picture_crop: shape_id=\{shape.shape_id}")
+        }
+        let vis_w_frac = rem_w.to_double() / 100000.0
+        let vis_h_frac = rem_h.to_double() / 100000.0
+        let exp_w = rect.w / vis_w_frac
+        let exp_h = rect.h / vis_h_frac
+        {
+          x: rect.x - ps.crop_l.to_double() / 100000.0 * exp_w,
+          y: rect.y - ps.crop_t.to_double() / 100000.0 * exp_h,
+          w: exp_w,
+          h: exp_h,
+        }
+      } else {
+        rect
+      }
+      let clip_rect = viewport.document_to_screen_rect(rect)
+      // Keep Layer/ClipRect, picture primitives, and Restore at z_order 10 under
+      // `sub_kind_pic_style` with strictly increasing contiguous sub_slots so
+      // `(z_order, id)` sorting isolates opacity and crop strictly to this picture.
+      // WOSC state ops do not multiply `scene.spatials[spatial_id]`, so
+      // `Layer`/`ClipRect`/`Restore` carry screen-space `clip_rect` with
+      // `spatial_id: 0U`, while inner leaf ops stay in document space with
+      // `spatial_id: 1U`.
+      let scope_op : @scene.DrawOp = if has_opacity {
+        let alpha = ps.opacity_pct.to_double() / 100000.0
+        @scene.Layer(
+          opacity=alpha,
+          blend_mode=@scene.Normal,
+          clip_bounds=clip_rect,
+        )
+      } else {
+        @scene.ClipRect(rect=clip_rect)
+      }
+      let cursor : Ref[Int32] = { val: 0, }
+      let scope_id = match
+        make_shape_node_id(
+          sub_kind_pic_style,
+          slide_index,
+          shape_ordinal,
+          cursor.val,
+        ) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      cursor.val += 1
+      match
+        insert_unique_node(nodes, resources, {
+          id: scope_id,
+          region_id,
+          spatial_id: 0U,
+          clip_id: 0U,
+          style_id: 0U,
+          z_order: 10,
+          bounds: clip_rect,
+          resource_refs: [],
+          op: scope_op,
+        }) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      let fill_id = match
+        make_shape_node_id(
+          sub_kind_pic_style,
+          slide_index,
+          shape_ordinal,
+          cursor.val,
+        ) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      cursor.val += 1
+      match
+        insert_unique_node(nodes, resources, {
+          id: fill_id,
+          region_id,
+          spatial_id: 1U,
+          clip_id: 0U,
+          style_id: 0U,
+          z_order: 10,
+          bounds: rect,
+          resource_refs: [],
+          op: @scene.FillRect(rect=content_rect, color=fill_color),
+        }) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      let stroke_id = match
+        make_shape_node_id(
+          sub_kind_pic_style,
+          slide_index,
+          shape_ordinal,
+          cursor.val,
+        ) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      cursor.val += 1
+      match
+        insert_unique_node(nodes, resources, {
+          id: stroke_id,
+          region_id,
+          spatial_id: 1U,
+          clip_id: 0U,
+          style_id: 0U,
+          z_order: 10,
+          bounds: rect,
+          resource_refs: [],
+          op: @scene.StrokeRect(
+            rect~,
+            stroke_w~,
+            color=stroke_color,
+            raster_mode=@scene.Integer,
+          ),
+        }) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      match
+        emit_paragraphs(
+          label_paras,
+          rect,
+          spec.shape_padding_pt,
+          spec.label_style,
+          text_color,
+          sub_kind_pic_style,
+          slide_index,
+          shape_ordinal,
+          region_id,
+          10,
+          font_env,
+          deps.label_faces,
+          deps.label_missed,
+          nodes,
+          resources,
+          scope_slot=Some(cursor),
+        ) {
+        Ok(_) => ()
+        Err(e) => return Err(e)
+      }
+      let restore_id = match
+        make_shape_node_id(
+          sub_kind_pic_style,
+          slide_index,
+          shape_ordinal,
+          cursor.val,
+        ) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      insert_unique_node(nodes, resources, {
+        id: restore_id,
         region_id,
-        12,
-        font_env,
-        deps.label_faces,
-        deps.label_missed,
-        nodes,
-        resources,
-      )
+        spatial_id: 0U,
+        clip_id: 0U,
+        style_id: 0U,
+        z_order: 10,
+        bounds: clip_rect,
+        resource_refs: [],
+        op: @scene.Restore,
+      })
     }
     @pmodel.SmartArt(data_part~, drawing_part~) => {
       let fill_color = Some(
@@ -591,8 +800,8 @@ fn build_slide_window(
     let shape = slide_data.shapes[shape_ordinal]
     match
       project_shape(
-        spec, theme, shape, slide_index, shape_ordinal, region_id, font_env, deps,
-        nodes, resources,
+        spec, theme, shape, slide_index, shape_ordinal, region_id, viewport, font_env,
+        deps, nodes, resources,
       ) {
       Ok(_) => ()
       Err(e) => return Err(e)

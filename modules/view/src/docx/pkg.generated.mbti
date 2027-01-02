@@ -254,6 +254,8 @@ pub(all) struct TableCellDef {
   text : String
   style : @text.TextStyle
   revision : UInt64
+  grid_span : Int32
+  v_merge : TableVMerge
 }
 
 #derive(Eq, @debug.Debug)
@@ -261,6 +263,13 @@ pub(all) struct TableRowDef {
   id : UInt64
   cells : ReadOnlyArray[TableCellDef]
   revision : UInt64
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum TableVMerge {
+  MergeNone
+  MergeRestart
+  MergeContinue
 }
 
 // Type aliases

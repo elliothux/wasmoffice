@@ -1,6 +1,7 @@
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
+#[cfg(all(unix, not(target_os = "linux"), not(target_os = "macos")))]
 use std::process::Command;
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -32,7 +33,49 @@ fn current_rss_kib() -> Option<u64> {
             return Some(pages * 4);
         }
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    {
+        // Query resident size directly via Mach task_info to avoid spawning `ps`
+        // (whose fork/pipe buffers perturb the process RSS being measured).
+        #[repr(C)]
+        struct MachTaskBasicInfo {
+            virtual_size: u64,
+            resident_size: u64,
+            resident_size_max: u64,
+            user_time: [i32; 2],
+            system_time: [i32; 2],
+            policy: i32,
+            suspend_count: i32,
+        }
+        unsafe extern "C" {
+            static mach_task_self_: u32;
+            fn task_info(
+                target_task: u32,
+                flavor: i32,
+                task_info_out: *mut MachTaskBasicInfo,
+                task_info_out_cnt: *mut u32,
+            ) -> i32;
+        }
+        const MACH_TASK_BASIC_INFO: i32 = 20;
+        let mut info = MachTaskBasicInfo {
+            virtual_size: 0,
+            resident_size: 0,
+            resident_size_max: 0,
+            user_time: [0; 2],
+            system_time: [0; 2],
+            policy: 0,
+            suspend_count: 0,
+        };
+        let mut count =
+            (std::mem::size_of::<MachTaskBasicInfo>() / std::mem::size_of::<i32>()) as u32;
+        let kr = unsafe { task_info(mach_task_self_, MACH_TASK_BASIC_INFO, &mut info, &mut count) };
+        if kr == 0 {
+            Some(info.resident_size / 1024)
+        } else {
+            None
+        }
+    }
+    #[cfg(all(unix, not(target_os = "linux"), not(target_os = "macos")))]
     {
         let pid = std::process::id().to_string();
         let out = Command::new("ps")
@@ -43,8 +86,12 @@ fn current_rss_kib() -> Option<u64> {
             let s = String::from_utf8_lossy(&out.stdout);
             return s.trim().parse::<u64>().ok();
         }
+        return None;
     }
-    None
+    #[cfg(not(any(target_os = "linux", target_os = "macos", unix)))]
+    {
+        None
+    }
 }
 
 fn parse_u64_field(val: &Value, field: &str) -> u64 {
@@ -559,14 +606,64 @@ fn repeated_open_edit_close_rss_bounded() {
     let pptx = fixture_bytes("internal/test-lab/fixtures/upstream/c0/c0-01.pptx");
     let pdf = fixture_bytes("internal/test-lab/fixtures/authored/basic.pdf");
 
-    let mut rss_warmup = None;
+    // Warm all 4 formats, all 4 PDF rotation angles (0/90/180/270), and libmalloc/MoonBit
+    // allocator arenas (measured plateau at ~300 cycles) before snapshotting steady-state RSS.
+    for w in 0..400usize {
+        match w % 4 {
+            0 => {
+                let s = NativeSession::new(NativeFormat::Docx).unwrap();
+                s.open_bytes(&docx, OpenOptions::default()).unwrap();
+                let pid = s.paragraph_ids().unwrap()[0];
+                s.replace_paragraph_text(pid, &format!("cycle-{:03}", 200 + w), None)
+                    .unwrap();
+                let _ = s.save(None, None).unwrap();
+                s.close().unwrap();
+            }
+            1 => {
+                let s = NativeSession::new(NativeFormat::Xlsx).unwrap();
+                s.open_bytes(&xlsx, OpenOptions::default()).unwrap();
+                let sheet = s.sheet_names().unwrap()[0].clone();
+                s.set_cell_number(&sheet, "Z5", (200 + w) as f64, None).unwrap();
+                let _ = s.save(None, None).unwrap();
+                s.close().unwrap();
+            }
+            2 => {
+                let s = NativeSession::new(NativeFormat::Pptx).unwrap();
+                s.open_bytes(&pptx, OpenOptions::default()).unwrap();
+                let info = s.slide_shapes(0).unwrap();
+                let slide_id = parse_u64_field(&info, "slideId");
+                let shape_id = info["shapes"][0]["shapeId"].as_u64().unwrap() as u32;
+                s.set_shape_text(
+                    slide_id,
+                    shape_id,
+                    &[&format!("cycle-{:03}", 200 + w)],
+                    None,
+                )
+                .unwrap();
+                let _ = s.save(None, None).unwrap();
+                s.close().unwrap();
+            }
+            _ => {
+                let s = NativeSession::new(NativeFormat::Pdf).unwrap();
+                s.open_bytes(&pdf, OpenOptions::default()).unwrap();
+                let meta = s.page_meta(0).unwrap();
+                let page_id = parse_u64_field(&meta, "pageId");
+                s.rotate_page(page_id, (((w / 4) % 4) * 90) as i32, None)
+                    .unwrap();
+                let _ = s.save_pdf(None, false, None).unwrap();
+                s.close().unwrap();
+            }
+        }
+    }
+
+    let rss_warmup = current_rss_kib();
     for i in 0..200usize {
         match i % 4 {
             0 => {
                 let s = NativeSession::new(NativeFormat::Docx).unwrap();
                 s.open_bytes(&docx, OpenOptions::default()).unwrap();
                 let pid = s.paragraph_ids().unwrap()[0];
-                s.replace_paragraph_text(pid, &format!("cycle-{i}"), None)
+                s.replace_paragraph_text(pid, &format!("cycle-{i:03}"), None)
                     .unwrap();
                 let _ = s.save(None, None).unwrap();
                 s.close().unwrap();
@@ -585,7 +682,7 @@ fn repeated_open_edit_close_rss_bounded() {
                 let info = s.slide_shapes(0).unwrap();
                 let slide_id = parse_u64_field(&info, "slideId");
                 let shape_id = info["shapes"][0]["shapeId"].as_u64().unwrap() as u32;
-                s.set_shape_text(slide_id, shape_id, &[&format!("cycle-{i}")], None)
+                s.set_shape_text(slide_id, shape_id, &[&format!("cycle-{i:03}")], None)
                     .unwrap();
                 let _ = s.save(None, None).unwrap();
                 s.close().unwrap();
@@ -595,13 +692,11 @@ fn repeated_open_edit_close_rss_bounded() {
                 s.open_bytes(&pdf, OpenOptions::default()).unwrap();
                 let meta = s.page_meta(0).unwrap();
                 let page_id = parse_u64_field(&meta, "pageId");
-                s.rotate_page(page_id, ((i % 4) * 90) as i32, None).unwrap();
+                s.rotate_page(page_id, (((i / 4) % 4) * 90) as i32, None)
+                    .unwrap();
                 let _ = s.save_pdf(None, false, None).unwrap();
                 s.close().unwrap();
             }
-        }
-        if i == 19 {
-            rss_warmup = current_rss_kib();
         }
     }
     let rss_final = current_rss_kib();

@@ -299,8 +299,20 @@ fn make_complex_doc(
     {
       id: 1000UL,
       cells: [
-        { text: "ColA", style: p_style, revision: 1UL, },
-        { text: "ColB", style: p_style, revision: 1UL, },
+        {
+          text: "ColA",
+          style: p_style,
+          revision: 1UL,
+          grid_span: 1,
+          v_merge: @docx.MergeNone,
+        },
+        {
+          text: "ColB",
+          style: p_style,
+          revision: 1UL,
+          grid_span: 1,
+          v_merge: @docx.MergeNone,
+        },
       ],
       revision: 1UL,
     },
@@ -310,8 +322,20 @@ fn make_complex_doc(
     body_rows.push({
       id: (2000 + r).to_uint64(),
       cells: [
-        { text: "R\{r}", style: p_style, revision: 1UL, },
-        { text: "Value row \{r} table data", style: p_style, revision: 1UL, },
+        {
+          text: "R\{r}",
+          style: p_style,
+          revision: 1UL,
+          grid_span: 1,
+          v_merge: @docx.MergeNone,
+        },
+        {
+          text: "Value row \{r} table data",
+          style: p_style,
+          revision: 1UL,
+          grid_span: 1,
+          v_merge: @docx.MergeNone,
+        },
       ],
       revision: 1UL,
     })

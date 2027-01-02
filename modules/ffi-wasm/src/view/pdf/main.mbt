@@ -159,7 +159,9 @@ fn pdf_error_json(err : @pdf_model.PdfError) -> String {
     @pdf_model.InvalidHeader(..)
     | @pdf_model.InvalidSyntax(..)
     | @pdf_model.InvalidXref(..)
-    | @pdf_model.InvalidObject(..) => Corruption
+    | @pdf_model.InvalidObject(..)
+    | @pdf_model.RedactionResidueDetected(..) => Corruption
+    @pdf_model.IoError(..) => IoError
     @pdf_model.UnsupportedFilter(..) | @pdf_model.UnsupportedConstruct(..) =>
       UnsupportedConstruct
     @pdf_model.PermissionDenied(..) => PermissionDenied

@@ -73,6 +73,7 @@ fn is_supported_function(upper : String) -> Bool {
     | "FORMULATEXT"
     | "SEQUENCE"
     | "DATE"
+    | "SUMIF"
     | "SUBTOTAL" => true
     _ => false
   }
@@ -104,6 +105,8 @@ fn classify_ast(expr : Expr, unsupported : Array[String]) -> String? {
     | CellRef(..)
     | RangeRef(..)
     | SpillRef(..) => None
+    StructuredRef(table~, ..) => Some("structured table reference: \{table}")
+    NameRef(name) => Some("defined name: \{name}")
     RefUnion(items) => {
       for item in items {
         match classify_ast(item, unsupported) {
@@ -184,6 +187,7 @@ fn collect_static_deps(
   dr : Int32,
   dc : Int32,
   deps : Array[FacetDep],
+  visiting_names : Array[String],
 ) -> Unit {
   match expr {
     EmptyArg | Number(_) | Text(_) | Bool(_) | Error(_) => ()
@@ -240,14 +244,41 @@ fn collect_static_deps(
         _ => ()
       }
     }
+    StructuredRef(table~, specifier~, column~) =>
+      if wb.resolve_structured_ref(table, specifier, column)
+        is Some((target_sid, r1, c1, r2, c2)) {
+        push_unique_dep(
+          wb,
+          deps,
+          DepTarget::Range(sheet_id=target_sid, r1~, c1~, r2~, c2~),
+          DepFacet::Value,
+        )
+      }
+    NameRef(name) =>
+      if wb.resolve_defined_name_entry(sheet_id, name) is Some((key, entry)) {
+        if entry.ast is Some(dn_ast) {
+          let vkey = defined_name_visit_key(key.0, key.1)
+          if visiting_names.length() < 16 &&
+            push_unique_visit(visiting_names, vkey) {
+            let next_sid = wb
+              .resolve_defined_name_target_sid(sheet_id, entry)
+              .unwrap_or(sheet_id)
+            collect_static_deps(
+              wb, next_sid, dn_ast, 0, 0, deps, visiting_names,
+            )
+            ignore(visiting_names.pop())
+          }
+        }
+      }
     RefUnion(items) =>
       for item in items {
-        collect_static_deps(wb, sheet_id, item, dr, dc, deps)
+        collect_static_deps(wb, sheet_id, item, dr, dc, deps, visiting_names)
       }
-    Unary(expr~, ..) => collect_static_deps(wb, sheet_id, expr, dr, dc, deps)
+    Unary(expr~, ..) =>
+      collect_static_deps(wb, sheet_id, expr, dr, dc, deps, visiting_names)
     Binary(left~, right~, ..) => {
-      collect_static_deps(wb, sheet_id, left, dr, dc, deps)
-      collect_static_deps(wb, sheet_id, right, dr, dc, deps)
+      collect_static_deps(wb, sheet_id, left, dr, dc, deps, visiting_names)
+      collect_static_deps(wb, sheet_id, right, dr, dc, deps, visiting_names)
     }
     Call(name~, args~) => {
       let upper = name.to_upper()
@@ -295,7 +326,7 @@ fn collect_static_deps(
         }
       }
       for arg in args {
-        collect_static_deps(wb, sheet_id, arg, dr, dc, deps)
+        collect_static_deps(wb, sheet_id, arg, dr, dc, deps, visiting_names)
       }
     }
   }
@@ -310,7 +341,7 @@ fn CalcWorkbook::extract_static_deps(
   dc : Int32,
 ) -> Array[FacetDep] {
   let deps : Array[FacetDep] = []
-  collect_static_deps(self, sheet_id, ast, dr, dc, deps)
+  collect_static_deps(self, sheet_id, ast, dr, dc, deps, [])
   deps
 }
 

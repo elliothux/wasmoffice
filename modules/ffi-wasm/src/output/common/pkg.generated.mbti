@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-wasm/output/common"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/base",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
+  "wasmoffice/sdk/output/print",
+  "wasmoffice/sdk/output/vectorpdf",
+}
+
+// Values
+pub fn build_print_job_response(@wasmoffice/sdk/wire/common.OutputStore, @print.PrintJobOutput, page_tables? : Map[Int32, ReadOnlyArray[@scene.SceneDeltaOp]]) -> String
+
+pub fn build_vector_pdf_response(@wasmoffice/sdk/wire/common.OutputStore, @vectorpdf.VectorPdfResult) -> String
+
+pub fn decode_png_rgba(Bytes, UInt64, UInt64, part_name? : String) -> @print.OutputImageAsset raise @base.CoreError
+
+pub fn default_text_style(String) -> @text.TextStyle
+
+pub fn extract_scene_nodes(@scene.SceneFrame) -> Result[ReadOnlyArray[@scene.DrawNode], String]
+
+pub fn extract_scene_nodes_and_tables(@scene.SceneFrame) -> Result[(ReadOnlyArray[@scene.DrawNode], ReadOnlyArray[@scene.SceneDeltaOp]), String]
+
+pub fn extract_sfnt_gid_to_unicode(BytesView, @fonts.SfntFaceMeta) -> Map[UInt32, String] raise @base.CoreError
+
+pub fn extract_zip_png_media(Bytes, String, @base.CancellationToken) -> ReadOnlyArray[@print.OutputImageAsset] raise @base.CoreError
+
+pub fn has_png_signature(Bytes) -> Bool
+
+pub fn media_asset_id(String) -> UInt64
+
+pub fn merge_image_assets(ReadOnlyArray[@print.OutputImageAsset], ReadOnlyArray[@print.OutputImageAsset]) -> ReadOnlyArray[@print.OutputImageAsset]
+
+pub fn parse_font_licenses(Map[String, @json.Json], String) -> Result[ReadOnlyArray[@print.OutputFontLicense], String]
+
+pub fn parse_image_assets(Map[String, @json.Json], @wasmoffice/sdk/wire/common.InputList) -> Result[(ReadOnlyArray[@print.OutputImageAsset], Map[String, @print.OutputImageAsset]), String]
+
+pub fn parse_output_font_env(Map[String, @json.Json], @wasmoffice/sdk/wire/common.InputList) -> Result[ParsedOutputFontEnv, String]
+
+pub fn parse_print_config(Map[String, @json.Json], ReadOnlyArray[@print.OutputFontLicense]) -> Result[@print.PrintJobConfig, String]
+
+pub fn parse_vector_pdf_options(Map[String, @json.Json], ReadOnlyArray[@print.OutputFontLicense]) -> Result[@vectorpdf.VectorPdfOptions, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct ParsedOutputFontEnv {
+  font_env : @fonts.LayoutFontEnv
+  glyph_unicode : Map[UInt64, Map[UInt32, String]]?
+  derived_licenses : ReadOnlyArray[@print.OutputFontLicense]
+  sfnt_entries : ReadOnlyArray[(UInt64, Bytes, Int32)]
+}
+
+// Type aliases
+
+// Traits

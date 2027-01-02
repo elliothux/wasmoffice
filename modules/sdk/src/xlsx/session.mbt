@@ -28,6 +28,7 @@ struct XlsxSession {
   mut total_serialized_xml_parts : Int32
   mut derived_deps_hydrated : Bool
   mut output_epoch : UInt64
+  mut next_sheet_node_id : UInt64
   mut closed : Bool
 }
 
@@ -65,6 +66,7 @@ fn open_from_container(
     total_serialized_xml_parts: 0,
     derived_deps_hydrated: false,
     output_epoch: 0UL,
+    next_sheet_node_id: initial_state.sheet_count().to_uint64() + 1UL,
     closed: false,
   }
   if calc_mode is Some(mode) {

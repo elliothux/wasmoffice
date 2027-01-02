@@ -19,6 +19,7 @@ priv struct EvalCtx {
   stats_eval : Array[Int32] // [evaluated, cutoffs, spills]
   current_anchor : CellKey?
   cancel : @base.CancellationToken?
+  visiting_names : Array[String]
   mut array_error : @base.CoreError?
 }
 
@@ -475,6 +476,30 @@ fn EvalCtx::eval_arg_aggregate(
           None
         }
       }
+    StructuredRef(table~, specifier~, column~) =>
+      match self.wb.resolve_structured_ref(table, specifier, column) {
+        None => Some("#REF!")
+        Some((sid, lo_r, lo_c, hi_r, hi_c)) => {
+          self.ensure_range_formulas_fresh(sid, lo_r, lo_c, hi_r, hi_c)
+          self.record_dep(
+            DepTarget::Range(sheet_id=sid, r1=lo_r, c1=lo_c, r2=hi_r, c2=hi_c),
+            DepFacet::Value,
+          )
+          let grid = self.wb.sheet_entry_by_id(sid).unwrap().grid
+          match
+            self.wb.aggregates_reg.subscribe_and_kulisch(
+              sid, grid, lo_r, lo_c, hi_r, hi_c,
+            ) {
+            Ok((sub_acc, _, ne)) => {
+              acc.add_inplace(sub_acc)
+              non_empty_out[0] += ne
+              None
+            }
+            Err(err) => Some(err)
+          }
+        }
+      }
+    NameRef(name) => self.eval_defined_name_aggregate(name, acc, non_empty_out)
     _ =>
       match self.eval_expr(arg) {
         Array(values~, ..) => {
@@ -594,6 +619,15 @@ fn EvalCtx::eval_expr(self : EvalCtx, expr : Expr) -> EvalVal {
       }
     }
     SpillRef(sheet~, anchor~) => self.eval_spill_ref(sheet, anchor)
+    StructuredRef(table~, specifier~, column~) =>
+      match self.wb.resolve_structured_ref(table, specifier, column) {
+        None => Scalar(Error("#REF!"))
+        Some((sid, r1, c1, r2, c2)) => {
+          let (rows, cols, values) = self.eval_range_values(sid, r1, c1, r2, c2)
+          Array(rows~, cols~, values~)
+        }
+      }
+    NameRef(name) => self.eval_defined_name_expr(name)
     RefUnion(items) => {
       let out : Array[@store.CellValue] = []
       for item in items {

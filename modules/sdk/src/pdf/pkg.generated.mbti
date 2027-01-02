@@ -16,30 +16,43 @@ import {
 // Types and methods
 type PdfSdkSession
 pub fn PdfSdkSession::abort_save(Self, UInt64) -> Bool
+pub fn PdfSdkSession::add_annotation(Self, @base.NodeId, @model.PdfAnnotSubtype, @model.PdfRect, String, color_rgb? : (Double, Double, Double)?, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> UInt32 raise @model.PdfError
+pub fn PdfSdkSession::annotations(Self, @base.NodeId) -> Array[@model.PdfAnnotation] raise @model.PdfError
 pub fn PdfSdkSession::apply_batch(Self, ReadOnlyArray[@edit.PdfOp], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
+pub fn PdfSdkSession::apply_redactions(Self, Array[@model.RedactionTarget], permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Result[@model.PdfRedactionReceipt, @model.PdfError]
 pub fn PdfSdkSession::baseline_identity(Self) -> @transaction.StateIdentity raise @model.PdfError
 pub fn PdfSdkSession::baseline_state(Self) -> @model.PdfState raise @model.PdfError
 pub fn PdfSdkSession::begin_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, suffix_only? : Bool, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @model.PdfError
 pub fn PdfSdkSession::can_redo(Self) -> Bool
 pub fn PdfSdkSession::can_undo(Self) -> Bool
 pub fn PdfSdkSession::close(Self) -> Unit
+pub fn PdfSdkSession::confirm_redaction_replacement(Self, UInt64, Bool, Bool) -> Result[Unit, @model.PdfError]
 pub fn PdfSdkSession::confirm_save(Self, @common.SaveReceipt) -> @common.AckResult raise @model.PdfError
 pub fn PdfSdkSession::content_revision(Self) -> @base.ContentRevision raise @model.PdfError
 pub fn PdfSdkSession::decode_stream(Self, @model.PdfValue, max_bytes? : Int32, is_content? : Bool, is_image? : Bool, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
+pub fn PdfSdkSession::delete_annotation(Self, @base.NodeId, UInt32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
+pub fn PdfSdkSession::delete_page(Self, @base.NodeId, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
 pub fn PdfSdkSession::doc_id(Self) -> @base.DocumentId
 pub fn PdfSdkSession::export_tx_log(Self) -> @transaction.DomainTxLog[@edit.PdfOp] raise @model.PdfError
+pub fn PdfSdkSession::form_fields(Self) -> Array[@model.PdfFormFieldInfo] raise @model.PdfError
 pub fn PdfSdkSession::is_closed(Self) -> Bool
 pub fn PdfSdkSession::is_dirty(Self) -> Bool
 pub fn PdfSdkSession::last_confirmed_version(Self) -> @base.VersionId?
+pub fn PdfSdkSession::last_redaction_error(Self) -> String?
+pub fn PdfSdkSession::move_annotation(Self, @base.NodeId, UInt32, @model.PdfRect, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
+pub fn PdfSdkSession::move_page(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
 pub fn PdfSdkSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, primary_target_id? : String, limits? : @model.PdfLimits, cancel? : @base.CancellationToken) -> Self raise @model.PdfError
 pub fn PdfSdkSession::open_metrics(Self) -> @model.PdfOpenMetrics
 pub fn PdfSdkSession::page_at(Self, Int32) -> @model.PdfPageMeta? raise @model.PdfError
 pub fn PdfSdkSession::page_by_id(Self, @base.NodeId) -> @model.PdfPageMeta? raise @model.PdfError
 pub fn PdfSdkSession::page_count(Self) -> Int32 raise @model.PdfError
 pub fn PdfSdkSession::page_index_by_id(Self, @base.NodeId) -> Int32? raise @model.PdfError
+pub fn PdfSdkSession::pending_redaction_id(Self) -> UInt64?
 pub fn PdfSdkSession::pending_save_count(Self) -> Int32
 pub fn PdfSdkSession::primary_target_id(Self) -> String
+pub fn PdfSdkSession::redaction_cleanup_failed(Self) -> Bool
 pub fn PdfSdkSession::redo(Self) -> Bool raise @model.PdfError
+pub fn PdfSdkSession::reorder_pages(Self, Array[@base.NodeId], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
 pub fn PdfSdkSession::resolve_object(Self, @model.PdfObjRef, cancel? : @base.CancellationToken) -> @model.PdfValue raise @model.PdfError
 pub fn PdfSdkSession::rotate_page(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
 pub fn PdfSdkSession::rotate_page_by(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
@@ -47,6 +60,7 @@ pub fn PdfSdkSession::save_incremental_bytes(Self, expected_source_version? : @b
 pub fn PdfSdkSession::save_incremental_suffix(Self, expected_source_version? : @base.VersionId, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
 pub fn PdfSdkSession::save_metrics(Self) -> @model.PdfSaveMetrics?
 pub fn PdfSdkSession::security(Self) -> @model.PdfSecurityInfo
+pub fn PdfSdkSession::set_form_field(Self, String, String, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
 pub fn PdfSdkSession::source_id(Self) -> String
 pub fn PdfSdkSession::source_version(Self) -> @base.VersionId
 pub fn PdfSdkSession::state_snapshot(Self) -> @transaction.DomainSnapshot[@model.PdfState] raise @model.PdfError

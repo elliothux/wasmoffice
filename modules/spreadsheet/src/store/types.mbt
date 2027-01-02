@@ -197,6 +197,12 @@ pub(all) enum SheetAxisOp {
 }
 
 ///|
+/// Reference-boxed `SheetGrid` permitting semantically invariant physical compaction.
+priv struct GridBox {
+  mut grid : SheetGrid
+}
+
+///|
 /// Immutable worksheet snapshot overlaying persistent HAMT edit deltas on top of
 /// an immutable `LoadedSheetBaseline` (standalone or shared via `WorkbookSourceCache`).
 pub struct SheetState {
@@ -213,7 +219,7 @@ pub struct SheetState {
   dirty_coords : @immut_hashmap.HashMap[CellCoord, Bool]
   dirty : Bool
   priv local_formula_index : SheetFormulaIndex?
-  priv structural_grid : SheetGrid?
+  priv structural_grid : GridBox?
   priv min_struct_row : Int32?
   priv min_struct_col : Int32?
   priv axis_op_log : SheetAxisOpLog
@@ -320,7 +326,7 @@ pub fn SheetState::is_protected(self : SheetState) -> Bool {
 /// Return normalized merged cell ranges on this worksheet.
 pub fn SheetState::merge_ranges(self : SheetState) -> ReadOnlyArray[MergeRange] {
   match self.structural_grid {
-    Some(g) => g.merge_ranges
+    Some(g) => g.grid.merge_ranges
     None =>
       match self.baseline() {
         Some(b) => b.merge_ranges
@@ -336,7 +342,7 @@ pub fn SheetState::formulas(
 ) -> ReadOnlyArray[(CellCoord, FormulaCell)] {
   if self.structural_grid is Some(g) {
     let arr : Array[(CellCoord, FormulaCell)] = []
-    LiveSpanCursor::for_each_range(g, 1, 1, MAX_ROW, MAX_COL, cell => {
+    LiveSpanCursor::for_each_range(g.grid, 1, 1, MAX_ROW, MAX_COL, cell => {
       if cell.record.formula is Some(fc) {
         arr.push((cell.record.coord, fc))
       }
@@ -368,7 +374,7 @@ pub fn SheetState::formulas(
 /// Return the cell record at `coord`, checking persistent edit overlays before the shared baseline.
 pub fn SheetState::cell(self : SheetState, coord : CellCoord) -> CellRecord? {
   if self.structural_grid is Some(g) {
-    return g.get_cell(coord.row, coord.col)
+    return g.grid.get_cell(coord.row, coord.col)
   }
   match self.edited_cells.get(coord) {
     Some(rec) => Some(rec)
@@ -387,7 +393,7 @@ pub fn SheetState::each_cell(
   f : (CellCoord, CellRecord) -> Unit,
 ) -> Unit {
   if self.structural_grid is Some(g) {
-    LiveSpanCursor::for_each_range(g, 1, 1, MAX_ROW, MAX_COL, cell => {
+    LiveSpanCursor::for_each_range(g.grid, 1, 1, MAX_ROW, MAX_COL, cell => {
       f(cell.record.coord, cell.record)
     })
     return
@@ -412,7 +418,7 @@ pub fn SheetState::effective_cells(
 ) -> @immut_hashmap.HashMap[CellCoord, CellRecord] {
   if self.structural_grid is Some(g) {
     let mut out = @immut_hashmap.HashMap::empty()
-    LiveSpanCursor::for_each_range(g, 1, 1, MAX_ROW, MAX_COL, cell => {
+    LiveSpanCursor::for_each_range(g.grid, 1, 1, MAX_ROW, MAX_COL, cell => {
       out = out.insert(cell.record.coord, cell.record)
     })
     return out
@@ -511,7 +517,11 @@ pub fn SheetState::with_cell(
     )
   }
   if self.structural_grid is Some(g) {
-    let (next_g, _) = g.set_cell(record.coord.row, record.coord.col, record)
+    let (next_g, _) = g.grid.set_cell(
+      record.coord.row,
+      record.coord.col,
+      record,
+    )
     let next_dirty_coords = if record.dirty {
       self.dirty_coords.insert(record.coord, true)
     } else if self.dirty_coords.contains(record.coord) {
@@ -533,7 +543,7 @@ pub fn SheetState::with_cell(
       dirty_coords: next_dirty_coords,
       dirty,
       local_formula_index: next_formula_index,
-      structural_grid: Some(next_g),
+      structural_grid: Some(GridBox::{ grid: next_g, }),
       min_struct_row: self.min_struct_row,
       min_struct_col: self.min_struct_col,
       axis_op_log: self.axis_op_log,
@@ -631,10 +641,10 @@ pub impl Eq for SheetState with fn equal(self, other) {
       self.edited_cells == other.edited_cells &&
       self.formula_overrides == other.formula_overrides
     (Some(g1), Some(g2)) =>
-      g1.row_axis.len() == g2.row_axis.len() &&
-      g1.col_axis.len() == g2.col_axis.len() &&
-      g1.merge_ranges == g2.merge_ranges &&
-      g1.export_rows() == g2.export_rows()
+      g1.grid.row_axis.len() == g2.grid.row_axis.len() &&
+      g1.grid.col_axis.len() == g2.grid.col_axis.len() &&
+      g1.grid.merge_ranges == g2.grid.merge_ranges &&
+      g1.grid.export_rows() == g2.grid.export_rows()
     _ => false
   }
 }
@@ -649,6 +659,7 @@ pub struct WorkbookState {
   has_shared_strings_part : Bool
   workbook_protected : Bool
   signed : Bool
+  priv sheet_ref_log : ReadOnlyArray[SheetRefEvent]
 }
 
 ///|
@@ -695,6 +706,7 @@ pub fn WorkbookState::new(
     has_shared_strings_part,
     workbook_protected,
     signed,
+    sheet_ref_log: ReadOnlyArray::from_array([]),
   }
 }
 
@@ -714,6 +726,7 @@ pub fn WorkbookState::fork_source_cache(self : WorkbookState) -> WorkbookState {
     has_shared_strings_part: self.has_shared_strings_part,
     workbook_protected: self.workbook_protected,
     signed: self.signed,
+    sheet_ref_log: self.sheet_ref_log,
   }
 }
 
@@ -873,6 +886,7 @@ pub fn WorkbookState::with_sheet_at(
     has_shared_strings_part: self.has_shared_strings_part,
     workbook_protected: self.workbook_protected,
     signed: self.signed,
+    sheet_ref_log: self.sheet_ref_log,
   }
 }
 
@@ -895,6 +909,7 @@ pub fn WorkbookState::with_loaded_shared_strings(
     has_shared_strings_part: true,
     workbook_protected: self.workbook_protected,
     signed: self.signed,
+    sheet_ref_log: self.sheet_ref_log,
   }
 }
 
@@ -917,6 +932,7 @@ pub fn WorkbookState::with_derived_deps(
     has_shared_strings_part: self.has_shared_strings_part,
     workbook_protected: self.workbook_protected,
     signed: self.signed,
+    sheet_ref_log: self.sheet_ref_log,
   }
 }
 

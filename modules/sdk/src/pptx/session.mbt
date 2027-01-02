@@ -110,7 +110,11 @@ fn PptxSession::ensure_slide_loaded_at(
     return existing
   }
   let (data, layout_part) = self.container.load_slide(state, slide_index)
-  self.editor.hydrate_slide(slot.slide_id, data, layout_part~)
+  let master_part = match layout_part {
+    Some(lp) => self.container.master_part_for_layout(lp)
+    None => slot.master_part
+  }
+  self.editor.hydrate_slide(slot.slide_id, data, layout_part~, master_part~)
   data
 }
 
@@ -546,7 +550,10 @@ pub fn PptxSession::chart_parts_for_embedded_xlsx(
   embedded_xlsx_part : String,
 ) -> ReadOnlyArray[String] raise @base.CoreError {
   self.ensure_open()
-  self.container.chart_parts_for_embedded_xlsx(embedded_xlsx_part)
+  self.container.chart_parts_for_embedded_xlsx_in_state(
+    self.editor.state(),
+    embedded_xlsx_part,
+  )
 }
 
 ///|

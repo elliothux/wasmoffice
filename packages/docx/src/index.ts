@@ -3,7 +3,6 @@ import {
   buildSaveCommand,
   createArtifactSession,
   expectBoolean,
-  expectNullableString,
   expectNumber,
   expectRecord,
   expectString,
@@ -21,18 +20,48 @@ import {
   type PermissionFlag,
   type SaveReceiptInput,
   type SaveStatusResult,
-  type SaveTargetKind,
   type SessionBinding,
   type WasmSource,
 } from "@wasmoffice/wasm";
+import {
+  parseComments,
+  parseHistoryResult,
+  parseProtection,
+  parseRevisions,
+  parseTables,
+  toNodeIdWire,
+  type DocxCommentInfo,
+  type DocxCreatedBookmarkResult,
+  type DocxCreatedCommentResult,
+  type DocxEditOptions,
+  type DocxHistoryResult,
+  type DocxMutationResult,
+  type DocxProtectionInfo,
+  type DocxRevisionInfo,
+  type DocxRunFormatPatch,
+  type DocxSaveOptions,
+  type DocxSaveResult,
+  type DocxTableCellInfo,
+  type DocxTableInfo,
+  type DocxTableRowInfo,
+} from "./operations.js";
 
-export interface DocxProtectionInfo {
-  readonly signed: boolean;
-  readonly documentProtected: boolean;
-  readonly isProtected: boolean;
-  readonly editRestriction: string | null;
-  readonly reason: string | null;
-}
+export type {
+  DocxCommentInfo,
+  DocxCreatedBookmarkResult,
+  DocxCreatedCommentResult,
+  DocxEditOptions,
+  DocxHistoryResult,
+  DocxMutationResult,
+  DocxProtectionInfo,
+  DocxRevisionInfo,
+  DocxRunFormatPatch,
+  DocxSaveOptions,
+  DocxSaveResult,
+  DocxTableCellInfo,
+  DocxTableInfo,
+  DocxTableRowInfo,
+};
 
 export interface OpenDocxOptions {
   readonly wasm: WasmSource;
@@ -42,67 +71,6 @@ export interface OpenDocxOptions {
   readonly permissions?: readonly PermissionFlag[];
   readonly budget?: BudgetInput;
   readonly signal?: AbortSignalLike;
-}
-
-export interface DocxEditOptions {
-  readonly permissions?: readonly PermissionFlag[];
-  readonly budget?: BudgetInput;
-  readonly signal?: AbortSignalLike;
-}
-
-export interface DocxSaveOptions {
-  readonly expectedSourceVersion?: bigint | string | number;
-  readonly target?: SaveTargetKind;
-  readonly targetId?: string;
-  readonly trackReceipt?: boolean;
-  readonly signal?: AbortSignalLike;
-}
-
-export interface DocxMutationResult {
-  readonly versionId: string;
-  readonly isDirty: boolean;
-  readonly canUndo: boolean;
-  readonly canRedo: boolean;
-}
-
-export interface DocxHistoryResult extends DocxMutationResult {
-  readonly changed: boolean;
-}
-
-export interface DocxSaveResult {
-  readonly bytes: Uint8Array;
-  readonly sourceVersion: string;
-  readonly versionId: string;
-  readonly requestVersion: string;
-  readonly requestSeq: string;
-  readonly receiptId: string;
-  readonly target: SaveTargetKind;
-  readonly targetId: string;
-  readonly contentHash: string;
-  readonly isDirty: boolean;
-  readonly savedVersion: string | null;
-}
-
-function parseProtection(raw: unknown): DocxProtectionInfo {
-  const obj = expectRecord(raw, "protection");
-  return {
-    signed: expectBoolean(obj, "signed"),
-    documentProtected: expectBoolean(obj, "documentProtected"),
-    isProtected: expectBoolean(obj, "isProtected"),
-    editRestriction: expectNullableString(obj, "editRestriction"),
-    reason: expectNullableString(obj, "reason"),
-  };
-}
-
-function parseHistoryResult(raw: unknown): DocxHistoryResult {
-  const obj = expectRecord(raw, "history result");
-  return {
-    changed: expectBoolean(obj, "changed"),
-    versionId: expectString(obj, "versionId"),
-    isDirty: expectBoolean(obj, "isDirty"),
-    canUndo: expectBoolean(obj, "canUndo"),
-    canRedo: expectBoolean(obj, "canRedo"),
-  };
 }
 
 export class DocxSession {
@@ -246,28 +214,25 @@ export class DocxSession {
     return expectString(value, "text");
   }
 
-  replaceParagraphText(
-    paragraphId: bigint | string | number,
-    text: string,
-    options?: DocxEditOptions,
+  private mutateDocx(
+    req: Record<string, unknown>,
+    options: DocxEditOptions | undefined,
   ): DocxMutationResult {
     const scope = this.binding.createCancelScope(options?.signal);
     try {
-      const req: Record<string, unknown> = {
-        command: "replace_paragraph_text",
-        paragraphId: toWireUint64(paragraphId),
-        text,
+      const payload: Record<string, unknown> = {
+        ...req,
         cancelId: scope.cancelId,
       };
       if (options?.permissions !== undefined) {
-        req["permissions"] = options.permissions;
+        payload["permissions"] = options.permissions;
       }
-      if (options?.budget !== undefined) req["budget"] = options.budget;
+      if (options?.budget !== undefined) payload["budget"] = options.budget;
       const value = expectRecord(
         unwrapEnvelope(
-          this.binding.call(JSON.stringify(req), this.emptyInputs()),
+          this.binding.call(JSON.stringify(payload), this.emptyInputs()),
         ),
-        "docx.replace_paragraph_text",
+        `docx.${String(req["command"])}`,
       );
       const versionId = expectString(value, "versionId");
       const isDirty = expectBoolean(value, "isDirty");
@@ -282,6 +247,297 @@ export class DocxSession {
     } finally {
       scope.dispose();
     }
+  }
+
+  replaceParagraphText(
+    paragraphId: bigint | string | number,
+    text: string,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "replace_paragraph_text",
+        paragraphId: toNodeIdWire(paragraphId),
+        text,
+      },
+      options,
+    );
+  }
+
+  replaceCrossParagraphText(
+    startParagraphId: bigint | string | number,
+    startOffset: number,
+    endParagraphId: bigint | string | number,
+    endOffset: number,
+    replacement: string,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "replace_cross_paragraph_text",
+        startParagraphId: toNodeIdWire(startParagraphId),
+        startOffset,
+        endParagraphId: toNodeIdWire(endParagraphId),
+        endOffset,
+        replacement,
+      },
+      options,
+    );
+  }
+
+  setParagraphStyle(
+    paragraphId: bigint | string | number,
+    styleId: string | null,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "set_paragraph_style",
+        paragraphId: toNodeIdWire(paragraphId),
+        styleId,
+      },
+      options,
+    );
+  }
+
+  setParagraphList(
+    paragraphId: bigint | string | number,
+    numId: number | null,
+    ilvl: number | null,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "set_paragraph_list",
+        paragraphId: toNodeIdWire(paragraphId),
+        numId,
+        ilvl,
+      },
+      options,
+    );
+  }
+
+  setRunFormat(
+    paragraphId: bigint | string | number,
+    startOffset: number,
+    endOffset: number,
+    patch: DocxRunFormatPatch,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    const req: Record<string, unknown> = {
+      command: "set_run_format",
+      paragraphId: toNodeIdWire(paragraphId),
+      startOffset,
+      endOffset,
+    };
+    if (patch.bold !== undefined) req["bold"] = patch.bold;
+    if (patch.italic !== undefined) req["italic"] = patch.italic;
+    if (patch.colorHex !== undefined) req["colorHex"] = patch.colorHex;
+    return this.mutateDocx(req, options);
+  }
+
+  tables(): DocxTableInfo[] {
+    return parseTables(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "tables" }),
+          this.emptyInputs(),
+        ),
+      ),
+    );
+  }
+
+  insertTableRow(
+    tableId: bigint | string | number,
+    rowIndex: number,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "insert_table_row",
+        tableId: toNodeIdWire(tableId),
+        rowIndex,
+      },
+      options,
+    );
+  }
+
+  deleteTableRow(
+    tableId: bigint | string | number,
+    rowIndex: number,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "delete_table_row",
+        tableId: toNodeIdWire(tableId),
+        rowIndex,
+      },
+      options,
+    );
+  }
+
+  insertTableCol(
+    tableId: bigint | string | number,
+    colIndex: number,
+    widthTwips?: number,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    const req: Record<string, unknown> = {
+      command: "insert_table_col",
+      tableId: toNodeIdWire(tableId),
+      colIndex,
+    };
+    if (widthTwips !== undefined) req["widthTwips"] = widthTwips;
+    return this.mutateDocx(req, options);
+  }
+
+  deleteTableCol(
+    tableId: bigint | string | number,
+    colIndex: number,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx(
+      {
+        command: "delete_table_col",
+        tableId: toNodeIdWire(tableId),
+        colIndex,
+      },
+      options,
+    );
+  }
+
+  comments(): DocxCommentInfo[] {
+    return parseComments(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "comments" }),
+          this.emptyInputs(),
+        ),
+      ),
+    );
+  }
+
+  addComment(
+    paragraphId: bigint | string | number,
+    startOffset: number,
+    endOffset: number,
+    author: string,
+    text: string,
+    date?: string,
+    options?: DocxEditOptions,
+  ): DocxCreatedCommentResult {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const req: Record<string, unknown> = {
+        command: "add_comment",
+        paragraphId: toNodeIdWire(paragraphId),
+        startOffset,
+        endOffset,
+        author,
+        text,
+        cancelId: scope.cancelId,
+      };
+      if (date !== undefined) req["date"] = date;
+      if (options?.permissions !== undefined) {
+        req["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) req["budget"] = options.budget;
+      const value = expectRecord(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(req), this.emptyInputs()),
+        ),
+        "docx.add_comment",
+      );
+      const versionId = expectString(value, "versionId");
+      const isDirty = expectBoolean(value, "isDirty");
+      this.version = versionId;
+      this.dirty = isDirty;
+      return {
+        commentId: expectString(value, "commentId"),
+        versionId,
+        isDirty,
+        canUndo: expectBoolean(value, "canUndo"),
+        canRedo: expectBoolean(value, "canRedo"),
+      };
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  deleteComment(
+    commentId: string,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx({ command: "delete_comment", commentId }, options);
+  }
+
+  addBookmark(
+    paragraphId: bigint | string | number,
+    startOffset: number,
+    endOffset: number,
+    name: string,
+    options?: DocxEditOptions,
+  ): DocxCreatedBookmarkResult {
+    const scope = this.binding.createCancelScope(options?.signal);
+    try {
+      const req: Record<string, unknown> = {
+        command: "add_bookmark",
+        paragraphId: toNodeIdWire(paragraphId),
+        startOffset,
+        endOffset,
+        name,
+        cancelId: scope.cancelId,
+      };
+      if (options?.permissions !== undefined) {
+        req["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) req["budget"] = options.budget;
+      const value = expectRecord(
+        unwrapEnvelope(
+          this.binding.call(JSON.stringify(req), this.emptyInputs()),
+        ),
+        "docx.add_bookmark",
+      );
+      const versionId = expectString(value, "versionId");
+      const isDirty = expectBoolean(value, "isDirty");
+      this.version = versionId;
+      this.dirty = isDirty;
+      return {
+        bookmarkId: expectString(value, "bookmarkId"),
+        versionId,
+        isDirty,
+        canUndo: expectBoolean(value, "canUndo"),
+        canRedo: expectBoolean(value, "canRedo"),
+      };
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  revisions(): DocxRevisionInfo[] {
+    return parseRevisions(
+      unwrapEnvelope(
+        this.binding.call(
+          JSON.stringify({ command: "revisions" }),
+          this.emptyInputs(),
+        ),
+      ),
+    );
+  }
+
+  acceptRevision(
+    revisionId: string,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx({ command: "accept_revision", revisionId }, options);
+  }
+
+  rejectRevision(
+    revisionId: string,
+    options?: DocxEditOptions,
+  ): DocxMutationResult {
+    return this.mutateDocx({ command: "reject_revision", revisionId }, options);
   }
 
   undo(): DocxHistoryResult {

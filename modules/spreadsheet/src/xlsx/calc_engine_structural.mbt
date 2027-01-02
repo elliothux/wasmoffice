@@ -95,6 +95,7 @@ pub fn XlsxCalcEngine::sync_structural_transform(
   op : XlsxCalcStructuralOp,
   undo_depth~ : Int32,
 ) -> Unit {
+  self.prune_undo_from(undo_depth)
   let calc_wb = self.hydrated.workbook
   let delta = match op {
     InsertRows(at~, count~) =>
@@ -141,6 +142,7 @@ fn XlsxCalcEngine::restore_struct_undo_delta(
       ),
     )
   }
+  calc_wb.restore_defined_names(delta.affected_defined_names)
   calc_wb.restore_chart_bindings(delta.affected_charts)
 }
 
@@ -195,6 +197,12 @@ pub fn XlsxCalcEngine::sync_undo(
       self.record_last_eval_outputs()
     }
     MoveCols(..) => ()
+    AddSheet(..)
+    | RenameSheet(..)
+    | CopySheet(..)
+    | DeleteSheet(..)
+    | MoveSheet(..) => self.restore_undo_snapshot(prev_depth)
+    CopyRange(..) | Batch(..) => self.restore_cell_undo_delta(prev_depth)
   }
 }
 
@@ -205,6 +213,7 @@ pub fn XlsxCalcEngine::sync_redo(
   self : XlsxCalcEngine,
   op : XlsxCalcEditOp,
   undo_depth~ : Int32,
+  state? : @store.WorkbookState,
 ) -> Unit {
   match op {
     SetNumber(sheet_name~, coord~, value~) =>
@@ -247,5 +256,28 @@ pub fn XlsxCalcEngine::sync_redo(
         undo_depth~,
       )
     MoveCols(..) => ()
+    AddSheet(name~) => self.sync_add_sheet(name, undo_depth~)
+    RenameSheet(old_name~, new_name~) =>
+      self.sync_rename_sheet(old_name, new_name, undo_depth~)
+    CopySheet(src_name~, new_name~) =>
+      self.sync_copy_sheet(src_name, new_name, undo_depth~)
+    DeleteSheet(name~) => self.sync_delete_sheet(name, undo_depth~)
+    MoveSheet(from_index~, to_index~) =>
+      self.sync_move_sheet(from_index, to_index, undo_depth~)
+    CopyRange(src_sheet~, src_range~, dst_sheet~, dst_top_left~) =>
+      if state is Some(st) {
+        self.sync_copy_range(
+          src_sheet,
+          src_range,
+          dst_sheet,
+          dst_top_left,
+          st,
+          undo_depth~,
+        )
+      }
+    Batch(sheet_name~, coords~) =>
+      if state is Some(st) {
+        self.sync_batch_from_state(sheet_name, coords, st, undo_depth~)
+      }
   }
 }

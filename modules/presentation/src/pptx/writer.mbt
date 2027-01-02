@@ -261,6 +261,137 @@ fn append_single_paragraph_patch(
 }
 
 ///|
+fn append_tx_body_paragraphs_patches(
+  doc : @xml.XmlDocument,
+  tx_id : Int32,
+  paragraphs : ReadOnlyArray[String],
+  patches : Array[@xml.XmlPatch],
+) -> Unit raise @base.CoreError {
+  let nodes = doc.nodes()
+  let tx_node = nodes[tx_id]
+  let (a_prefix, a_xmlns) = doc.resolve_tag_context(tx_id, A_NS)
+  let existing_ps : Array[Int32] = []
+  for cid in tx_node.children {
+    if is_a(nodes[cid], "p") {
+      existing_ps.push(cid)
+    }
+  }
+  // ECMA-376 CT_TextBody requires at least one <a:p> child (p+, minOccurs="1").
+  if paragraphs.is_empty() {
+    if existing_ps.is_empty() {
+      let empty_p = "<\{a_prefix}p\{a_xmlns}/>"
+      doc.verify_fragment_semantic(tx_id, empty_p, expected_canonical_ns=A_NS)
+      if tx_node.empty {
+        patches.push(
+          @xml.XmlPatch::new(
+            start=tx_node.raw_end - 2,
+            end=tx_node.raw_end,
+            replacement=">\{empty_p}</\{tx_node.qualified_name}>",
+          ),
+        )
+      } else {
+        patches.push(
+          @xml.XmlPatch::new(
+            start=tx_node.closing_start,
+            end=tx_node.closing_start,
+            replacement=empty_p,
+          ),
+        )
+      }
+      return
+    }
+    let first_p = nodes[existing_ps[0]]
+    let (ppr_raw, _, end_rpr_raw) = extract_paragraph_style_raw(
+      doc,
+      existing_ps[0],
+    )
+    let inner = ppr_raw + end_rpr_raw
+    if !inner.is_empty() {
+      doc.verify_fragment_semantic(
+        existing_ps[0],
+        inner,
+        expected_canonical_ns=A_NS,
+      )
+    }
+    if !first_p.empty {
+      patches.push(
+        @xml.XmlPatch::new(
+          start=first_p.opening_end,
+          end=first_p.closing_start,
+          replacement=inner,
+        ),
+      )
+    }
+    for i in 1..<existing_ps.length() {
+      let p_node = nodes[existing_ps[i]]
+      patches.push(
+        @xml.XmlPatch::new(
+          start=p_node.raw_start,
+          end=p_node.raw_end,
+          replacement="",
+        ),
+      )
+    }
+    return
+  }
+  let shared = if existing_ps.length() < paragraphs.length() {
+    existing_ps.length()
+  } else {
+    paragraphs.length()
+  }
+  for i in 0..<shared {
+    append_single_paragraph_patch(doc, existing_ps[i], paragraphs[i], patches)
+  }
+  if paragraphs.length() > existing_ps.length() {
+    let (tpl_ppr, tpl_rpr, tpl_end_rpr) = if existing_ps.is_empty() {
+      ("", "", "")
+    } else {
+      extract_paragraph_style_raw(doc, existing_ps[existing_ps.length() - 1])
+    }
+    let buf = StringBuilder()
+    for i in existing_ps.length()..<paragraphs.length() {
+      buf.write_string("<\{a_prefix}p\{a_xmlns}>")
+      buf.write_string(tpl_ppr)
+      buf.write_string(
+        build_a_run_xml(a_prefix, a_xmlns, tpl_rpr, paragraphs[i]),
+      )
+      buf.write_string(tpl_end_rpr)
+      buf.write_string("</\{a_prefix}p>")
+    }
+    let frag = buf.to_string()
+    doc.verify_fragment_semantic(tx_id, frag, expected_canonical_ns=A_NS)
+    if tx_node.empty {
+      patches.push(
+        @xml.XmlPatch::new(
+          start=tx_node.raw_end - 2,
+          end=tx_node.raw_end,
+          replacement=">\{frag}</\{tx_node.qualified_name}>",
+        ),
+      )
+    } else {
+      patches.push(
+        @xml.XmlPatch::new(
+          start=tx_node.closing_start,
+          end=tx_node.closing_start,
+          replacement=frag,
+        ),
+      )
+    }
+  } else if existing_ps.length() > paragraphs.length() {
+    for i in paragraphs.length()..<existing_ps.length() {
+      let p_node = nodes[existing_ps[i]]
+      patches.push(
+        @xml.XmlPatch::new(
+          start=p_node.raw_start,
+          end=p_node.raw_end,
+          replacement="",
+        ),
+      )
+    }
+  }
+}
+
+///|
 fn append_shape_text_patches(
   doc : @xml.XmlDocument,
   sp_node_id : Int32,
@@ -296,141 +427,8 @@ fn append_shape_text_patches(
         @xml.XmlPatch::new(start=insert_pos, end=insert_pos, replacement=frag),
       )
     }
-    Some(tx_id) => {
-      let tx_node = nodes[tx_id]
-      let (a_prefix, a_xmlns) = doc.resolve_tag_context(tx_id, A_NS)
-      let existing_ps : Array[Int32] = []
-      for cid in tx_node.children {
-        if is_a(nodes[cid], "p") {
-          existing_ps.push(cid)
-        }
-      }
-      // ECMA-376 CT_TextBody requires at least one <a:p> child (p+, minOccurs="1").
-      if paragraphs.is_empty() {
-        if existing_ps.is_empty() {
-          let empty_p = "<\{a_prefix}p\{a_xmlns}/>"
-          doc.verify_fragment_semantic(
-            tx_id,
-            empty_p,
-            expected_canonical_ns=A_NS,
-          )
-          if tx_node.empty {
-            patches.push(
-              @xml.XmlPatch::new(
-                start=tx_node.raw_end - 2,
-                end=tx_node.raw_end,
-                replacement=">\{empty_p}</\{tx_node.qualified_name}>",
-              ),
-            )
-          } else {
-            patches.push(
-              @xml.XmlPatch::new(
-                start=tx_node.closing_start,
-                end=tx_node.closing_start,
-                replacement=empty_p,
-              ),
-            )
-          }
-          return
-        }
-        let first_p = nodes[existing_ps[0]]
-        let (ppr_raw, _, end_rpr_raw) = extract_paragraph_style_raw(
-          doc,
-          existing_ps[0],
-        )
-        let inner = ppr_raw + end_rpr_raw
-        if !inner.is_empty() {
-          doc.verify_fragment_semantic(
-            existing_ps[0],
-            inner,
-            expected_canonical_ns=A_NS,
-          )
-        }
-        if !first_p.empty {
-          patches.push(
-            @xml.XmlPatch::new(
-              start=first_p.opening_end,
-              end=first_p.closing_start,
-              replacement=inner,
-            ),
-          )
-        }
-        for i in 1..<existing_ps.length() {
-          let p_node = nodes[existing_ps[i]]
-          patches.push(
-            @xml.XmlPatch::new(
-              start=p_node.raw_start,
-              end=p_node.raw_end,
-              replacement="",
-            ),
-          )
-        }
-        return
-      }
-      let shared = if existing_ps.length() < paragraphs.length() {
-        existing_ps.length()
-      } else {
-        paragraphs.length()
-      }
-      for i in 0..<shared {
-        append_single_paragraph_patch(
-          doc,
-          existing_ps[i],
-          paragraphs[i],
-          patches,
-        )
-      }
-      if paragraphs.length() > existing_ps.length() {
-        let (tpl_ppr, tpl_rpr, tpl_end_rpr) = if existing_ps.is_empty() {
-          ("", "", "")
-        } else {
-          extract_paragraph_style_raw(
-            doc,
-            existing_ps[existing_ps.length() - 1],
-          )
-        }
-        let buf = StringBuilder()
-        for i in existing_ps.length()..<paragraphs.length() {
-          buf.write_string("<\{a_prefix}p\{a_xmlns}>")
-          buf.write_string(tpl_ppr)
-          buf.write_string(
-            build_a_run_xml(a_prefix, a_xmlns, tpl_rpr, paragraphs[i]),
-          )
-          buf.write_string(tpl_end_rpr)
-          buf.write_string("</\{a_prefix}p>")
-        }
-        let frag = buf.to_string()
-        doc.verify_fragment_semantic(tx_id, frag, expected_canonical_ns=A_NS)
-        if tx_node.empty {
-          patches.push(
-            @xml.XmlPatch::new(
-              start=tx_node.raw_end - 2,
-              end=tx_node.raw_end,
-              replacement=">\{frag}</\{tx_node.qualified_name}>",
-            ),
-          )
-        } else {
-          patches.push(
-            @xml.XmlPatch::new(
-              start=tx_node.closing_start,
-              end=tx_node.closing_start,
-              replacement=frag,
-            ),
-          )
-        }
-      } else if existing_ps.length() > paragraphs.length() {
-        for i in paragraphs.length()..<existing_ps.length() {
-          let p_node = nodes[existing_ps[i]]
-          patches.push(
-            @xml.XmlPatch::new(
-              start=p_node.raw_start,
-              end=p_node.raw_end,
-              replacement="",
-            ),
-          )
-        }
-      }
-    }
+    Some(tx_id) =>
+      append_tx_body_paragraphs_patches(doc, tx_id, paragraphs, patches)
   }
 }
 
@@ -488,25 +486,57 @@ pub fn serialize_slide_xml_surgical(
         )
       }
       Some(shape) =>
-        if shape.dirty && is_p(nodes[node_ids[0]], "sp") {
+        if shape.dirty {
           if node_ids.length() > 1 || duplicate_current.contains(sid) {
             raise @base.InvalidTarget(
               reason="ambiguous duplicate shape id \{sid} on slide \{slide_data.part_path}",
             )
           }
           let node_id = node_ids[0]
-          if shape.has_mce_fallback ||
-            is_inside_mce_choice_with_fallback(doc, node_id) {
-            raise @base.UnsupportedConstruct(
-              reason="cannot edit shape \{sid} inside mc:Choice with mc:Fallback sibling",
-            )
+          let node = nodes[node_id]
+          let any_specific = shape.dirty_text ||
+            shape.dirty_bounds ||
+            shape.dirty_picture_style ||
+            shape.dirty_table
+          let patch_text = shape.dirty_text || !any_specific
+          let needs_patch = shape.dirty_bounds ||
+            (shape.dirty_picture_style && is_p(node, "pic")) ||
+            (shape.dirty_table && is_p(node, "graphicFrame")) ||
+            (patch_text && is_p(node, "sp"))
+          if needs_patch {
+            if shape.has_mce_fallback ||
+              is_inside_mce_choice_with_fallback(doc, node_id) {
+              raise @base.UnsupportedConstruct(
+                reason="cannot edit shape \{sid} inside mc:Choice with mc:Fallback sibling",
+              )
+            }
+            if shape.is_smart_art() && patch_text {
+              raise @base.UnsupportedConstruct(
+                reason="cannot safely rebuild SmartArt preview without diagram solver",
+              )
+            }
+            if shape.dirty_bounds {
+              append_shape_bounds_patches(
+                doc,
+                node_id,
+                shape.bounds_emu,
+                patches,
+              )
+            }
+            if shape.dirty_picture_style && is_p(node, "pic") {
+              if shape.picture_style is Some(pstyle) {
+                append_picture_style_patches(doc, node_id, pstyle, patches)
+              }
+            }
+            if shape.dirty_table && is_p(node, "graphicFrame") {
+              if shape.table is Some(tbl) {
+                append_table_text_patches(doc, node_id, tbl, patches)
+              }
+            }
+            if patch_text && is_p(node, "sp") {
+              append_shape_text_patches(doc, node_id, shape.paragraphs, patches)
+            }
           }
-          if shape.is_smart_art() {
-            raise @base.UnsupportedConstruct(
-              reason="cannot safely rebuild SmartArt preview without diagram solver",
-            )
-          }
-          append_shape_text_patches(doc, node_id, shape.paragraphs, patches)
         }
     }
   }
@@ -517,10 +547,21 @@ pub fn serialize_slide_xml_surgical(
 ///|
 fn serialize_slide_rels_surgical(
   opc : @opc.OpcPackage,
+  state : @model.PresentationState,
   slide_part : String,
   slide_data : @model.SlideData,
 ) -> (String, Bytes)? raise @base.CoreError {
-  let orig_rels = opc.relationships_for(slide_part)
+  let rels_path = @opc.rels_path_for_part(slide_part)
+  let raw_bytes : Bytes = match state.pending_part_override(rels_path) {
+    Some(b) => b
+    None =>
+      if opc.has_part(rels_path) {
+        opc.read_part(rels_path)
+      } else {
+        return None
+      }
+  }
+  let (orig_rels, rels_doc) = parse_rels_bytes(slide_part, raw_bytes)
   if orig_rels.is_empty() || slide_data.rels.length() >= orig_rels.length() {
     return None
   }
@@ -538,10 +579,6 @@ fn serialize_slide_rels_surgical(
   if !any_removed {
     return None
   }
-  let rels_path = @opc.rels_path_for_part(slide_part)
-  guard opc.has_part(rels_path) else { return None }
-  let raw_bytes = opc.read_part(rels_path)
-  let rels_doc = @xml.XmlDocument::parse_bytes(raw_bytes)
   let patches : Array[@xml.XmlPatch] = []
   let nodes = rels_doc.nodes()
   for cid in rels_doc.root().children {
@@ -711,51 +748,106 @@ pub fn PptxContainer::save(
       },
     )
   }
-  let updates : Array[@opc.PartUpdate] = []
-  let serialized : Array[String] = []
-  let overridden : Map[String, Bool] = Map([])
-  for pair in state.pending_part_overrides() {
-    overridden[pair.0.to_lower()] = true
-    updates.push(@opc.SetPart(name=pair.0, bytes=pair.1, content_type=None))
-    if pair.0.to_lower().has_suffix(".xml") {
-      serialized.push(pair.0)
+  let staged : Map[String, (String, Bytes, String?)] = Map([])
+  let staged_order : Array[String] = []
+  let stage = (name : String, bytes : Bytes, ct : String?) => {
+    let key = name.to_lower()
+    match staged.get(key) {
+      Some((existing_name, _, existing_ct)) => {
+        let merged_ct = match ct {
+          Some(c) => Some(c)
+          None => existing_ct
+        }
+        staged[key] = (existing_name, bytes, merged_ct)
+      }
+      None => {
+        staged_order.push(key)
+        staged[key] = (name, bytes, ct)
+      }
     }
+  }
+  for pair in state.pending_part_overrides() {
+    let ct = if self.opc.has_part(pair.0) {
+      None
+    } else {
+      state.pending_part_content_type(pair.0)
+    }
+    stage(pair.0, pair.1, ct)
   }
   for slide_id in state.dirty_slide_ids() {
     guard state.slide_by_id(slide_id) is Some(slot) else { continue }
     guard slot.dirty && slot.loaded is Some(slide_data) else { continue }
-    let slide_doc = match self.slide_xml_cache.get(slot.part_path) {
-      Some(doc) => doc
-      None => {
-        let doc = self.opc.read_xml(slot.part_path)
-        self.slide_xml_cache[slot.part_path] = doc
-        doc
-      }
+    let skey = slot.part_path.to_lower()
+    let slide_doc = match staged.get(skey) {
+      Some((_, bytes, _)) => @xml.XmlDocument::parse_bytes(bytes)
+      None =>
+        match self.slide_xml_cache.get(slot.part_path) {
+          Some(doc) => doc
+          None => {
+            let doc = self.opc.read_xml(slot.part_path)
+            self.slide_xml_cache[slot.part_path] = doc
+            doc
+          }
+        }
     }
     let slide_bytes = serialize_slide_xml_surgical(slide_doc, slide_data)
-    updates.push(
-      @opc.SetPart(name=slot.part_path, bytes=slide_bytes, content_type=None),
-    )
-    serialized.push(slot.part_path)
-    if serialize_slide_rels_surgical(self.opc, slot.part_path, slide_data)
+    let slide_ct = if self.opc.has_part(slot.part_path) {
+      None
+    } else {
+      state.pending_part_content_type(slot.part_path)
+    }
+    stage(slot.part_path, slide_bytes, slide_ct)
+    if serialize_slide_rels_surgical(
+        self.opc,
+        state,
+        slot.part_path,
+        slide_data,
+      )
       is Some((rels_path, rels_bytes)) {
-      if !overridden.contains(rels_path.to_lower()) {
-        updates.push(
-          @opc.SetPart(name=rels_path, bytes=rels_bytes, content_type=None),
-        )
-        serialized.push(rels_path)
-      }
+      stage(rels_path, rels_bytes, None)
     }
   }
   if state.theme().dirty {
     if self.theme_part is Some(tp) && self.theme_xml is Some(tdoc) {
       let theme_bytes = serialize_theme_xml_surgical(tdoc, state.theme())
-      updates.push(@opc.SetPart(name=tp, bytes=theme_bytes, content_type=None))
-      serialized.push(tp)
+      stage(tp, theme_bytes, None)
+    }
+  }
+  if state.is_presentation_dirty() {
+    let pres_bytes = serialize_presentation_xml_surgical(self.pres_xml, state)
+    stage(self.main_part, pres_bytes, None)
+    let (pres_rels_path, pres_rels_bytes) = serialize_presentation_rels_surgical(
+      self.opc,
+      self.main_part,
+      state,
+    )
+    stage(pres_rels_path, pres_rels_bytes, None)
+  }
+  let updates : Array[@opc.PartUpdate] = []
+  let serialized : Array[String] = []
+  for key in staged_order {
+    let (name, bytes, content_type) = staged[key]
+    updates.push(@opc.SetPart(name~, bytes~, content_type~))
+    if key.has_suffix(".xml") || key.has_suffix(".rels") {
+      serialized.push(name)
+    }
+  }
+  let emitted_deletes : Map[String, Bool] = Map([])
+  for part_path in state.pending_deleted_parts() {
+    let key = part_path.to_lower()
+    if !staged.contains(key) &&
+      !emitted_deletes.contains(key) &&
+      self.opc.has_part(part_path) {
+      emitted_deletes[key] = true
+      updates.push(@opc.DeletePart(name=part_path))
     }
   }
   for media_path in state.pending_deleted_media() {
-    if self.opc.has_part(media_path) {
+    let key = media_path.to_lower()
+    if !staged.contains(key) &&
+      !emitted_deletes.contains(key) &&
+      self.opc.has_part(media_path) {
+      emitted_deletes[key] = true
       updates.push(@opc.DeletePart(name=media_path))
     }
   }

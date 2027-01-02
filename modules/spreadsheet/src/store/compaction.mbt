@@ -47,6 +47,34 @@ pub fn SheetGrid::strip_counts(self : SheetGrid) -> (Int32, Int32) {
 }
 
 ///|
+/// Return a zero-initialized `CompactionStats`.
+pub fn CompactionStats::empty() -> CompactionStats {
+  CompactionStats::{
+    strips_before: 0,
+    strips_after: 0,
+    dead_cells_removed: 0,
+    reclaimed_strips: 0,
+    dense_to_sparse_demotions: 0,
+  }
+}
+
+///|
+/// Combine two `CompactionStats` values by summing every counter.
+pub fn CompactionStats::add(
+  self : CompactionStats,
+  other : CompactionStats,
+) -> CompactionStats {
+  CompactionStats::{
+    strips_before: self.strips_before + other.strips_before,
+    strips_after: self.strips_after + other.strips_after,
+    dead_cells_removed: self.dead_cells_removed + other.dead_cells_removed,
+    reclaimed_strips: self.reclaimed_strips + other.reclaimed_strips,
+    dense_to_sparse_demotions: self.dense_to_sparse_demotions +
+    other.dense_to_sparse_demotions,
+  }
+}
+
+///|
 /// Return a new immutable `SheetGrid` containing only live `(row_id, col_id)` cells,
 /// reclaiming dead slots/strips and demoting under-utilized dense strips back to sparse.
 /// Retained older snapshots remain untouched and completely readable.

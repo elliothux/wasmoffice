@@ -11,11 +11,29 @@ import {
 // Values
 pub const ABI_VERSION : Int32 = 1
 
+pub const CMD_DOCX_ACCEPT_REVISION : String = "accept_revision"
+
+pub const CMD_DOCX_ADD_BOOKMARK : String = "add_bookmark"
+
+pub const CMD_DOCX_ADD_COMMENT : String = "add_comment"
+
 pub const CMD_DOCX_CANCEL_SAVE : String = "cancel_save"
 
 pub const CMD_DOCX_CLOSE : String = "close"
 
+pub const CMD_DOCX_COMMENTS : String = "comments"
+
 pub const CMD_DOCX_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_DOCX_DELETE_COMMENT : String = "delete_comment"
+
+pub const CMD_DOCX_DELETE_TABLE_COL : String = "delete_table_col"
+
+pub const CMD_DOCX_DELETE_TABLE_ROW : String = "delete_table_row"
+
+pub const CMD_DOCX_INSERT_TABLE_COL : String = "insert_table_col"
+
+pub const CMD_DOCX_INSERT_TABLE_ROW : String = "insert_table_row"
 
 pub const CMD_DOCX_OPEN : String = "open"
 
@@ -27,11 +45,25 @@ pub const CMD_DOCX_PARAGRAPH_TEXT : String = "paragraph_text"
 
 pub const CMD_DOCX_REDO : String = "redo"
 
+pub const CMD_DOCX_REJECT_REVISION : String = "reject_revision"
+
+pub const CMD_DOCX_REPLACE_CROSS_PARAGRAPH_TEXT : String = "replace_cross_paragraph_text"
+
 pub const CMD_DOCX_REPLACE_PARAGRAPH_TEXT : String = "replace_paragraph_text"
+
+pub const CMD_DOCX_REVISIONS : String = "revisions"
 
 pub const CMD_DOCX_SAVE : String = "save"
 
 pub const CMD_DOCX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_DOCX_SET_PARAGRAPH_LIST : String = "set_paragraph_list"
+
+pub const CMD_DOCX_SET_PARAGRAPH_STYLE : String = "set_paragraph_style"
+
+pub const CMD_DOCX_SET_RUN_FORMAT : String = "set_run_format"
+
+pub const CMD_DOCX_TABLES : String = "tables"
 
 pub const CMD_DOCX_UNDO : String = "undo"
 
@@ -61,11 +93,59 @@ pub const CMD_EMBEDDED_PPTX_SAVE_STATUS : String = "save_status"
 
 pub const CMD_EMBEDDED_PPTX_UNDO : String = "undo"
 
+pub const CMD_OUTPUT_DOCX_CLOSE : String = "close"
+
+pub const CMD_OUTPUT_DOCX_EXPORT_PRINT_JOB : String = "export_print_job"
+
+pub const CMD_OUTPUT_DOCX_EXPORT_VECTOR_PDF : String = "export_vector_pdf"
+
+pub const CMD_OUTPUT_DOCX_OPEN : String = "open"
+
+pub const CMD_OUTPUT_PDF_CLOSE : String = "close"
+
+pub const CMD_OUTPUT_PDF_EXPORT_PRINT_JOB : String = "export_print_job"
+
+pub const CMD_OUTPUT_PDF_OPEN : String = "open"
+
+pub const CMD_OUTPUT_PPTX_CLOSE : String = "close"
+
+pub const CMD_OUTPUT_PPTX_EXPORT_PRINT_JOB : String = "export_print_job"
+
+pub const CMD_OUTPUT_PPTX_EXPORT_VECTOR_PDF : String = "export_vector_pdf"
+
+pub const CMD_OUTPUT_PPTX_OPEN : String = "open"
+
+pub const CMD_OUTPUT_XLSX_CLOSE : String = "close"
+
+pub const CMD_OUTPUT_XLSX_EXPORT_PRINT_JOB : String = "export_print_job"
+
+pub const CMD_OUTPUT_XLSX_EXPORT_VECTOR_PDF : String = "export_vector_pdf"
+
+pub const CMD_OUTPUT_XLSX_OPEN : String = "open"
+
+pub const CMD_PDF_ADD_ANNOTATION : String = "add_annotation"
+
+pub const CMD_PDF_ANNOTATIONS : String = "annotations"
+
+pub const CMD_PDF_APPLY_REDACTIONS : String = "apply_redactions"
+
 pub const CMD_PDF_CANCEL_SAVE : String = "cancel_save"
 
 pub const CMD_PDF_CLOSE : String = "close"
 
+pub const CMD_PDF_CONFIRM_REDACTION_REPLACEMENT : String = "confirm_redaction_replacement"
+
 pub const CMD_PDF_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_PDF_DELETE_ANNOTATION : String = "delete_annotation"
+
+pub const CMD_PDF_DELETE_PAGE : String = "delete_page"
+
+pub const CMD_PDF_FORM_FIELDS : String = "form_fields"
+
+pub const CMD_PDF_MOVE_ANNOTATION : String = "move_annotation"
+
+pub const CMD_PDF_MOVE_PAGE : String = "move_page"
 
 pub const CMD_PDF_OPEN : String = "open"
 
@@ -73,7 +153,11 @@ pub const CMD_PDF_PAGE_COUNT : String = "page_count"
 
 pub const CMD_PDF_PAGE_META : String = "page_meta"
 
+pub const CMD_PDF_REDACTION_STATUS : String = "redaction_status"
+
 pub const CMD_PDF_REDO : String = "redo"
+
+pub const CMD_PDF_REORDER_PAGES : String = "reorder_pages"
 
 pub const CMD_PDF_ROTATE_PAGE : String = "rotate_page"
 
@@ -85,7 +169,13 @@ pub const CMD_PDF_SAVE_STATUS : String = "save_status"
 
 pub const CMD_PDF_SECURITY_INFO : String = "security_info"
 
+pub const CMD_PDF_SET_FORM_FIELD : String = "set_form_field"
+
 pub const CMD_PDF_UNDO : String = "undo"
+
+pub const CMD_PPTX_ADD_SLIDE : String = "add_slide"
+
+pub const CMD_PPTX_AVAILABLE_LAYOUTS : String = "available_layouts"
 
 pub const CMD_PPTX_CANCEL_SAVE : String = "cancel_save"
 
@@ -94,6 +184,18 @@ pub const CMD_PPTX_CLOSE : String = "close"
 pub const CMD_PPTX_CONFIRM_SAVE : String = "confirm_save"
 
 pub const CMD_PPTX_DELETE_SHAPE : String = "delete_shape"
+
+pub const CMD_PPTX_DELETE_SLIDE : String = "delete_slide"
+
+pub const CMD_PPTX_DUPLICATE_SLIDE : String = "duplicate_slide"
+
+pub const CMD_PPTX_EDIT_PICTURE_STYLE : String = "edit_picture_style"
+
+pub const CMD_PPTX_EDIT_SHAPE_BOUNDS : String = "edit_shape_bounds"
+
+pub const CMD_PPTX_EDIT_TABLE_CELL_TEXT : String = "edit_table_cell_text"
+
+pub const CMD_PPTX_MOVE_SLIDE : String = "move_slide"
 
 pub const CMD_PPTX_OPEN : String = "open"
 
@@ -185,13 +287,35 @@ pub const CMD_VIEW_XLSX_SET_CELL_STRING : String = "set_cell_string"
 
 pub const CMD_VIEW_XLSX_UNDO : String = "undo"
 
+pub const CMD_XLSX_ADD_SHEET : String = "add_sheet"
+
+pub const CMD_XLSX_APPLY_BATCH : String = "apply_batch"
+
 pub const CMD_XLSX_CANCEL_SAVE : String = "cancel_save"
 
 pub const CMD_XLSX_CLOSE : String = "close"
 
+pub const CMD_XLSX_COMPACT_STORAGE : String = "compact_storage"
+
 pub const CMD_XLSX_CONFIRM_SAVE : String = "confirm_save"
 
+pub const CMD_XLSX_COPY_RANGE : String = "copy_range"
+
+pub const CMD_XLSX_COPY_SHEET : String = "copy_sheet"
+
+pub const CMD_XLSX_DELETE_COLS : String = "delete_cols"
+
+pub const CMD_XLSX_DELETE_ROWS : String = "delete_rows"
+
+pub const CMD_XLSX_DELETE_SHEET : String = "delete_sheet"
+
 pub const CMD_XLSX_GET_CELL : String = "get_cell"
+
+pub const CMD_XLSX_INSERT_COLS : String = "insert_cols"
+
+pub const CMD_XLSX_INSERT_ROWS : String = "insert_rows"
+
+pub const CMD_XLSX_MOVE_SHEET : String = "move_sheet"
 
 pub const CMD_XLSX_OPEN : String = "open"
 
@@ -199,9 +323,13 @@ pub const CMD_XLSX_RECALCULATE : String = "recalculate"
 
 pub const CMD_XLSX_REDO : String = "redo"
 
+pub const CMD_XLSX_RENAME_SHEET : String = "rename_sheet"
+
 pub const CMD_XLSX_SAVE : String = "save"
 
 pub const CMD_XLSX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_XLSX_SET_CALC_MODE : String = "set_calc_mode"
 
 pub const CMD_XLSX_SET_CELL_FORMULA : String = "set_cell_formula"
 
@@ -259,6 +387,8 @@ pub fn opt_budget(Map[String, @json.Json], String) -> Result[@base.Budget?, Stri
 
 pub fn opt_cancel(CancelRegistry, Map[String, @json.Json]) -> Result[@base.CancellationToken, String]
 
+pub fn opt_double(Map[String, @json.Json], String) -> Result[Double?, String]
+
 pub fn opt_i32_json(Int32?) -> @json.Json
 
 pub fn opt_input_bytes(InputList, Map[String, @json.Json], String) -> Result[Bytes, String]
@@ -279,13 +409,19 @@ pub fn opt_uint64(Map[String, @json.Json], String) -> Result[UInt64?, String]
 
 pub fn parse_command_request(String) -> Result[(String, Map[String, @json.Json]), String]
 
+pub fn parse_decimal_int64(String) -> Result[Int64, String]
+
 pub fn parse_decimal_uint64(String) -> Result[UInt64, String]
 
 pub fn parse_save_request_options(Map[String, @json.Json], String, String) -> Result[(@wasmoffice/sdk/common.SaveTarget, Bool, String), String]
 
+pub fn require_bool(Map[String, @json.Json], String) -> Result[Bool, String]
+
 pub fn require_double(Map[String, @json.Json], String) -> Result[Double, String]
 
 pub fn require_int32(Map[String, @json.Json], String) -> Result[Int32, String]
+
+pub fn require_int64(Map[String, @json.Json], String) -> Result[Int64, String]
 
 pub fn require_receipt_seq(Map[String, @json.Json]) -> Result[UInt64, String]
 
@@ -296,6 +432,8 @@ pub fn require_string_array(Map[String, @json.Json], String) -> Result[Array[Str
 pub fn require_uint32(Map[String, @json.Json], String) -> Result[UInt32, String]
 
 pub fn require_uint64(Map[String, @json.Json], String) -> Result[UInt64, String]
+
+pub fn require_uint64_array(Map[String, @json.Json], String) -> Result[Array[UInt64], String]
 
 pub fn save_status_json(Bool, @base.VersionId?, Int32, @base.VersionId) -> String
 

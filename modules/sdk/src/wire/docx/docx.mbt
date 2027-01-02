@@ -374,5 +374,8 @@ pub fn DocxSlot::dispatch(
       ver,
     )
   }
+  if dispatch_docx_ops(self, session, cmd, obj, cancels) is Some(res) {
+    return res
+  }
   @common.err_json(InvalidTarget, "unknown DOCX command: \{cmd}")
 }

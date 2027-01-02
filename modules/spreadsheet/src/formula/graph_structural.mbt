@@ -27,6 +27,7 @@ fn empty_structural_transform_metrics() -> StructuralTransformMetrics {
 pub struct AxisTransformUndoDelta {
   affected_formulas : Array[(String, @store.CellCoord, String)]
   affected_charts : Array[(ChartSeriesBinding, Bool)]
+  affected_defined_names : Array[((String, String), DefinedNameEntry)]
   visited_formula_count : Int32
   target_sheet_formulas : Int32
   cross_sheet_candidates : Int32
@@ -38,6 +39,7 @@ fn empty_axis_undo_delta() -> AxisTransformUndoDelta {
   AxisTransformUndoDelta::{
     affected_formulas: [],
     affected_charts: [],
+    affected_defined_names: [],
     visited_formula_count: 0,
     target_sheet_formulas: 0,
     cross_sheet_candidates: 0,
@@ -160,10 +162,51 @@ fn clone_chart_invalidated_map(
 fn collect_cross_sheet_names(
   expr : Expr,
   formula_sheet : String,
+  tables : Map[String, TableDef],
+  defined_names : Map[(String, String), DefinedNameEntry],
   out : Array[String],
+  visiting_names : Array[String],
 ) -> Unit {
   match expr {
     EmptyArg | Number(_) | Text(_) | Bool(_) | Error(_) => ()
+    StructuredRef(table~, ..) =>
+      if tables.get(table.to_lower()) is Some(td) {
+        if !@store.eq_sheet_name(td.sheet_name, formula_sheet) {
+          push_unique_string(out, td.sheet_name.to_lower())
+        }
+      }
+    NameRef(name) => {
+      let name_key = name.to_lower()
+      let sheet_key = formula_sheet.to_lower()
+      let resolved = if !sheet_key.is_empty() &&
+        defined_names.get((sheet_key, name_key)) is Some(entry) {
+        Some(((sheet_key, name_key), entry))
+      } else {
+        match defined_names.get(("", name_key)) {
+          Some(entry) => Some((("", name_key), entry))
+          None => None
+        }
+      }
+      if resolved is Some((key, entry)) && entry.ast is Some(dn_ast) {
+        let vkey = defined_name_visit_key(key.0, key.1)
+        if visiting_names.length() < 16 &&
+          push_unique_visit(visiting_names, vkey) {
+          if entry.def.local_sheet_name is Some(ls) &&
+            !@store.eq_sheet_name(ls, formula_sheet) {
+            push_unique_string(out, ls.to_lower())
+          }
+          collect_cross_sheet_names(
+            dn_ast,
+            entry.def.local_sheet_name.unwrap_or(formula_sheet),
+            tables,
+            defined_names,
+            out,
+            visiting_names,
+          )
+          ignore(visiting_names.pop())
+        }
+      }
+    }
     CellRef(sheet~, ..) | RangeRef(sheet~, ..) | SpillRef(sheet~, ..) =>
       match sheet {
         Some(name) =>
@@ -174,16 +217,27 @@ fn collect_cross_sheet_names(
       }
     RefUnion(items) =>
       for item in items {
-        collect_cross_sheet_names(item, formula_sheet, out)
+        collect_cross_sheet_names(
+          item, formula_sheet, tables, defined_names, out, visiting_names,
+        )
       }
-    Unary(expr~, ..) => collect_cross_sheet_names(expr, formula_sheet, out)
+    Unary(expr~, ..) =>
+      collect_cross_sheet_names(
+        expr, formula_sheet, tables, defined_names, out, visiting_names,
+      )
     Binary(left~, right~, ..) => {
-      collect_cross_sheet_names(left, formula_sheet, out)
-      collect_cross_sheet_names(right, formula_sheet, out)
+      collect_cross_sheet_names(
+        left, formula_sheet, tables, defined_names, out, visiting_names,
+      )
+      collect_cross_sheet_names(
+        right, formula_sheet, tables, defined_names, out, visiting_names,
+      )
     }
     Call(args~, ..) =>
       for arg in args {
-        collect_cross_sheet_names(arg, formula_sheet, out)
+        collect_cross_sheet_names(
+          arg, formula_sheet, tables, defined_names, out, visiting_names,
+        )
       }
   }
 }
@@ -225,7 +279,14 @@ fn CalcWorkbook::track_cross_sheet_refs(
 ) -> Unit {
   self.untrack_cross_sheet_refs(key, formula_sheet, coord)
   let targets : Array[String] = []
-  collect_cross_sheet_names(ast, formula_sheet, targets)
+  collect_cross_sheet_names(
+    ast,
+    formula_sheet,
+    self.tables,
+    self.defined_names,
+    targets,
+    [],
+  )
   if targets.is_empty() {
     return
   }
@@ -705,6 +766,8 @@ fn CalcWorkbook::apply_axis_transform_delta(
   }
   self.record_structural_dirty(sheet_id, t)
   self.structure_rev[sheet_id] = rev
+  self.shift_tables_for_axis(sheet_name, t)
+  let affected_defined_names = self.shift_defined_names_for_axis(sheet_name, t)
   // Shift chart series bindings on the mutated sheet and record undo state.
   let affected_charts : Array[(ChartSeriesBinding, Bool)] = []
   for cb in self.chart_bindings {
@@ -762,6 +825,7 @@ fn CalcWorkbook::apply_axis_transform_delta(
   AxisTransformUndoDelta::{
     affected_formulas,
     affected_charts,
+    affected_defined_names,
     visited_formula_count: visited_count,
     target_sheet_formulas,
     cross_sheet_candidates,

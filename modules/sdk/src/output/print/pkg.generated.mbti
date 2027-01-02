@@ -1,0 +1,137 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/output/print"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/core/base",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+}
+
+// Values
+pub const A4_HEIGHT_PT : Double = 841.89
+
+pub const A4_WIDTH_PT : Double = 595.28
+
+pub const LETTER_HEIGHT_PT : Double = 792.0
+
+pub const LETTER_WIDTH_PT : Double = 612.0
+
+pub fn merge_font_licenses(ReadOnlyArray[OutputFontLicense], ReadOnlyArray[OutputFontLicense]) -> ReadOnlyArray[OutputFontLicense]
+
+pub fn prepare_print_job(ReadOnlyArray[PrintPageSource], PrintJobConfig, @fonts.LayoutFontEnv?, cancel? : @base.CancellationToken) -> PrintJobOutput raise @base.CoreError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct OutputFontLicense {
+  face_id : UInt64
+  family : String
+  permissions : @fonts.FontPermissions
+  os2_version : Int32?
+  fs_type_raw : Int32?
+  print_allowed : Bool
+  embed_allowed : Bool
+}
+pub fn OutputFontLicense::from_catalog_entry(face_id~ : UInt64, @fonts.CatalogEntry) -> Self
+pub fn OutputFontLicense::from_os2(face_id~ : UInt64, family~ : String, os2_version~ : Int32?, fs_type_raw~ : Int32?, is_collection? : Bool) -> Self
+pub fn OutputFontLicense::from_permissions(face_id~ : UInt64, family~ : String, permissions~ : @fonts.FontPermissions, print_allowed? : Bool, embed_allowed? : Bool) -> Self
+pub fn OutputFontLicense::intersect(Self, Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutputImageAsset {
+  img_id : UInt64
+  img_ver : UInt64
+  width : Int32
+  height : Int32
+  rgba_pixels : Bytes
+}
+pub fn OutputImageAsset::validate(Self) -> Unit raise @base.CoreError
+
+#derive(@debug.Debug)
+pub(all) struct PreparedPrintPage {
+  layout : PrintPageLayout
+  scene_nodes : ReadOnlyArray[@scene.DrawNode]
+  font_glyph_unicode : Map[UInt64, Map[UInt32, String]]?
+  images : ReadOnlyArray[OutputImageAsset]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrintJobConfig {
+  page_range : PrintPageRange
+  paper_size : PrintPaperSize
+  orientation : PrintOrientation
+  scale : PrintScaleMode
+  margin_pt : Double
+  worksheet_print_area : @scene.Rect?
+  slide_dimensions : (Double, Double)?
+  pdf_rotation : Int32?
+  font_licenses : ReadOnlyArray[OutputFontLicense]
+}
+pub fn PrintJobConfig::default() -> Self
+
+#derive(@debug.Debug)
+pub(all) struct PrintJobOutput {
+  pages : ReadOnlyArray[PreparedPrintPage]
+  total_source_pages : Int32
+  selected_pages : Int32
+  total_draw_ops : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrintOrientation {
+  Portrait
+  Landscape
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrintPageLayout {
+  source_page_index : Int32
+  output_page_number : Int32
+  paper_width_pt : Double
+  paper_height_pt : Double
+  content_rect : @scene.Rect
+  source_rect : @scene.Rect
+  pdf_rotation_deg : Int32
+  scale_factor : Double
+  offset_x_pt : Double
+  offset_y_pt : Double
+  transform : @scene.Mat2D
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrintPageRange {
+  All
+  Range(start_page~ : Int32, end_page~ : Int32)
+  Explicit(ReadOnlyArray[Int32])
+}
+
+#derive(@debug.Debug)
+pub(all) struct PrintPageSource {
+  page_index : Int32
+  source_width_pt : Double
+  source_height_pt : Double
+  scene_nodes : ReadOnlyArray[@scene.DrawNode]
+  font_glyph_unicode : Map[UInt64, Map[UInt32, String]]?
+  images : ReadOnlyArray[OutputImageAsset]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrintPaperSize {
+  Letter
+  A4
+  Custom(width_pt~ : Double, height_pt~ : Double)
+}
+pub fn PrintPaperSize::dimensions_pt(Self) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrintScaleMode {
+  ActualSize
+  FitToPage
+  Percent(Double)
+}
+
+// Type aliases
+
+// Traits

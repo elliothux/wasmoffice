@@ -15,19 +15,27 @@ pub fn pdf_op_digest(PdfOp) -> UInt64
 
 // Types and methods
 type PdfEditor
+pub fn PdfEditor::add_annotation(Self, @base.NodeId, @model.PdfAnnotSubtype, @model.PdfRect, String, color_rgb? : (Double, Double, Double)?, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> (@model.PdfState, UInt32) raise @model.PdfError
 pub fn PdfEditor::apply_batch(Self, ReadOnlyArray[PdfOp], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::baseline_identity(Self) -> @transaction.StateIdentity
 pub fn PdfEditor::baseline_state(Self) -> @model.PdfState
 pub fn PdfEditor::can_redo(Self) -> Bool
 pub fn PdfEditor::can_undo(Self) -> Bool
+pub fn PdfEditor::clear_history(Self, @model.PdfState, origin_digest? : String) -> Unit raise @model.PdfError
 pub fn PdfEditor::close(Self) -> Unit
+pub fn PdfEditor::delete_annotation(Self, @base.NodeId, UInt32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
+pub fn PdfEditor::delete_page(Self, @base.NodeId, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::export_tx_log(Self) -> @transaction.DomainTxLog[PdfOp] raise @model.PdfError
 pub fn PdfEditor::is_closed(Self) -> Bool
+pub fn PdfEditor::move_annotation(Self, @base.NodeId, UInt32, @model.PdfRect, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
+pub fn PdfEditor::move_page(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::new(@model.PdfState, origin_digest? : String) -> Self raise @model.PdfError
 pub fn PdfEditor::redo(Self) -> @model.PdfState? raise @model.PdfError
+pub fn PdfEditor::reorder_pages(Self, Array[@base.NodeId], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::replay_and_verify(@model.PdfState, @transaction.StateIdentity, @transaction.DomainTxLog[PdfOp], expected_head_id? : @transaction.StateIdentity) -> (@model.PdfState, @transaction.StateIdentity) raise @model.PdfError
 pub fn PdfEditor::rotate_page(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::rotate_page_by(Self, @base.NodeId, Int32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
+pub fn PdfEditor::set_form_field(Self, String, String, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::snapshot(Self) -> @transaction.DomainSnapshot[@model.PdfState] raise @model.PdfError
 pub fn PdfEditor::state(Self) -> @model.PdfState raise @model.PdfError
 pub fn PdfEditor::undo(Self) -> @model.PdfState? raise @model.PdfError
@@ -35,6 +43,13 @@ pub fn PdfEditor::undo(Self) -> @model.PdfState? raise @model.PdfError
 #derive(Eq, @debug.Debug)
 pub(all) enum PdfOp {
   SetPageRotation(page_id~ : @base.NodeId, rotation~ : Int32)
+  ReorderPages(new_order~ : ReadOnlyArray[@base.NodeId])
+  MovePage(page_id~ : @base.NodeId, to_index~ : Int32)
+  DeletePage(page_id~ : @base.NodeId)
+  AddAnnotation(page_id~ : @base.NodeId, annot_id~ : UInt32, subtype~ : @model.PdfAnnotSubtype, rect~ : @model.PdfRect, contents~ : String, color_rgb~ : (Double, Double, Double))
+  MoveAnnotation(page_id~ : @base.NodeId, annot_id~ : UInt32, new_rect~ : @model.PdfRect)
+  DeleteAnnotation(page_id~ : @base.NodeId, annot_id~ : UInt32)
+  SetFormField(field_name~ : String, value~ : String)
   Batch(ops~ : ReadOnlyArray[PdfOp])
 }
 

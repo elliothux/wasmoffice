@@ -78,58 +78,6 @@ fn make_coord(row : Int32, col : Int32) -> @store.CellCoord {
 let next_calc_workbook_id : Ref[UInt64] = Ref(1UL)
 
 ///|
-/// Immutable snapshot of a `CalcWorkbook` for undo/redo restoration.
-struct CalcWorkbookSnapshot {
-  next_sheet_id : Int32
-  next_node_id : Int32
-  next_group_id : Int32
-  rev : UInt64
-  env : CalcEnv
-  sheets : Array[SheetEntry]
-  formulas : Map[CellKey, FormulaEntry]
-  node_to_key : Map[Int32, CellKey]
-  shared_groups : Map[Int32, SharedFormulaGroup]
-  shared_group_at : Map[CellKey, Int32]
-  spill_regions : Map[CellKey, SpillRegion]
-  spill_regions_by_sheet : Map[Int32, Map[CellKey, SpillRegion]]
-  spill_row_buckets : Map[Int32, Map[Int32, Map[CellKey, SpillRegion]]]
-  spill_tall_by_sheet : Map[Int32, Map[CellKey, SpillRegion]]
-  total_spill_cells : Int64
-  spill_owner : Map[CellKey, CellKey]
-  hidden_rows : Map[Int32, Map[Int32, Bool]]
-  hidden_cols : Map[Int32, Map[Int32, Bool]]
-  value_rev : Map[CellKey, UInt64]
-  formula_source_rev : Map[CellKey, UInt64]
-  spill_shape_rev : Map[CellKey, UInt64]
-  spill_values_rev : Map[CellKey, UInt64]
-  ref_identity_rev : Map[CellKey, UInt64]
-  visibility_rev : Map[Int32, UInt64]
-  structure_rev : Map[Int32, UInt64]
-  aggregates : AggregateRegistrySnapshot
-  dep_index : HybridDepIndex
-  chart_bindings : Array[ChartBindingState]
-  dirty_chart_parts_set : Map[String, Int32]
-  last_stats : CalcStats
-  dirty_formula_queue : Array[(String, @store.CellCoord)]
-  dirty_formula_set : Map[(String, @store.CellCoord), Bool]
-  sheet_formula_map : Map[String, Map[@store.CellCoord, Bool]]
-  cross_sheet_dependents : Map[String, Map[(String, @store.CellCoord), Bool]]
-  formula_cross_sheets : Map[CellKey, Array[String]]
-  invalidated_chart_series : Map[(String, Int32), Bool]
-  structural_dirty : Map[Int32, StructuralDirtyBounds]
-  needs_external_recalc_set : Map[(String, @store.CellCoord), Bool]
-  unresolved_formula_set : Map[(String, @store.CellCoord), Bool]
-  cleared_spills : Map[Int32, Map[@store.CellCoord, Bool]]
-  last_evaluated_coords : Array[(String, @store.CellCoord)]
-  last_touched_formula_count : Int32
-  last_structural_visited_formulas : Int32
-  last_structural_metrics : StructuralTransformMetrics
-  dynamic_array_budget : DynamicArrayBudget
-  last_array_visited_coords : Int64
-  last_array_error : @base.CoreError?
-}
-
-///|
 /// Multi-sheet reactive calculation workbook driven by 8-facet Salsa memoization,
 /// `TieredAggregateRegistry` (`Kulisch34`), `HybridDepIndex`, shared formulas,
 /// dynamic-array spills, and chart series bindings.
@@ -186,6 +134,8 @@ struct CalcWorkbook {
   mut dynamic_array_budget_val : DynamicArrayBudget
   mut last_array_visited_coords_val : Int64
   mut last_array_error_val : @base.CoreError?
+  mut tables : Map[String, TableDef]
+  mut defined_names : Map[(String, String), DefinedNameEntry]
 }
 
 ///|
@@ -262,6 +212,8 @@ pub fn CalcWorkbook::new(
     dynamic_array_budget_val: dynamic_array_budget,
     last_array_visited_coords_val: 0L,
     last_array_error_val: None,
+    tables: Map([]),
+    defined_names: Map([]),
   }
 }
 
@@ -904,6 +856,8 @@ pub fn CalcWorkbook::snapshot(self : CalcWorkbook) -> CalcWorkbookSnapshot {
     dynamic_array_budget: self.dynamic_array_budget_val,
     last_array_visited_coords: self.last_array_visited_coords_val,
     last_array_error: self.last_array_error_val,
+    tables: clone_tables_map(self.tables),
+    defined_names: clone_defined_names_map(self.defined_names),
   }
 }
 
@@ -996,5 +950,7 @@ pub fn CalcWorkbook::restore(
   self.dynamic_array_budget_val = snap.dynamic_array_budget
   self.last_array_visited_coords_val = snap.last_array_visited_coords
   self.last_array_error_val = snap.last_array_error
+  self.tables = clone_tables_map(snap.tables)
+  self.defined_names = clone_defined_names_map(snap.defined_names)
   self.bump_read_epoch()
 }

@@ -24,10 +24,14 @@ pub fn save_docx(DocxContainer, @model.DocumentState, cancel? : @base.Cancellati
 type DocxContainer
 pub fn DocxContainer::document_xml(Self) -> @xml.XmlDocument
 pub fn DocxContainer::extract_full_layout_snapshot(Self, @model.DocumentState) -> @model.DocLayoutSnapshot raise @base.CoreError
+pub fn DocxContainer::has_comment_id(Self, String) -> Bool raise @base.CoreError
 pub fn DocxContainer::main_part(Self) -> String
+pub fn DocxContainer::next_bookmark_id_floor(Self) -> UInt64
+pub fn DocxContainer::next_comment_id_floor(Self) -> UInt64 raise @base.CoreError
 pub fn DocxContainer::opc(Self) -> @opc.OpcPackage
 pub fn DocxContainer::open_metrics(Self) -> DocxOpenMetrics
 pub fn DocxContainer::origin_digest(Self) -> String
+pub fn DocxContainer::read_comments(Self) -> Array[@model.CommentModel] raise @base.CoreError
 pub fn DocxContainer::source_id(Self) -> String
 pub fn DocxContainer::source_version(Self) -> UInt64
 
