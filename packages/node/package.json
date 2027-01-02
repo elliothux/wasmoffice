@@ -6,6 +6,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -14,8 +17,8 @@
   },
   "dependencies": {},
   "scripts": {
-    "build:wasm": "wasm-pack build ../../native/crates/wasmoffice-raster --target nodejs --release --out-dir \"$PWD/dist/wasm\" -- --no-default-features --features cpu,node-wasm",
-    "build:ts": "tsc --project tsconfig.build.json",
+    "build:wasm": "wasm-pack build ../../native/crates/wasmoffice-raster --target nodejs --release --out-dir \"$PWD/dist/wasm\" -- --no-default-features --features cpu,node-wasm && rm -f dist/wasm/.gitignore",
+    "build:ts": "rm -f dist/wasm/.gitignore && tsc --project tsconfig.build.json",
     "build": "bun run build:wasm && bun run build:ts",
     "typecheck": "tsc --project tsconfig.json"
   }

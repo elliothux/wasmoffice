@@ -8,15 +8,24 @@
   "sideEffects": [
     "./surface.css"
   ],
+  "files": [
+    "dist",
+    "surface.css",
+    "surface.d.css.ts"
+  ],
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
-    "./surface.css": "./surface.css"
+    "./surface.css": {
+      "types": "./surface.d.css.ts",
+      "default": "./surface.css"
+    }
   },
   "dependencies": {},
   "scripts": {
+    "build": "tsc --project tsconfig.build.json",
     "typecheck": "tsc --project tsconfig.json"
   }
 }

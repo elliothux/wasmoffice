@@ -6,16 +6,20 @@
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "dependencies": {
     "@wasmoffice/wasm": "workspace:*"
   },
   "scripts": {
-    "typecheck": "tsc --project tsconfig.json"
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --project src/tsconfig.json"
   }
 }

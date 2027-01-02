@@ -1,0 +1,16 @@
+{
+  "name": "wasmoffice-example-node-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@wasmoffice/docx": "0.0.6",
+    "@wasmoffice/pdf": "0.0.6",
+    "@wasmoffice/pptx": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/xlsx": "0.0.6"
+  }
+}

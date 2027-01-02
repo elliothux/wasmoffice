@@ -1,0 +1,13 @@
+{
+  "name": "wasmoffice-example-web-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build ./main.ts --outdir ./dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6"
+  }
+}

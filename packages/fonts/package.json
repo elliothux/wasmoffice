@@ -24,7 +24,6 @@
   "type": "module",
   "sideEffects": false,
   "files": [
-    "src",
     "dist",
     "README.md"
   ],
@@ -44,6 +43,7 @@
   },
   "dependencies": {},
   "scripts": {
+    "build": "tsc --project tsconfig.build.json",
     "typecheck": "tsc --project tsconfig.json"
   }
 }

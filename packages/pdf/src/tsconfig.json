@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@wasmoffice/wasm": ["../../wasm/src/index.ts"] }
+  },
+  "include": ["./**/*.ts"]
+}

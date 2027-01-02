@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WasmOffice Web SDK Minimal Embed</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./dist/main.css" />
+  </head>
+  <body>
+    <main id="surface-host" class="surface-host">
+      <canvas id="surface-canvas" class="surface-canvas"></canvas>
+      <canvas id="surface-overlay" class="surface-overlay"></canvas>
+    </main>
+    <script type="module" src="./dist/main.js"></script>
+  </body>
+</html>
