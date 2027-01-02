@@ -39,6 +39,7 @@ pub fn DocxSession::paragraph_text(Self, @base.NodeId) -> String raise @base.Cor
 pub fn DocxSession::parsed_xml_parts(Self) -> Array[String]
 pub fn DocxSession::pending_save_count(Self) -> Int32
 pub fn DocxSession::prepare_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @base.CoreError
+pub fn DocxSession::primary_target_id(Self) -> String
 pub fn DocxSession::protected_spans(Self, @base.NodeId) -> ReadOnlyArray[@model.ProtectedSpan] raise @base.CoreError
 pub fn DocxSession::protection(Self) -> @model.ProtectionState raise @base.CoreError
 pub fn DocxSession::redo(Self) -> Bool raise @base.CoreError

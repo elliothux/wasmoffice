@@ -130,9 +130,8 @@ fn check_structural_guards(
   if target_sheet.formula_index().first_formula() is Some(first_coord) {
     metrics.record_hit(target_sheet.formula_index().formula_count(), 1)
     let first_a1 = first_coord.to_a1()
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="formula_recalc_not_delivered: cannot perform structural edit on \{target_sheet.name} containing formula at \{target_sheet.name}!\{first_a1}; enable calculation mode to recalculate formulas",
-      resource=None,
     )
   }
   for i in 0..<state.sheet_count() {
@@ -142,27 +141,23 @@ fn check_structural_guards(
     }
     if sheet.formula_index().find_sheet_blocker(target_sheet.name, metrics~)
       is Some(fcoord) {
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="formula_recalc_not_delivered: structural edit on \{target_sheet.name} is referenced by formula at \{sheet.name}!\{fcoord.to_a1()}; enable calculation mode to recalculate dependents",
-        resource=None,
       )
     }
   }
   match state.derived_deps().find_sheet_blocker(target_sheet.name, metrics~) {
     Some(@store.DerivedDepKind::Formula(sheet~, coord=fcoord)) =>
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="formula_recalc_not_delivered: structural edit on \{target_sheet.name} affects formula at \{sheet}!\{fcoord.to_a1()}; enable calculation mode to recalculate dependents",
-        resource=None,
       )
     Some(@store.DerivedDepKind::Chart(part~, formula~)) =>
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="derived_cache_recalc_not_delivered: structural edit on \{target_sheet.name} affects chart \{part} (\{formula})",
-        resource=None,
       )
     Some(@store.DerivedDepKind::ExternalOrOpaqueDerived(part~, detail~)) =>
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="derived_cache_recalc_not_delivered: structural edit on \{target_sheet.name} affects derived part \{part} (\{detail})",
-        resource=None,
       )
     None => ()
   }
@@ -191,15 +186,15 @@ fn apply_structural_edit_detailed(
     )
   }
   guard !state.signed else {
-    raise @base.ResourceViolation(
-      reason="signed workbook cannot be edited without breaking digital signatures",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="signed workbook cannot be edited without breaking digital signatures",
     )
   }
   guard !target_sheet.is_protected() else {
-    raise @base.ResourceViolation(
-      reason="protected sheet: cannot perform structural edit on \{target_sheet.name}",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="protected sheet: cannot perform structural edit on \{target_sheet.name}",
     )
   }
   if !allow_derived_edit {

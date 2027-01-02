@@ -1,0 +1,7 @@
+[package]
+name = "wasmoffice-sys"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Raw C ABI bindings for the single-runtime WasmOffice native library."
+links = "wasmoffice_native"

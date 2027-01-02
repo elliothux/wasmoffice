@@ -202,20 +202,20 @@ test "formula guard blocks target formula, same-sheet precedent, and cross-sheet
   let z9 = @store.CellCoord::parse_a1("Z9")
   match
     (Ok(session.set_cell_number("Sheet1", c3, 99.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
-    _ => fail("expected ResourceViolation on formula cell")
+    _ => fail("expected UnsupportedConstruct on formula cell")
   }
   match
     (Ok(session.set_cell_number("Sheet1", c1, 15.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
-    _ => fail("expected ResourceViolation on same-sheet precedent")
+    _ => fail("expected UnsupportedConstruct on same-sheet precedent")
   }
   match (Ok(session.set_cell_number("Sheet1", d1, 8.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
-    _ => fail("expected ResourceViolation on cross-sheet precedent")
+    _ => fail("expected UnsupportedConstruct on cross-sheet precedent")
   }
   assert_eq(session.version_id(), init_ver)
   assert_false(session.can_undo())
@@ -397,13 +397,13 @@ test "P0-06, P0-04, and hydration preserve DomainSession identity and reject non
   )
   // Non-master merged cell B1 rejected; master A1 allowed.
   match (Ok(session.set_cell_number("Data", b1, 5.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) => {
+    Err(@base.UnsupportedConstruct(reason~)) => {
       assert_true(reason.contains("merged_cell_non_master"))
       assert_true(reason.contains("Data!B1"))
       assert_true(reason.contains("A1:B1"))
       assert_true(reason.contains("master A1"))
     }
-    _ => fail("expected merged_cell_non_master ResourceViolation")
+    _ => fail("expected merged_cell_non_master UnsupportedConstruct")
   }
   assert_false(session.can_undo())
   ignore(session.set_cell_number("Data", a1, 12.0))
@@ -451,9 +451,10 @@ test "P0-06, P0-04, and hydration preserve DomainSession identity and reject non
   assert_true(session.state().sheet_at(1).is_loaded())
   assert_false(session.state().sheet_at(0).dirty)
   match (Ok(session.set_cell_number("Data", d1, 99.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("derived_cache_recalc_not_delivered"))
-    _ => fail("expected derived_cache_recalc_not_delivered ResourceViolation")
+    _ =>
+      fail("expected derived_cache_recalc_not_delivered UnsupportedConstruct")
   }
 }
 

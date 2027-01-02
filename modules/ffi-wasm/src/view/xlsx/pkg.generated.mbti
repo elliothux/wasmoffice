@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-wasm/view/xlsx"
+
+// Values
+pub fn abi_byte_length(Bytes) -> Int32
+
+pub fn abi_cancel_free(Int32) -> Int32
+
+pub fn abi_cancel_new() -> Int32
+
+pub fn abi_cancel_trigger(Int32, String) -> Int32
+
+pub fn abi_clear_outputs(Int32) -> Unit
+
+pub fn abi_new_bytes(Int32) -> @wasmoffice/ffi-wasm/common.StagingBytes
+
+pub fn abi_new_inputs() -> @wasmoffice/sdk/wire/common.InputList
+
+pub fn abi_push_bytes(@wasmoffice/sdk/wire/common.InputList, @wasmoffice/ffi-wasm/common.StagingBytes) -> Unit
+
+pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
+
+pub fn abi_take_output(Int32, Int32) -> Bytes
+
+pub fn abi_version() -> Int32
+
+pub fn abi_write_bytes(@wasmoffice/ffi-wasm/common.StagingBytes, Int32, Int32) -> Unit
+
+pub fn view_xlsx_call(Int32, String, @wasmoffice/sdk/wire/common.InputList) -> String
+
+pub fn view_xlsx_close(Int32) -> Unit
+
+pub fn view_xlsx_new() -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -104,7 +104,9 @@ pub fn ByteSource::verify_version(
 ) -> Unit raise @base.CoreError {
   let actual = (self.current_version_fn)()
   if actual != self.expected_version {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.expected_version,
+      actual~,
       reason="source version changed for \{self.source_id}: expected \{self.expected_version}, got \{actual}",
     )
   }
@@ -122,7 +124,8 @@ pub fn ByteSource::read(
     length < 0 ||
     offset > self.total_size ||
     length > self.total_size - offset {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part=self.source_id,
       reason="truncated archive byte range at offset \{offset}, length \{length} (size \{self.total_size})",
     )
   }
@@ -132,7 +135,8 @@ pub fn ByteSource::read(
   let data = (self.read_at_fn)(offset, length)
   self.verify_version()
   if data.length() != length {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part=self.source_id,
       reason="incomplete source read at offset \{offset}: expected \{length} bytes, got \{data.length()}",
     )
   }
@@ -155,7 +159,8 @@ fn check_span(
     length < 0 ||
     offset > data.length() ||
     length > data.length() - offset {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part="zip",
       reason="truncated ZIP structure at offset \{offset}, length \{length}",
     )
   }

@@ -87,7 +87,10 @@ fn parse_char_ref(entity : StringView) -> Char raise @base.CoreError {
     (false, entity[1:])
   }
   guard !digits.is_empty() else {
-    raise @base.InvalidTarget(reason="empty numeric XML character reference")
+    raise @base.CorruptFormat(
+      part="xml",
+      reason="empty numeric XML character reference",
+    )
   }
   let mut code = 0
   let base_radix = if is_hex { 16 } else { 10 }
@@ -100,26 +103,30 @@ fn parse_char_ref(entity : StringView) -> Char raise @base.CoreError {
     } else if is_hex && cu >= 'A' && cu <= 'F' {
       cu.to_int() - 55
     } else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid digit in XML character reference",
       )
     }
     if code > (0x10ffff - d) / base_radix {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="XML character reference out of Unicode range",
       )
     }
     code = code * base_radix + d
   }
   guard is_valid_xml_scalar(code) else {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part="xml",
       reason="XML character reference resolves to invalid XML 1.0 character: \{code}",
     )
   }
   match code.to_char() {
     Some(ch) => ch
     None =>
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="XML character reference resolves to invalid scalar value: \{code}",
       )
   }
@@ -144,7 +151,8 @@ pub fn unescape_xml(raw : StringView) -> String raise @base.CoreError {
         j += 1
       }
       guard semi > i + 1 else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="unterminated or empty XML entity reference",
         )
       }
@@ -162,25 +170,34 @@ pub fn unescape_xml(raw : StringView) -> String raise @base.CoreError {
       } else if entity[0] == '#' {
         out.write_char(parse_char_ref(entity))
       } else {
-        raise @base.InvalidTarget(
+        raise @base.UnsupportedConstruct(
           reason="unsupported XML entity reference: &\{entity};",
         )
       }
       i = semi + 1
     } else if is_high_surrogate_cu(cu) {
       guard i + 1 < len && is_low_surrogate_cu(raw[i + 1]) else {
-        raise @base.InvalidTarget(reason="lone high surrogate in XML text")
+        raise @base.CorruptFormat(
+          part="xml",
+          reason="lone high surrogate in XML text",
+        )
       }
       let hi = cu.to_int() - 0xd800
       let lo = raw[i + 1].to_int() - 0xdc00
       let scalar = 0x10000 + (hi << 10) + lo
       guard is_valid_xml_scalar(scalar) else {
-        raise @base.InvalidTarget(reason="invalid supplementary XML character")
+        raise @base.CorruptFormat(
+          part="xml",
+          reason="invalid supplementary XML character",
+        )
       }
       out.write_char(scalar.to_char().unwrap())
       i += 2
     } else if is_low_surrogate_cu(cu) {
-      raise @base.InvalidTarget(reason="lone low surrogate in XML text")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="lone low surrogate in XML text",
+      )
     } else {
       out.write_char(cu.to_int().to_char().unwrap())
       i += 1

@@ -1,0 +1,5 @@
+supported_targets = "wasm-gc"
+
+import {
+  "wasmoffice/sdk/wire/common" @wire_common,
+}

@@ -140,7 +140,10 @@ fn check_document_mutable(
           "document is protected against editing"
         }
     }
-    raise @base.ResourceViolation(reason~, resource=None)
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail=reason,
+    )
   }
 }
 
@@ -173,10 +176,7 @@ pub fn replace_text(
     )
   }
   if paragraph.readonly_reason is Some(reason) {
-    raise @base.ResourceViolation(
-      reason="paragraph is read-only: \{reason}",
-      resource=None,
-    )
+    raise @base.UnsupportedConstruct(reason="paragraph is read-only: \{reason}")
   }
   let text_len = paragraph.text.length()
   guard start_utf16 >= 0 && end_utf16 >= start_utf16 && end_utf16 <= text_len else {

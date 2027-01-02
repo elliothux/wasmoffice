@@ -1,0 +1,5 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/sdk/common" @sdk_common,
+  "moonbitlang/core/json",
+}

@@ -81,7 +81,7 @@ pub fn PptxSession::open_bytes(
 ///|
 fn PptxSession::ensure_open(self : PptxSession) -> Unit raise @base.CoreError {
   if self.closed || self.editor.is_closed() || self.coordinator.is_closed() {
-    raise @base.InvalidTarget(reason="PPTX session is closed")
+    raise @base.ClosedSession(reason="PPTX session is closed")
   }
 }
 
@@ -137,12 +137,16 @@ fn PptxSession::verify_source_version(
     None => live_version
   }
   if live_version != self.container.source_version() {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.container.source_version(),
+      actual=live_version,
       reason="source version drift: expected \{self.container.source_version()}, got \{live_version}",
     )
   }
   if reported != self.container.source_version() {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.container.source_version(),
+      actual=reported,
       reason="source version drift: expected \{self.container.source_version()}, got \{reported}",
     )
   }
@@ -234,6 +238,12 @@ pub fn PptxSession::last_confirmed_version(
   self : PptxSession,
 ) -> @base.VersionId? {
   self.coordinator.last_confirmed_version()
+}
+
+///|
+/// Return the bound primary save target identifier.
+pub fn PptxSession::primary_target_id(self : PptxSession) -> String {
+  self.coordinator.primary_target_id()
 }
 
 ///|
@@ -464,9 +474,9 @@ pub fn PptxSession::read_chart_bytes(
   match shape.kind {
     @model.Chart(chart_part~, external_link~, ..) => {
       if external_link {
-        raise @base.ResourceViolation(
-          reason="external chart workbook link is not authorized",
-          resource=None,
+        raise @base.PermissionDenied(
+          permission=@base.Permission::EditContent,
+          detail="external chart workbook link is not authorized",
         )
       }
       (
@@ -499,9 +509,9 @@ pub fn PptxSession::read_embedded_xlsx_bytes(
   match shape.kind {
     @model.Chart(embedded_xlsx_part~, external_link~, ..) => {
       if external_link {
-        raise @base.ResourceViolation(
-          reason="external chart workbook link is not authorized",
-          resource=None,
+        raise @base.PermissionDenied(
+          permission=@base.Permission::EditContent,
+          detail="external chart workbook link is not authorized",
         )
       }
       guard embedded_xlsx_part is Some(part) else {
@@ -570,9 +580,8 @@ pub fn PptxSession::find_chart_targets_for_parts(
           )
         }
         if shape.has_mce_fallback {
-          raise @base.ResourceViolation(
+          raise @base.UnsupportedConstruct(
             reason="cannot edit chart shape \{shape.shape_id} inside mc:Choice with mc:Fallback sibling",
-            resource=None,
           )
         }
         out.push((data.slide_id, shape.shape_id, chart_part))

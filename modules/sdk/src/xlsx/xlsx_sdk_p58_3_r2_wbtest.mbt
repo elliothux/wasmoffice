@@ -230,7 +230,7 @@ test "R2 3 (P0-01): insert row 1 shifts A1/B1 and clears old row 1 both via save
   assert_true(!s.is_dirty())
   let mut saw_move_cols_err = false
   s.move_cols("Data", 1, 1, 2) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_move_cols_err = reason.contains("move_cols_calc_not_supported")
     _ => ()
   }
@@ -316,7 +316,7 @@ test "R2 6 (P0-03): FACT(A1) preserves cache on unrelated edit, omits <v> & char
   )
   let mut saw_unresolved = false
   ind_s.set_cell_number("Data", "A1", 20.0) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_unresolved = reason.contains("unsupported_formula_recalc")
     _ => ()
   }
@@ -480,7 +480,7 @@ test "R2 10: WorkbookSession structural ops restore deleted cells/formulas/style
   let mut saw_guard = false
   ignore(
     sess.set_cell_number("Data", c_a2, 99.0) catch {
-      @base.ResourceViolation(reason~, ..) => {
+      @base.UnsupportedConstruct(reason~) => {
         saw_guard = reason.contains("formula_recalc_not_delivered")
         wb
       }
@@ -492,7 +492,7 @@ test "R2 10: WorkbookSession structural ops restore deleted cells/formulas/style
   let mut saw_struct_guard = false
   ignore(
     sess.delete_rows("Data", 2, 1) catch {
-      @base.ResourceViolation(reason~, ..) => {
+      @base.UnsupportedConstruct(reason~) => {
         saw_struct_guard = reason.contains("formula_recalc_not_delivered")
         wb
       }

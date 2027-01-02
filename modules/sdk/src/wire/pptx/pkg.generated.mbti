@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/wire/pptx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/base",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct PptxSlot {
+  mut session : @wasmoffice/sdk/pptx.PptxSession?
+  outputs : @common.OutputStore
+  pending_meta : Map[UInt64, @common.PendingSaveMeta]
+  default_copy_id : String
+  mut permissions : @base.PermissionSet
+  mut budget : @base.Budget?
+}
+pub fn PptxSlot::clear_outputs(Self) -> Unit
+pub fn PptxSlot::close(Self) -> Unit
+pub fn PptxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn PptxSlot::new(copy_target_id? : String) -> Self
+pub fn PptxSlot::take_latest_output(Self) -> Bytes?
+pub fn PptxSlot::take_output(Self, Int32) -> Bytes
+
+// Type aliases
+
+// Traits

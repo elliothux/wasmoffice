@@ -228,9 +228,8 @@ pub fn XlsxSession::move_cols(
     @store.SheetAxisOp::MoveCols(from~, count~, to~),
   )
   if self.calc_engine is Some(_) {
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="move_cols_calc_not_supported: calculation mode does not support move_cols on \{sname}",
-      resource=None,
     )
   }
   ignore(self.session.move_cols(sname, from, count, to, permissions~, cancel?))

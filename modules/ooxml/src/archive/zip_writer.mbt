@@ -246,7 +246,10 @@ fn build_archive_bytes(
     }
     let normalized = name.to_lower()
     guard !seen.contains(normalized) else {
-      raise @base.InvalidTarget(reason="duplicate ZIP entry name: \{name}")
+      raise @base.CorruptFormat(
+        part=name,
+        reason="duplicate ZIP entry name: \{name}",
+      )
     }
     seen[normalized] = true
     usage.check_bytes(payload.length())

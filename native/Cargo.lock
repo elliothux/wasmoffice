@@ -1358,6 +1358,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "wasmoffice-cli"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wasmoffice-host",
+]
+
+[[package]]
+name = "wasmoffice-host"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wasmoffice-sys",
+]
+
+[[package]]
 name = "wasmoffice-raster"
 version = "0.1.0"
 dependencies = [
@@ -1373,6 +1390,10 @@ dependencies = [
  "web-sys",
  "wgpu",
 ]
+
+[[package]]
+name = "wasmoffice-sys"
+version = "0.1.0"
 
 [[package]]
 name = "web-sys"

@@ -1,0 +1,11 @@
+[package]
+name = "wasmoffice-host"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Safe Rust host wrapper over the single-runtime WasmOffice native C ABI."
+
+[dependencies]
+wasmoffice-sys = { path = "../wasmoffice-sys" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

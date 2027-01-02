@@ -37,7 +37,7 @@ test "R3 1 (P0-01): plain SDK insert_rows shifts cells & merges, and rejects she
   let fs = XlsxSession::open_bytes(f_zip)
   let mut saw_err = false
   fs.insert_rows("Data", 1, 1) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_err = reason.contains("formula_recalc_not_delivered")
     _ => ()
   }
@@ -51,7 +51,7 @@ test "R3 1 (P0-01): plain SDK insert_rows shifts cells & merges, and rejects she
   let cs = XlsxSession::open_bytes(c_zip)
   let mut saw_chart_err = false
   cs.insert_rows("Data", 1, 1) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_chart_err = reason.contains("derived_cache_recalc_not_delivered")
     _ => ()
   }
@@ -386,7 +386,7 @@ test "R3 7 (P0-02): worksheet with <autoFilter> rejects insert_rows pre-commit w
   let s_plain = XlsxSession::open_bytes(zip)
   let mut saw_plain = false
   s_plain.insert_rows("Data", 1, 1) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_plain = reason.contains("unsupported_structural_migration")
     _ => ()
   }
@@ -400,7 +400,7 @@ test "R3 7 (P0-02): worksheet with <autoFilter> rejects insert_rows pre-commit w
   )
   let mut saw_calc = false
   s_calc.insert_rows("Data", 1, 1) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_calc = reason.contains("unsupported_structural_migration")
     _ => ()
   }

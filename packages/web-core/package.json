@@ -5,12 +5,15 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./surface.css"
+  ],
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
-    }
+    },
+    "./surface.css": "./surface.css"
   },
   "dependencies": {},
   "scripts": {

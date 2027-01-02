@@ -48,7 +48,7 @@ fn is_capacity_overflow_err(f : () -> Unit raise @base.CoreError) -> Bool {
 fn is_policy_reject_err(f : () -> Unit raise @base.CoreError) -> Bool {
   let mut matched = false
   f() catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       matched = reason.contains("unsupported_structural_migration")
     _ => ()
   }

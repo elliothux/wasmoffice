@@ -42,10 +42,7 @@ fn apply_replace_text_to_state(
     )
   }
   if p.readonly_reason is Some(reason) {
-    raise @base.ResourceViolation(
-      reason="paragraph is read-only: \{reason}",
-      resource=None,
-    )
+    raise @base.UnsupportedConstruct(reason="paragraph is read-only: \{reason}")
   }
   let len = p.text.length()
   guard start_utf16 >= 0 && end_utf16 >= start_utf16 && end_utf16 <= len else {
@@ -124,9 +121,9 @@ fn apply_attach_anchor_to_state(
   budget : @base.Budget,
 ) -> DocStepResult raise @base.CoreError {
   if state.protection().is_protected() {
-    raise @base.ResourceViolation(
-      reason="cannot modify anchors on protected document",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="cannot modify anchors on protected document",
     )
   }
   guard state.paragraph_by_id(paragraph_id) is Some(paragraph) else {

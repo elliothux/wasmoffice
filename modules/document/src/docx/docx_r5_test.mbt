@@ -407,7 +407,7 @@ test "R5 P0-01 paragraph-level InsertedAt strictly inside existing run_spans is 
     e => Err(e)
   }
   match res {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("inserted_run_in_existing_run"))
     _ => panic()
   }

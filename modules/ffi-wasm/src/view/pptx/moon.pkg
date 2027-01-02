@@ -1,0 +1,25 @@
+supported_targets = "wasm-gc"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "wasmoffice/ffi-wasm/common",
+  "wasmoffice/ffi-wasm/view/common" @vcommon,
+  "wasmoffice/sdk/wire/common" @wire_common,
+  "wasmoffice/core/base",
+  "wasmoffice/presentation/edit" @pedit,
+  "wasmoffice/presentation/pptx" @pptx_codec,
+  "wasmoffice/fonts",
+  "wasmoffice/view/pptx" @vpptx,
+}
+
+options(
+  link: {
+    "wasm-gc": {
+      "export-memory-name": "abi_memory",
+      "memory-limits": { "min": 1, "max": 1 },
+      "use-js-builtin-string": true,
+      "imported-string-constants": "_",
+    },
+  },
+)

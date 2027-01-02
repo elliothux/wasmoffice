@@ -244,15 +244,13 @@ pub fn check_must_understand(
     match bindings.get(prefix) {
       Some(uri) =>
         if !is_supported_uri(uri, supported_uris) {
-          raise @base.ResourceViolation(
+          raise @base.UnsupportedConstruct(
             reason="unsupported mc:MustUnderstand namespace '\{uri}' (prefix '\{prefix}')",
-            resource=None,
           )
         }
       None =>
-        raise @base.ResourceViolation(
+        raise @base.UnsupportedConstruct(
           reason="unbound mc:MustUnderstand prefix '\{prefix}'",
-          resource=None,
         )
     }
   }

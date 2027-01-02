@@ -150,7 +150,7 @@ test "R5-2: cell cm/vm/custom attr, dataTable, inline rPh, and row extLst follow
     if has_formula {
       let mut saw_formula_guard = false
       s.insert_rows("Data", 3, 1) catch {
-        @base.ResourceViolation(reason~, ..) =>
+        @base.UnsupportedConstruct(reason~) =>
           saw_formula_guard = reason.contains("formula_recalc_not_delivered")
         _ => ()
       }

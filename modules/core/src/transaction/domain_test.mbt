@@ -466,28 +466,28 @@ test "DomainSession close is idempotent clears head and preserves prior snapshot
   assert_eq(session.is_verified_ancestor(c1_vid, c1_vid), false)
 
   match capture_core_err(() => session.snapshot()) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on snapshot after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on snapshot after close")
   }
   match capture_core_err(() => session.state()) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on state after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on state after close")
   }
   match capture_core_err(() => session.undo()) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on undo after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on undo after close")
   }
   match capture_core_err(() => session.redo()) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on redo after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on redo after close")
   }
   match capture_core_err(() => session.map_all_states(s => s)) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on map_all_states after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on map_all_states after close")
   }
   match capture_core_err(() => commit_value(session, 30)) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on commit after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on commit after close")
   }
 
   // Previously returned snapshot remains completely intact.
@@ -702,8 +702,8 @@ test "DomainSession commit_checked rejects stale preconditions and preserves mon
         },
       )
     }) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget when session closed during commit")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession when session closed during commit")
   }
   assert_eq(session.is_closed(), true)
 }

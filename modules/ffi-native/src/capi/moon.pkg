@@ -1,0 +1,16 @@
+supported_targets = "native"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "wasmoffice/sdk/wire/common" @wire_common,
+  "wasmoffice/ffi-native/docx",
+  "wasmoffice/ffi-native/xlsx",
+  "wasmoffice/ffi-native/pptx",
+  "wasmoffice/ffi-native/pdf",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "wasmoffice_capi.c" ],
+)

@@ -89,7 +89,7 @@ pub fn DocxSession::open_bytes(
 ///|
 fn DocxSession::ensure_open(self : DocxSession) -> Unit raise @base.CoreError {
   if self.closed || self.editor.is_closed() || self.coordinator.is_closed() {
-    raise @base.InvalidTarget(reason="DOCX session is closed")
+    raise @base.ClosedSession(reason="DOCX session is closed")
   }
 }
 
@@ -385,6 +385,12 @@ pub fn DocxSession::last_confirmed_version(
 }
 
 ///|
+/// Return the bound primary save target identifier.
+pub fn DocxSession::primary_target_id(self : DocxSession) -> String {
+  self.coordinator.primary_target_id()
+}
+
+///|
 /// Return the number of active unacknowledged save requests.
 pub fn DocxSession::pending_save_count(self : DocxSession) -> Int32 {
   self.coordinator.pending_request_count()
@@ -413,12 +419,16 @@ pub fn DocxSession::prepare_save(
     None => live_source_version
   }
   if live_source_version != self.container.source_version() {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.container.source_version(),
+      actual=live_source_version,
       reason="source version drift: expected \{self.container.source_version()}, got \{live_source_version}",
     )
   }
   if reported_version != self.container.source_version() {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.container.source_version(),
+      actual=reported_version,
       reason="source version drift: expected \{self.container.source_version()}, got \{reported_version}",
     )
   }

@@ -74,7 +74,7 @@ fn PdfSdkSession::ensure_open(
   self : PdfSdkSession,
 ) -> Unit raise @model.PdfError {
   if self.closed || self.editor.is_closed() || self.coordinator.is_closed() {
-    raise @model.InvalidTarget(reason="PDF session is closed")
+    raise @model.ClosedSession(reason="PDF session is closed")
   }
 }
 
@@ -130,6 +130,26 @@ pub fn PdfSdkSession::can_undo(self : PdfSdkSession) -> Bool {
 /// Return whether a redo step is currently available.
 pub fn PdfSdkSession::can_redo(self : PdfSdkSession) -> Bool {
   !self.closed && self.editor.can_redo()
+}
+
+///|
+/// Return the bound primary save target identifier.
+pub fn PdfSdkSession::primary_target_id(self : PdfSdkSession) -> String {
+  self.coordinator.primary_target_id()
+}
+
+///|
+/// Return the last host-confirmed primary `VersionId`, if any.
+pub fn PdfSdkSession::last_confirmed_version(
+  self : PdfSdkSession,
+) -> @base.VersionId? {
+  self.coordinator.last_confirmed_version()
+}
+
+///|
+/// Return the number of active unacknowledged save requests.
+pub fn PdfSdkSession::pending_save_count(self : PdfSdkSession) -> Int32 {
+  self.coordinator.pending_request_count()
 }
 
 ///|
@@ -476,6 +496,7 @@ pub fn PdfSdkSession::begin_save(
   self : PdfSdkSession,
   target~ : @common.SaveTarget,
   current_source_version? : UInt64,
+  suffix_only~ : Bool = false,
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @common.SaveRequest raise @model.PdfError {
   self.ensure_open()
@@ -484,12 +505,21 @@ pub fn PdfSdkSession::begin_save(
     None => None
   }
   let src = self.container.to_incremental_source()
-  let (out_bytes, metrics) = @writer.write_incremental_pdf(
-    src,
-    self.editor.state(),
-    expected_source_version?=exp_ver,
-    cancel~,
-  )
+  let (out_bytes, metrics) = if suffix_only {
+    @writer.write_incremental_suffix(
+      src,
+      self.editor.state(),
+      expected_source_version?=exp_ver,
+      cancel~,
+    )
+  } else {
+    @writer.write_incremental_pdf(
+      src,
+      self.editor.state(),
+      expected_source_version?=exp_ver,
+      cancel~,
+    )
+  }
   let reported_ver = match current_source_version {
     Some(v) => v
     None => self.container.source_version().value()

@@ -20,6 +20,7 @@ pub(all) suberror PdfError {
   BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
   Cancelled(reason~ : String)
   ReplayMismatch(reason~ : String)
+  ClosedSession(reason~ : String)
 }
 
 ///|
@@ -43,6 +44,7 @@ pub fn PdfError::message(self : PdfError) -> String {
       "budget exceeded (\{kind}): \{actual} > \{limit}"
     Cancelled(reason~) => "cancelled: \{reason}"
     ReplayMismatch(reason~) => "replay mismatch: \{reason}"
+    ClosedSession(reason~) => reason
   }
 }
 
@@ -61,6 +63,13 @@ pub fn core_error_to_pdf(err : @base.CoreError) -> PdfError {
     @base.CandidateConflict(reason~, ..) => StaleSnapshot(reason~)
     @base.ReplayMismatch(reason~) => ReplayMismatch(reason~)
     @base.ResourceViolation(reason~, ..) => UnsupportedConstruct(reason~)
+    @base.CorruptFormat(part~, reason~) =>
+      InvalidSyntax(reason="\{part}: \{reason}", offset=0)
+    @base.UnsupportedConstruct(reason~) => UnsupportedConstruct(reason~)
+    @base.ClosedSession(reason~) => ClosedSession(reason~)
+    @base.VersionMismatch(expected~, actual~, ..) =>
+      VersionMismatch(expected~, actual~)
+    @base.IoError(reason~) => InvalidTarget(reason~)
   }
 }
 
@@ -78,11 +87,10 @@ pub fn pdf_error_to_core(err : PdfError) -> @base.CoreError {
       @base.BudgetExceeded(kind~, actual~, limit~)
     InvalidTarget(reason~) => @base.InvalidTarget(reason~)
     VersionMismatch(expected~, actual~) =>
-      @base.CandidateConflict(
+      @base.VersionMismatch(
+        expected~,
+        actual~,
         reason="source version mismatch: expected \{expected}, actual \{actual}",
-        target=None,
-        expected_rev=None,
-        actual_rev=None,
       )
     StaleSnapshot(reason~) =>
       @base.CandidateConflict(
@@ -92,23 +100,26 @@ pub fn pdf_error_to_core(err : PdfError) -> @base.CoreError {
         actual_rev=None,
       )
     ReplayMismatch(reason~) => @base.ReplayMismatch(reason~)
-    UnsupportedConstruct(reason~) =>
-      @base.ResourceViolation(reason~, resource=None)
+    UnsupportedConstruct(reason~) => @base.UnsupportedConstruct(reason~)
     UnsupportedFilter(name~) =>
-      @base.ResourceViolation(
+      @base.UnsupportedConstruct(
         reason="unsupported PDF stream filter: \{name}",
-        resource=None,
       )
-    InvalidHeader(reason~) => @base.InvalidTarget(reason~)
+    InvalidHeader(reason~) =>
+      @base.CorruptFormat(part="pdf", reason="invalid PDF header: \{reason}")
     InvalidSyntax(reason~, offset~) =>
-      @base.InvalidTarget(
+      @base.CorruptFormat(
+        part="pdf",
         reason="PDF syntax error at offset \{offset}: \{reason}",
       )
-    InvalidXref(reason~) => @base.InvalidTarget(reason~)
+    InvalidXref(reason~) =>
+      @base.CorruptFormat(part="pdf", reason="invalid PDF xref: \{reason}")
     InvalidObject(obj_num~, gen_num~, reason~) =>
-      @base.InvalidTarget(
+      @base.CorruptFormat(
+        part="pdf",
         reason="PDF object \{obj_num} \{gen_num} R: \{reason}",
       )
+    ClosedSession(reason~) => @base.ClosedSession(reason~)
   }
 }
 

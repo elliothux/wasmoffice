@@ -280,7 +280,7 @@ test "0-byte STORE directory entries pass through while non-empty directory entr
     )
     fail("expected rejection for directory traversal")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
 }
@@ -301,9 +301,9 @@ test "rejects source version drift before, during, and on save" {
   version.val = 2UL
   try {
     ignore(arch.read_entry("b.txt"))
-    fail("expected ReplayMismatch on read")
+    fail("expected VersionMismatch on read")
   } catch {
-    @base.ReplayMismatch(..) => ()
+    @base.VersionMismatch(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   try {
@@ -312,9 +312,9 @@ test "rejects source version drift before, during, and on save" {
         @archive.ArchivePatch::Replace(name="a.txt", bytes=b"hi"),
       ]),
     )
-    fail("expected ReplayMismatch on save")
+    fail("expected VersionMismatch on save")
   } catch {
-    @base.ReplayMismatch(..) => ()
+    @base.VersionMismatch(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Mid-read version bump inside read_at callback.
@@ -331,9 +331,9 @@ test "rejects source version drift before, during, and on save" {
   )
   try {
     ignore(mid_src.read(0, 4))
-    fail("expected ReplayMismatch mid-read")
+    fail("expected VersionMismatch mid-read")
   } catch {
-    @base.ReplayMismatch(..) => ()
+    @base.VersionMismatch(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
 }
@@ -347,7 +347,7 @@ test "rejects truncated, corrupt CD, bad local sig, overlapping ranges, and CRC 
     )
     fail("expected truncated failure")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Corrupt CRC-32 mismatch inside stored entry.
@@ -365,7 +365,7 @@ test "rejects truncated, corrupt CD, bad local sig, overlapping ranges, and CRC 
     ignore(bad_crc_arch.read_entry("a.txt"))
     fail("expected CRC mismatch")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Invalid local header signature.
@@ -377,7 +377,7 @@ test "rejects truncated, corrupt CD, bad local sig, overlapping ranges, and CRC 
     ignore(bad_local_arch.read_entry("a.txt"))
     fail("expected bad local header signature")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Corrupt central directory signature.
@@ -387,7 +387,7 @@ test "rejects truncated, corrupt CD, bad local sig, overlapping ranges, and CRC 
     ignore(@archive.ZipArchive::open(@archive.ByteSource::from_bytes(bad_cd)))
     fail("expected corrupt CD")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Overlapping entry data ranges (point second entry local_offset to 0).
@@ -403,7 +403,7 @@ test "rejects truncated, corrupt CD, bad local sig, overlapping ranges, and CRC 
     )
     fail("expected overlapping entry rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Encrypted entry flag rejected with PermissionDenied.
@@ -430,7 +430,7 @@ test "rejects path traversal, duplicate normalized names, budget overflow, and c
       ignore(@archive.create_zip([(p, b"x")]))
       fail("expected rejection for path: \{p}")
     } catch {
-      @base.InvalidTarget(..) => ()
+      @base.CorruptFormat(..) => ()
       err => fail("unexpected error for \{p}: \{Repr(err)}")
     }
   }
@@ -440,7 +440,7 @@ test "rejects path traversal, duplicate normalized names, budget overflow, and c
     )
     fail("expected duplicate normalized entry rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Zip bomb: 100 KiB of repeating bytes compressed small, opened with 4 KiB budget.

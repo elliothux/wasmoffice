@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/wasmoffice-raster"]
+members = [
+  "crates/wasmoffice-raster",
+  "crates/wasmoffice-sys",
+  "crates/wasmoffice-host",
+  "crates/wasmoffice-cli",
+]
 
 [profile.release]
 opt-level = 3

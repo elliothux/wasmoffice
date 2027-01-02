@@ -167,7 +167,7 @@ test "OPC pre-save rejects dangling relationships, missing content types, signed
     )
     fail("expected dangling relationship rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Deleting a target referenced by an untouched lazily loaded .rels.
@@ -181,7 +181,7 @@ test "OPC pre-save rejects dangling relationships, missing content types, signed
     )
     fail("expected dangling relationship rejection on delete")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Missing content type for new extension without explicit content_type.
@@ -197,7 +197,7 @@ test "OPC pre-save rejects dangling relationships, missing content types, signed
     )
     fail("expected missing content type rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Invalid URI / traversal / escaped separator.
@@ -229,9 +229,9 @@ test "OPC pre-save rejects dangling relationships, missing content types, signed
         ),
       ]),
     )
-    fail("expected ResourceViolation on signed package")
+    fail("expected PermissionDenied on signed package")
   } catch {
-    @base.ResourceViolation(..) => ()
+    @base.PermissionDenied(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Source version drift rejected before save.
@@ -255,9 +255,9 @@ test "OPC pre-save rejects dangling relationships, missing content types, signed
         ),
       ]),
     )
-    fail("expected ReplayMismatch")
+    fail("expected VersionMismatch")
   } catch {
-    @base.ReplayMismatch(..) => ()
+    @base.VersionMismatch(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
 }
@@ -344,7 +344,7 @@ test "lazy open skips untouched drawing rels and save without deletion rejects d
     )
     fail("expected dangling relationship rejection on save without deletion")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   assert_eq(pkg.parsed_parts(), [
@@ -363,7 +363,7 @@ test "lazy open skips untouched drawing rels and save without deletion rejects d
     )
     fail("expected repeated dangling relationship rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error on retry: \{Repr(err)}")
   }
 }
@@ -396,7 +396,7 @@ test "save rejects orphaned non-root rels part and hidden signature relationship
     )
     fail("expected orphaned .rels rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error for orphan .rels: \{Repr(err)}")
   }
   // Hidden signature relationship in an untouched non-root .rels part.
@@ -428,9 +428,9 @@ test "save rejects orphaned non-root rels part and hidden signature relationship
         ),
       ]),
     )
-    fail("expected ResourceViolation for hidden non-root signature rel")
+    fail("expected PermissionDenied for hidden non-root signature rel")
   } catch {
-    @base.ResourceViolation(..) => ()
+    @base.PermissionDenied(..) => ()
     err => fail("unexpected error for hidden sig rel: \{Repr(err)}")
   }
   // Pre-loading the signed non-root .rels into cache must still be rejected on save.
@@ -446,9 +446,9 @@ test "save rejects orphaned non-root rels part and hidden signature relationship
         ),
       ]),
     )
-    fail("expected ResourceViolation for cached non-root signature rel")
+    fail("expected PermissionDenied for cached non-root signature rel")
   } catch {
-    @base.ResourceViolation(..) => ()
+    @base.PermissionDenied(..) => ()
     err => fail("unexpected error for cached sig rel: \{Repr(err)}")
   }
 }

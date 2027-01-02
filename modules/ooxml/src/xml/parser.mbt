@@ -139,7 +139,10 @@ fn split_qname(qname : String) -> (String?, String) raise @base.CoreError {
       guard !prefix.is_empty() &&
         !local_name.is_empty() &&
         !local_name.contains(":") else {
-        raise @base.InvalidTarget(reason="invalid qualified XML name: \{qname}")
+        raise @base.CorruptFormat(
+          part="xml",
+          reason="invalid qualified XML name: \{qname}",
+        )
       }
       (Some(prefix), local_name)
     }
@@ -204,15 +207,22 @@ fn ParserState::starts_with(self : ParserState, lit : String) -> Bool {
 fn ParserState::read_name(self : ParserState) -> String raise @base.CoreError {
   let start = self.pos
   guard self.pos < self.len else {
-    raise @base.InvalidTarget(reason="unexpected EOF while reading XML name")
+    raise @base.CorruptFormat(
+      part="xml",
+      reason="unexpected EOF while reading XML name",
+    )
   }
   let first = match self.source.get_char(self.pos) {
     Some(ch) => ch
     None =>
-      raise @base.InvalidTarget(reason="invalid UTF-16 sequence in XML name")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="invalid UTF-16 sequence in XML name",
+      )
   }
   guard is_name_start_char(first) else {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part="xml",
       reason="invalid XML name start at offset \{self.pos}",
     )
   }
@@ -221,7 +231,10 @@ fn ParserState::read_name(self : ParserState) -> String raise @base.CoreError {
     let ch = match self.source.get_char(self.pos) {
       Some(c) => c
       None =>
-        raise @base.InvalidTarget(reason="invalid UTF-16 sequence in XML name")
+        raise @base.CorruptFormat(
+          part="xml",
+          reason="invalid UTF-16 sequence in XML name",
+        )
     }
     if !is_name_char(ch) {
       break
@@ -258,7 +271,10 @@ fn ParserState::resolve_ns(
           return uri
         }
       }
-      raise @base.InvalidTarget(reason="unbound XML namespace prefix: \{p}")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="unbound XML namespace prefix: \{p}",
+      )
     }
   }
 }
@@ -273,7 +289,8 @@ fn ParserState::skip_comment(self : ParserState) -> Unit raise @base.CoreError {
     }
     if self.source[self.pos] == '-' && self.source[self.pos + 1] == '-' {
       guard self.source[self.pos + 2] == '>' else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="XML comment contains '--' before closing '-->' at offset \{start}",
         )
       }
@@ -282,7 +299,7 @@ fn ParserState::skip_comment(self : ParserState) -> Unit raise @base.CoreError {
     }
     self.pos += 1
   }
-  raise @base.InvalidTarget(reason="unterminated XML comment")
+  raise @base.CorruptFormat(part="xml", reason="unterminated XML comment")
 }
 
 ///|
@@ -295,26 +312,30 @@ fn ParserState::skip_pi(
   let target = self.read_name()
   if target.to_lower() == "xml" {
     guard allow_xml_decl && target == "xml" else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="misplaced or invalid XML declaration at offset \{start}",
       )
     }
   } else {
     guard !target.contains(":") else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="colon in XML processing instruction target: \{target}",
       )
     }
   }
   if self.pos < self.len && !is_ws_cu(self.source[self.pos]) {
     guard self.starts_with("?>") else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="expected whitespace or '?>' in XML PI at offset \{start}",
       )
     }
     self.pos += 2
     if allow_xml_decl && target == "xml" {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="XML declaration requires version attribute",
       )
     }
@@ -336,13 +357,17 @@ fn ParserState::skip_pi(
     }
     self.pos += 1
   }
-  raise @base.InvalidTarget(reason="unterminated XML processing instruction")
+  raise @base.CorruptFormat(
+    part="xml",
+    reason="unterminated XML processing instruction",
+  )
 }
 
 ///|
 fn validate_xml_decl(body : String) -> Unit raise @base.CoreError {
   guard !body.contains("&") else {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part="xml",
       reason="entity reference not allowed in XML declaration",
     )
   }
@@ -365,14 +390,20 @@ fn validate_xml_decl(body : String) -> Unit raise @base.CoreError {
       i += 1
     }
     guard i < len && body[i] == '=' else {
-      raise @base.InvalidTarget(reason="malformed XML declaration attribute")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="malformed XML declaration attribute",
+      )
     }
     i += 1
     while i < len && is_ws_cu(body[i]) {
       i += 1
     }
     guard i < len && (body[i] == '"' || body[i] == '\'') else {
-      raise @base.InvalidTarget(reason="missing quote in XML declaration")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="missing quote in XML declaration",
+      )
     }
     let q = body[i]
     i += 1
@@ -381,17 +412,23 @@ fn validate_xml_decl(body : String) -> Unit raise @base.CoreError {
       i += 1
     }
     guard i < len else {
-      raise @base.InvalidTarget(reason="unterminated quote in XML declaration")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="unterminated quote in XML declaration",
+      )
     }
     let val = body[val_start:i].to_owned()
     i += 1
     attrs.push((name, val))
   }
   guard !attrs.is_empty() && attrs[0].0 == "version" else {
-    raise @base.InvalidTarget(reason="XML declaration must start with version")
+    raise @base.CorruptFormat(
+      part="xml",
+      reason="XML declaration must start with version",
+    )
   }
   guard attrs[0].1 == "1.0" else {
-    raise @base.InvalidTarget(reason="only XML 1.0 is supported")
+    raise @base.UnsupportedConstruct(reason="only XML 1.0 is supported")
   }
   let mut seen_standalone = false
   for idx in 1..<attrs.length() {
@@ -401,7 +438,8 @@ fn validate_xml_decl(body : String) -> Unit raise @base.CoreError {
     } else if k == "standalone" && (v == "yes" || v == "no") && !seen_standalone {
       seen_standalone = true
     } else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid XML declaration attribute: \{k}",
       )
     }
@@ -436,7 +474,8 @@ fn ParserState::parse_start_or_empty(
       break
     }
     guard had_ws else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="missing whitespace between XML attributes at offset \{self.pos}",
       )
     }
@@ -444,12 +483,16 @@ fn ParserState::parse_start_or_empty(
     let attr_qname = self.read_name()
     let name_end = self.pos
     guard !seen_raw_attr_names.contains(attr_qname) else {
-      raise @base.InvalidTarget(reason="duplicate XML attribute: \{attr_qname}")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="duplicate XML attribute: \{attr_qname}",
+      )
     }
     seen_raw_attr_names[attr_qname] = true
     self.skip_ws()
     guard self.pos < self.len && self.source[self.pos] == '=' else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="expected '=' after XML attribute \{attr_qname}",
       )
     }
@@ -457,7 +500,8 @@ fn ParserState::parse_start_or_empty(
     self.skip_ws()
     guard self.pos < self.len &&
       (self.source[self.pos] == '"' || self.source[self.pos] == '\'') else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="expected quoted XML attribute value for \{attr_qname}",
       )
     }
@@ -469,14 +513,18 @@ fn ParserState::parse_start_or_empty(
         self.cancel.check()
       }
       guard self.source[self.pos] != '<' else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="'<' not allowed in XML attribute value",
         )
       }
       self.pos += 1
     }
     guard self.pos < self.len else {
-      raise @base.InvalidTarget(reason="unterminated XML attribute value")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="unterminated XML attribute value",
+      )
     }
     let value_end = self.pos
     self.pos += 1
@@ -487,10 +535,14 @@ fn ParserState::parse_start_or_empty(
     } else if attr_qname.has_prefix("xmlns:") {
       let ns_prefix = attr_qname[6:].to_owned()
       guard !ns_prefix.is_empty() && !ns_prefix.contains(":") else {
-        raise @base.InvalidTarget(reason="invalid xmlns prefix: \{attr_qname}")
+        raise @base.CorruptFormat(
+          part="xml",
+          reason="invalid xmlns prefix: \{attr_qname}",
+        )
       }
       guard !value.is_empty() else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="empty namespace URI for prefix \{ns_prefix}",
         )
       }
@@ -526,7 +578,8 @@ fn ParserState::parse_start_or_empty(
     let ans = self.resolve_ns(aprefix, true)
     let expanded_key = "\{ans}\u0000\{alocal}"
     guard !seen_expanded.contains(expanded_key) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="duplicate expanded XML attribute: \{aqname}",
       )
     }
@@ -582,16 +635,23 @@ fn ParserState::parse_end_tag(self : ParserState) -> Unit raise @base.CoreError 
   let qname = self.read_name()
   self.skip_ws()
   guard self.pos < self.len && self.source[self.pos] == '>' else {
-    raise @base.InvalidTarget(reason="expected '>' in closing tag </\{qname}>")
+    raise @base.CorruptFormat(
+      part="xml",
+      reason="expected '>' in closing tag </\{qname}>",
+    )
   }
   self.pos += 1
   guard self.stack.pop() is Some(id) else {
-    raise @base.InvalidTarget(reason="unmatched closing XML tag </\{qname}>")
+    raise @base.CorruptFormat(
+      part="xml",
+      reason="unmatched closing XML tag </\{qname}>",
+    )
   }
   ignore(self.ns_scopes.pop())
   let node = self.nodes[id]
   guard node.qualified_name == qname else {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part="xml",
       reason="mismatched XML tag: expected </\{node.qualified_name}>, got </\{qname}>",
     )
   }
@@ -619,7 +679,7 @@ fn ParserState::parse_cdata(self : ParserState) -> Unit raise @base.CoreError {
     }
     self.pos += 1
   }
-  raise @base.InvalidTarget(reason="unterminated XML CDATA section")
+  raise @base.CorruptFormat(part="xml", reason="unterminated XML CDATA section")
 }
 
 ///|
@@ -711,13 +771,14 @@ fn parse_decoded(
         state.skip_comment()
       } else if state.starts_with("<![CDATA[") {
         guard state.stack.length() > 0 else {
-          raise @base.InvalidTarget(
+          raise @base.CorruptFormat(
+            part="xml",
             reason="CDATA section outside XML root element",
           )
         }
         state.parse_cdata()
       } else if state.starts_with("<!DOCTYPE") {
-        raise @base.InvalidTarget(reason="XML DOCTYPE/DTD is disabled")
+        raise @base.UnsupportedConstruct(reason="XML DOCTYPE/DTD is disabled")
       } else if state.starts_with("<?") {
         ignore(state.skip_pi(false))
       } else if state.starts_with("</") {
@@ -727,7 +788,8 @@ fn parse_decoded(
         }
       } else {
         guard !root_closed else {
-          raise @base.InvalidTarget(
+          raise @base.CorruptFormat(
+            part="xml",
             reason="multiple root elements in XML document",
           )
         }
@@ -753,7 +815,8 @@ fn parse_decoded(
       } else {
         for i in 0..<raw_text.length() {
           guard is_ws_cu(raw_text[i]) else {
-            raise @base.InvalidTarget(
+            raise @base.CorruptFormat(
+              part="xml",
               reason="unexpected text outside XML root element",
             )
           }
@@ -762,7 +825,10 @@ fn parse_decoded(
     }
   }
   guard seen_root && root_closed && state.stack.is_empty() else {
-    raise @base.InvalidTarget(reason="incomplete or empty XML document")
+    raise @base.CorruptFormat(
+      part="xml",
+      reason="incomplete or empty XML document",
+    )
   }
   let frozen : Array[XmlNode] = state.nodes.map(n => XmlNode::{
     id: n.id,

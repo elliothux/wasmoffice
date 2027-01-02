@@ -9,4 +9,6 @@ members = [
   "modules/layout",
   "modules/view",
   "modules/sdk",
+  "modules/ffi-wasm",
+  "modules/ffi-native",
 ]

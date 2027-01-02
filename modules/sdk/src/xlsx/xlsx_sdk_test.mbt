@@ -191,19 +191,19 @@ test "4. formula recalc guard blocks formula cell, same-sheet range, and cross-s
   let session = @xlsx.XlsxSession::open_bytes(zip)
   match
     (Ok(session.set_cell_number("Sheet1", "C3", 1.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
     _ => fail("expected formula cell rejection")
   }
   match
     (Ok(session.set_cell_number("Sheet1", "A4", 9.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
     _ => fail("expected range precedent rejection")
   }
   match
     (Ok(session.set_cell_number("Sheet1", "D1", 7.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
     _ => fail("expected cross-sheet precedent rejection")
   }
@@ -238,8 +238,8 @@ test "5. source version drift, truncated data, budget exhaustion, and cancel rej
     (Ok(session.prepare_save(target=@common.SaveTarget::Primary("doc-main"))) catch {
       e => Err(e)
     }) {
-    Err(@base.ReplayMismatch(..)) => ()
-    _ => fail("expected ReplayMismatch on source version drift")
+    Err(@base.VersionMismatch(..)) => ()
+    _ => fail("expected VersionMismatch on source version drift")
   }
   // Truncated ZIP must fail.
   let truncated = zip[0:zip.length() / 2].to_owned()
@@ -454,9 +454,9 @@ test "7. clear_cell preserves style, undo-to-clean serializes 0 XML parts, volat
   let vol_session = @xlsx.XlsxSession::open_bytes(vol_zip)
   match
     (Ok(vol_session.set_cell_number("Sheet1", "Z9", 1.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
-    _ => fail("expected ResourceViolation on volatile INDIRECT workbook")
+    _ => fail("expected UnsupportedConstruct on volatile INDIRECT workbook")
   }
   assert_false(vol_session.is_dirty())
   // Signed workbook rejects edits and saves.
@@ -476,8 +476,8 @@ test "7. clear_cell preserves style, undo-to-clean serializes 0 XML parts, volat
   let sig_session = @xlsx.XlsxSession::open_bytes(sig_zip)
   match
     (Ok(sig_session.set_cell_number("Sheet1", "A1", 1.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(..)) => ()
-    _ => fail("expected ResourceViolation on signed workbook edit")
+    Err(@base.PermissionDenied(..)) => ()
+    _ => fail("expected PermissionDenied on signed workbook edit")
   }
   assert_false(sig_session.is_dirty())
 }
@@ -500,16 +500,17 @@ test "8. shared-formula slave blocks its shifted precedent while allowing unrela
   // A4 is referenced only by shared-formula slave C4 -> must reject.
   match
     (Ok(session.set_cell_number("Sheet1", "A4", 9.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
-    _ => fail("expected ResourceViolation on shared-formula slave precedent A4")
+    _ =>
+      fail("expected UnsupportedConstruct on shared-formula slave precedent A4")
   }
   // B3 is absolute in both master and slave -> must reject.
   match
     (Ok(session.set_cell_number("Sheet1", "B3", 20.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
-    _ => fail("expected ResourceViolation on absolute ref B3")
+    _ => fail("expected UnsupportedConstruct on absolute ref B3")
   }
   assert_false(session.is_dirty())
   // Unrelated cell Z9 on same sheet must succeed.
@@ -582,13 +583,13 @@ test "10. P0-04: chart and pivotCache protect referenced cells while leaving unr
   )
   match
     (Ok(session.set_cell_number("Data", "A1", 99.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("derived_cache_recalc_not_delivered"))
     _ => fail("expected chart derived_cache_recalc_not_delivered rejection")
   }
   match
     (Ok(session.set_cell_number("Data", "B2", 99.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("derived_cache_recalc_not_delivered"))
     _ =>
       fail("expected pivotCache derived_cache_recalc_not_delivered rejection")
@@ -626,7 +627,7 @@ test "11. P0-05 & P0-06: <extLst> preservation and merged non-master rejection e
   // P0-06: non-master B1 rejected; master A1 allowed.
   match
     (Ok(session.set_cell_number("Sheet1", "B1", 99.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) => {
+    Err(@base.UnsupportedConstruct(reason~)) => {
       assert_true(reason.contains("merged_cell_non_master"))
       assert_true(reason.contains("A1:B1"))
     }
@@ -701,7 +702,7 @@ test "12. P1-01: editing Sheet1 leaves plain Sheet2..Sheet5 unloaded and unparse
   ])
   let s_f = @xlsx.XlsxSession::open_bytes(zip_formula)
   match (Ok(s_f.set_cell_number("Sheet1", "B2", 42.0)) catch { e => Err(e) }) {
-    Err(@base.ResourceViolation(reason~, ..)) =>
+    Err(@base.UnsupportedConstruct(reason~)) =>
       assert_true(reason.contains("formula_recalc_not_delivered"))
     _ => fail("expected unloaded Sheet4 formula rejection on Sheet1!B2")
   }

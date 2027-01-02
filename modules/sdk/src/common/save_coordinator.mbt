@@ -101,7 +101,7 @@ fn SaveCoordinator::ensure_open(
   self : SaveCoordinator,
 ) -> Unit raise @base.CoreError {
   if self.closed {
-    raise @base.InvalidTarget(reason="save coordinator is closed")
+    raise @base.ClosedSession(reason="save coordinator is closed")
   }
 }
 
@@ -265,7 +265,9 @@ pub fn SaveCoordinator::prepare_save(
   self.ensure_open()
   cancel.check()
   if current_source_version != self.source_version {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.source_version,
+      actual=current_source_version,
       reason="source version drift: expected \{self.source_version}, got \{current_source_version}",
     )
   }

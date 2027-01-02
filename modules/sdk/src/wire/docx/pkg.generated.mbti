@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/wire/docx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/base",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct DocxSlot {
+  mut session : @wasmoffice/sdk/docx.DocxSession?
+  outputs : @common.OutputStore
+  pending_meta : Map[UInt64, @common.PendingSaveMeta]
+  default_copy_id : String
+  mut permissions : @base.PermissionSet
+  mut budget : @base.Budget?
+}
+pub fn DocxSlot::clear_outputs(Self) -> Unit
+pub fn DocxSlot::close(Self) -> Unit
+pub fn DocxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn DocxSlot::new(copy_target_id? : String) -> Self
+pub fn DocxSlot::take_latest_output(Self) -> Bytes?
+pub fn DocxSlot::take_output(Self, Int32) -> Bytes
+
+// Type aliases
+
+// Traits

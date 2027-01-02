@@ -1,0 +1,366 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/wire/common"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+  "wasmoffice/core/base",
+}
+
+// Values
+pub const ABI_VERSION : Int32 = 1
+
+pub const CMD_DOCX_CANCEL_SAVE : String = "cancel_save"
+
+pub const CMD_DOCX_CLOSE : String = "close"
+
+pub const CMD_DOCX_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_DOCX_OPEN : String = "open"
+
+pub const CMD_DOCX_PARAGRAPH_COUNT : String = "paragraph_count"
+
+pub const CMD_DOCX_PARAGRAPH_IDS : String = "paragraph_ids"
+
+pub const CMD_DOCX_PARAGRAPH_TEXT : String = "paragraph_text"
+
+pub const CMD_DOCX_REDO : String = "redo"
+
+pub const CMD_DOCX_REPLACE_PARAGRAPH_TEXT : String = "replace_paragraph_text"
+
+pub const CMD_DOCX_SAVE : String = "save"
+
+pub const CMD_DOCX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_DOCX_UNDO : String = "undo"
+
+pub const CMD_EMBEDDED_PPTX_CANCEL_SAVE : String = "cancel_save"
+
+pub const CMD_EMBEDDED_PPTX_CLOSE : String = "close"
+
+pub const CMD_EMBEDDED_PPTX_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_EMBEDDED_PPTX_EDIT_CHART_CELL_FORMULA : String = "edit_chart_cell_formula"
+
+pub const CMD_EMBEDDED_PPTX_EDIT_CHART_CELL_NUMBER : String = "edit_chart_cell_number"
+
+pub const CMD_EMBEDDED_PPTX_EDIT_CHART_CELL_STRING : String = "edit_chart_cell_string"
+
+pub const CMD_EMBEDDED_PPTX_EMBEDDED_WORKBOOK_OPENS : String = "embedded_workbook_opens"
+
+pub const CMD_EMBEDDED_PPTX_OPEN : String = "open"
+
+pub const CMD_EMBEDDED_PPTX_READ_CACHED_SERIES : String = "read_cached_series"
+
+pub const CMD_EMBEDDED_PPTX_REDO : String = "redo"
+
+pub const CMD_EMBEDDED_PPTX_SAVE : String = "save"
+
+pub const CMD_EMBEDDED_PPTX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_EMBEDDED_PPTX_UNDO : String = "undo"
+
+pub const CMD_PDF_CANCEL_SAVE : String = "cancel_save"
+
+pub const CMD_PDF_CLOSE : String = "close"
+
+pub const CMD_PDF_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_PDF_OPEN : String = "open"
+
+pub const CMD_PDF_PAGE_COUNT : String = "page_count"
+
+pub const CMD_PDF_PAGE_META : String = "page_meta"
+
+pub const CMD_PDF_REDO : String = "redo"
+
+pub const CMD_PDF_ROTATE_PAGE : String = "rotate_page"
+
+pub const CMD_PDF_ROTATE_PAGE_BY : String = "rotate_page_by"
+
+pub const CMD_PDF_SAVE : String = "save"
+
+pub const CMD_PDF_SAVE_STATUS : String = "save_status"
+
+pub const CMD_PDF_SECURITY_INFO : String = "security_info"
+
+pub const CMD_PDF_UNDO : String = "undo"
+
+pub const CMD_PPTX_CANCEL_SAVE : String = "cancel_save"
+
+pub const CMD_PPTX_CLOSE : String = "close"
+
+pub const CMD_PPTX_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_PPTX_DELETE_SHAPE : String = "delete_shape"
+
+pub const CMD_PPTX_OPEN : String = "open"
+
+pub const CMD_PPTX_REDO : String = "redo"
+
+pub const CMD_PPTX_SAVE : String = "save"
+
+pub const CMD_PPTX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_PPTX_SET_SHAPE_TEXT : String = "set_shape_text"
+
+pub const CMD_PPTX_SET_THEME_COLOR : String = "set_theme_color"
+
+pub const CMD_PPTX_SLIDE_COUNT : String = "slide_count"
+
+pub const CMD_PPTX_SLIDE_SHAPES : String = "slide_shapes"
+
+pub const CMD_PPTX_UNDO : String = "undo"
+
+pub const CMD_VIEW_DOCX_CLOSE : String = "close"
+
+pub const CMD_VIEW_DOCX_HIT_TEST : String = "hit_test"
+
+pub const CMD_VIEW_DOCX_OPEN : String = "open"
+
+pub const CMD_VIEW_DOCX_PROJECT : String = "project"
+
+pub const CMD_VIEW_DOCX_REDO : String = "redo"
+
+pub const CMD_VIEW_DOCX_REPLACE_PARAGRAPH_TEXT : String = "replace_paragraph_text"
+
+pub const CMD_VIEW_DOCX_REPLACE_TEXT : String = "replace_text"
+
+pub const CMD_VIEW_DOCX_RESET : String = "reset"
+
+pub const CMD_VIEW_DOCX_UNDO : String = "undo"
+
+pub const CMD_VIEW_PDF_CLOSE : String = "close"
+
+pub const CMD_VIEW_PDF_HIT_TEST : String = "hit_test"
+
+pub const CMD_VIEW_PDF_OPEN : String = "open"
+
+pub const CMD_VIEW_PDF_PROJECT : String = "project"
+
+pub const CMD_VIEW_PDF_REDO : String = "redo"
+
+pub const CMD_VIEW_PDF_RESET : String = "reset"
+
+pub const CMD_VIEW_PDF_ROTATE_PAGE : String = "rotate_page"
+
+pub const CMD_VIEW_PDF_ROTATE_PAGE_BY : String = "rotate_page_by"
+
+pub const CMD_VIEW_PDF_UNDO : String = "undo"
+
+pub const CMD_VIEW_PPTX_CLOSE : String = "close"
+
+pub const CMD_VIEW_PPTX_HIT_TEST : String = "hit_test"
+
+pub const CMD_VIEW_PPTX_OPEN : String = "open"
+
+pub const CMD_VIEW_PPTX_PROJECT : String = "project"
+
+pub const CMD_VIEW_PPTX_REDO : String = "redo"
+
+pub const CMD_VIEW_PPTX_RESET : String = "reset"
+
+pub const CMD_VIEW_PPTX_SET_SHAPE_TEXT : String = "set_shape_text"
+
+pub const CMD_VIEW_PPTX_UNDO : String = "undo"
+
+pub const CMD_VIEW_XLSX_CLOSE : String = "close"
+
+pub const CMD_VIEW_XLSX_HIT_TEST : String = "hit_test"
+
+pub const CMD_VIEW_XLSX_OPEN : String = "open"
+
+pub const CMD_VIEW_XLSX_PROJECT : String = "project"
+
+pub const CMD_VIEW_XLSX_REDO : String = "redo"
+
+pub const CMD_VIEW_XLSX_RESET : String = "reset"
+
+pub const CMD_VIEW_XLSX_SET_CELL_FORMULA : String = "set_cell_formula"
+
+pub const CMD_VIEW_XLSX_SET_CELL_NUMBER : String = "set_cell_number"
+
+pub const CMD_VIEW_XLSX_SET_CELL_STRING : String = "set_cell_string"
+
+pub const CMD_VIEW_XLSX_UNDO : String = "undo"
+
+pub const CMD_XLSX_CANCEL_SAVE : String = "cancel_save"
+
+pub const CMD_XLSX_CLOSE : String = "close"
+
+pub const CMD_XLSX_CONFIRM_SAVE : String = "confirm_save"
+
+pub const CMD_XLSX_GET_CELL : String = "get_cell"
+
+pub const CMD_XLSX_OPEN : String = "open"
+
+pub const CMD_XLSX_RECALCULATE : String = "recalculate"
+
+pub const CMD_XLSX_REDO : String = "redo"
+
+pub const CMD_XLSX_SAVE : String = "save"
+
+pub const CMD_XLSX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_XLSX_SET_CELL_FORMULA : String = "set_cell_formula"
+
+pub const CMD_XLSX_SET_CELL_NUMBER : String = "set_cell_number"
+
+pub const CMD_XLSX_SET_CELL_STRING : String = "set_cell_string"
+
+pub const CMD_XLSX_SHEET_COUNT : String = "sheet_count"
+
+pub const CMD_XLSX_SHEET_NAMES : String = "sheet_names"
+
+pub const CMD_XLSX_UNDO : String = "undo"
+
+pub const PERM_EDIT_CONTENT : String = "EditContent"
+
+pub const PERM_EDIT_STRUCTURE : String = "EditStructure"
+
+pub const PERM_EXPORT_RESOURCES : String = "ExportResources"
+
+pub const PERM_MANAGE_RESOURCES : String = "ManageResources"
+
+pub const PERM_READ : String = "Read"
+
+pub const STAGING_BYTES : Int32 = 65536
+
+pub fn ack_result_json(@wasmoffice/sdk/common.AckResult, Bool, @base.VersionId?, Int32) -> String
+
+pub fn[V] alloc_handle(Map[Int32, V], @ref.Ref[Int32]) -> Int32
+
+pub fn build_save_receipt(Map[String, @json.Json], UInt64, PendingSaveMeta?, String, String, @base.DocumentId, String) -> Result[@wasmoffice/sdk/common.SaveReceipt, String]
+
+pub fn build_save_response_json(@wasmoffice/sdk/common.SaveRequest, Int32, Int32, String, Bool, @base.VersionId?, incremental_suffix? : Bool) -> String
+
+pub fn cancel_save_json(Bool, Bool, @base.VersionId?, Int32) -> String
+
+pub fn core_error_code(@base.CoreError) -> ErrorCode
+
+pub fn core_error_json(@base.CoreError) -> String
+
+pub fn core_error_message(@base.CoreError) -> String
+
+pub fn effective_perms(@base.PermissionSet, Map[String, @json.Json]) -> Result[@base.PermissionSet, String]
+
+pub fn err_json(ErrorCode, String, details? : @json.Json) -> String
+
+pub fn i32_json(Int32) -> @json.Json
+
+pub fn ok_empty_json() -> String
+
+pub fn ok_json(@json.Json) -> String
+
+pub fn opt_bool(Map[String, @json.Json], String) -> Result[Bool?, String]
+
+pub fn opt_budget(Map[String, @json.Json], String) -> Result[@base.Budget?, String]
+
+pub fn opt_cancel(CancelRegistry, Map[String, @json.Json]) -> Result[@base.CancellationToken, String]
+
+pub fn opt_i32_json(Int32?) -> @json.Json
+
+pub fn opt_input_bytes(InputList, Map[String, @json.Json], String) -> Result[Bytes, String]
+
+pub fn opt_int32(Map[String, @json.Json], String) -> Result[Int32?, String]
+
+pub fn opt_permissions(Map[String, @json.Json], String) -> Result[@base.PermissionSet, String]
+
+pub fn opt_str_json(String?) -> @json.Json
+
+pub fn opt_string(Map[String, @json.Json], String) -> Result[String?, String]
+
+pub fn opt_u64_json(UInt64?) -> @json.Json
+
+pub fn opt_uint32(Map[String, @json.Json], String) -> Result[UInt32?, String]
+
+pub fn opt_uint64(Map[String, @json.Json], String) -> Result[UInt64?, String]
+
+pub fn parse_command_request(String) -> Result[(String, Map[String, @json.Json]), String]
+
+pub fn parse_decimal_uint64(String) -> Result[UInt64, String]
+
+pub fn parse_save_request_options(Map[String, @json.Json], String, String) -> Result[(@wasmoffice/sdk/common.SaveTarget, Bool, String), String]
+
+pub fn require_double(Map[String, @json.Json], String) -> Result[Double, String]
+
+pub fn require_int32(Map[String, @json.Json], String) -> Result[Int32, String]
+
+pub fn require_receipt_seq(Map[String, @json.Json]) -> Result[UInt64, String]
+
+pub fn require_string(Map[String, @json.Json], String) -> Result[String, String]
+
+pub fn require_string_array(Map[String, @json.Json], String) -> Result[Array[String], String]
+
+pub fn require_uint32(Map[String, @json.Json], String) -> Result[UInt32, String]
+
+pub fn require_uint64(Map[String, @json.Json], String) -> Result[UInt64, String]
+
+pub fn save_status_json(Bool, @base.VersionId?, Int32, @base.VersionId) -> String
+
+pub fn u32_json(UInt32) -> @json.Json
+
+pub fn u64_json(UInt64) -> @json.Json
+
+// Errors
+
+// Types and methods
+pub struct CancelRegistry {
+  tokens : Map[Int32, @base.CancellationToken]
+  mut next_id : Int32
+}
+pub fn CancelRegistry::create(Self) -> Int32
+pub fn CancelRegistry::free(Self, Int32) -> Int32
+pub fn CancelRegistry::new() -> Self
+pub fn CancelRegistry::resolve(Self, Int32) -> Result[@base.CancellationToken, String]
+pub fn CancelRegistry::trigger(Self, Int32, String) -> Int32
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ErrorCode {
+  PermissionDenied
+  Cancelled
+  VersionMismatch
+  StaleSnapshot
+  InvalidTarget
+  UnsupportedConstruct
+  ResourceLimit
+  Corruption
+  IoError
+  ClosedSession
+}
+pub fn ErrorCode::wire_name(Self) -> String
+
+pub struct InputList {
+  items : Array[Bytes]
+}
+pub fn InputList::get(Self, Int32) -> Bytes?
+pub fn InputList::length(Self) -> Int32
+pub fn InputList::new() -> Self
+pub fn InputList::push(Self, Bytes) -> Unit
+
+pub struct OutputStore {
+  slots : Array[Bytes?]
+  mut live_count : Int32
+}
+pub fn OutputStore::clear(Self) -> Unit
+pub fn OutputStore::live_len(Self) -> Int32
+pub fn OutputStore::new() -> Self
+pub fn OutputStore::push(Self, Bytes) -> Int32
+pub fn OutputStore::slot_count(Self) -> Int32
+pub fn OutputStore::take(Self, Int32) -> Bytes
+pub fn OutputStore::take_latest(Self) -> Bytes?
+pub fn OutputStore::take_opt(Self, Int32) -> Bytes?
+
+pub struct PendingSaveMeta {
+  target : @wasmoffice/sdk/common.SaveTarget
+  version_id : @base.VersionId
+  content_hash : String
+  doc_id : @base.DocumentId
+  source_id : String
+}
+pub fn PendingSaveMeta::from_request(@wasmoffice/sdk/common.SaveRequest) -> Self
+
+// Type aliases
+
+// Traits

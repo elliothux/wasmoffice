@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-native/pptx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct PptxSlot {
+  inner : @wasmoffice/sdk/wire/pptx.PptxSlot
+}
+pub fn PptxSlot::close(Self) -> Unit
+pub fn PptxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn PptxSlot::new() -> Self
+pub fn PptxSlot::take_latest_output(Self) -> Bytes?
+
+// Type aliases
+
+// Traits

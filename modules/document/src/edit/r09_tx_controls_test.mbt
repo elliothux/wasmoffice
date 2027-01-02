@@ -240,15 +240,15 @@ test "r09 DocumentSession mid-tx cancellation and invalid edits roll back with z
     capture_doc_err(() => {
       @edit.replace_text(session, @base.NodeId::new(2UL), 0, 1, "R")
     }) {
-    Some(@base.ResourceViolation(..)) => ()
-    _ => fail("expected ResourceViolation for read-only paragraph")
+    Some(@base.UnsupportedConstruct(..)) => ()
+    _ => fail("expected UnsupportedConstruct for read-only paragraph")
   }
   match
     capture_doc_err(() => {
       @edit.replace_text(session, @base.NodeId::new(1UL), 4, 5, "X")
     }) {
-    Some(@base.ResourceViolation(..)) => ()
-    _ => fail("expected ResourceViolation for non-migratable anchor")
+    Some(@base.UnsupportedConstruct(..)) => ()
+    _ => fail("expected UnsupportedConstruct for non-migratable anchor")
   }
   match
     capture_doc_err(() => {
@@ -300,8 +300,8 @@ test "r09 DocumentSession mid-tx cancellation and invalid edits roll back with z
     capture_doc_err(() => {
       @edit.replace_text(signed, @base.NodeId::new(1UL), 0, 1, "S")
     }) {
-    Some(@base.ResourceViolation(..)) => ()
-    _ => fail("expected ResourceViolation on signed doc edit")
+    Some(@base.PermissionDenied(..)) => ()
+    _ => fail("expected PermissionDenied on signed doc edit")
   }
   match
     capture_doc_err(() => {
@@ -311,8 +311,8 @@ test "r09 DocumentSession mid-tx cancellation and invalid edits roll back with z
         @model.InlineAnchor::new(id="a", kind=@model.TextAnchor, start=0, end=1),
       )
     }) {
-    Some(@base.ResourceViolation(..)) => ()
-    _ => fail("expected ResourceViolation on signed doc anchor")
+    Some(@base.PermissionDenied(..)) => ()
+    _ => fail("expected PermissionDenied on signed doc anchor")
   }
   assert_snapshot_unchanged(
     signed,
@@ -748,20 +748,20 @@ test "r09 DocumentSession post-close rejects every read and write operation idem
   assert_eq(session.last_changed_paragraph_ids(), ReadOnlyArray::from_array([]))
 
   match capture_doc_err(() => session.state()) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on state() after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on state() after close")
   }
   match capture_doc_err(() => session.snapshot()) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on snapshot() after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on snapshot() after close")
   }
   match capture_doc_err(() => @edit.replace_text(session, pid, 0, 1, "x")) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on replace_text after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on replace_text after close")
   }
   match capture_doc_err(() => @edit.replace_paragraph_text(session, pid, "x")) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on replace_paragraph_text after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on replace_paragraph_text after close")
   }
   match
     capture_doc_err(() => {
@@ -776,16 +776,16 @@ test "r09 DocumentSession post-close rejects every read and write operation idem
         ),
       )
     }) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on attach_anchor after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on attach_anchor after close")
   }
   match capture_doc_err(() => @edit.undo(session)) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on undo after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on undo after close")
   }
   match capture_doc_err(() => @edit.redo(session)) {
-    Some(@base.InvalidTarget(..)) => ()
-    _ => fail("expected InvalidTarget on redo after close")
+    Some(@base.ClosedSession(..)) => ()
+    _ => fail("expected ClosedSession on redo after close")
   }
 
   // Previously captured snapshot remains intact after session close.

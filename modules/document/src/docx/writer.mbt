@@ -524,9 +524,8 @@ fn collect_xml_patches(
             }
           }
         @model.NonEditable(..) =>
-          raise @base.ResourceViolation(
+          raise @base.UnsupportedConstruct(
             reason="cannot serialize modified non-editable run",
-            resource=None,
           )
       }
     }
@@ -583,7 +582,10 @@ pub fn save_docx(
           "protected DOCX package cannot be saved"
         }
     }
-    raise @base.ResourceViolation(reason~, resource=None)
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail=reason,
+    )
   }
   if !state.has_dirty_paragraphs() {
     let (out, metrics) = container.opc.save_with_updates([], cancel~)

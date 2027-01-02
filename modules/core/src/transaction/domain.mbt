@@ -291,11 +291,11 @@ fn[S, C] DomainSession::require_head(
   self : DomainSession[S, C],
 ) -> DomainSnapshot[S] raise @base.CoreError {
   if self.closed {
-    raise @base.InvalidTarget(reason="session is closed")
+    raise @base.ClosedSession(reason="session is closed")
   }
   match self.head {
     Some(snap) => snap
-    None => raise @base.InvalidTarget(reason="session is closed")
+    None => raise @base.ClosedSession(reason="session is closed")
   }
 }
 

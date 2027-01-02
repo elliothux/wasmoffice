@@ -426,7 +426,7 @@ test "P58.3C 5: FORMULATEXT & SEQUENCE round-trip, undo/redo, dirty state, and P
   assert_eq(legacy.calc_mode(), None)
   let mut saw_guard = false
   legacy.set_cell_number("Data", "A1", 99.0) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_guard = reason.contains("formula_recalc_not_delivered") ||
         reason.contains("derived_cache_recalc_not_delivered")
     _ => ()

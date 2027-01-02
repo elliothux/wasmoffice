@@ -15,6 +15,12 @@ fn core_error_summary(err : @base.CoreError) -> String {
     ReplayMismatch(reason~) => "ReplayMismatch: \{reason}"
     ResourceViolation(reason~, ..) => "ResourceViolation: \{reason}"
     OutOfBounds(index~, len~) => "OutOfBounds: \{index} / \{len}"
+    CorruptFormat(part~, reason~) => "CorruptFormat(\{part}): \{reason}"
+    UnsupportedConstruct(reason~) => "UnsupportedConstruct: \{reason}"
+    ClosedSession(reason~) => "ClosedSession: \{reason}"
+    VersionMismatch(expected~, actual~, reason~) =>
+      "VersionMismatch(\{expected} != \{actual}): \{reason}"
+    IoError(reason~) => "IoError: \{reason}"
   }
 }
 

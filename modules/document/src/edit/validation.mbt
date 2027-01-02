@@ -224,25 +224,22 @@ fn check_edit_against_spans_and_anchors(
 ) -> Unit raise @base.CoreError {
   for span in paragraph.protected_spans {
     if edit_overlaps_range(start, end, span.start, span.end) {
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="edit [\{start}, \{end}) overlaps protected L3 span '\{span.label}' [\{span.start}, \{span.end})",
-        resource=None,
       )
     }
   }
   for anchor in paragraph.anchors {
     if !anchor.migratable {
       if edit_overlaps_range(start, end, anchor.start, anchor.end) {
-        raise @base.ResourceViolation(
+        raise @base.UnsupportedConstruct(
           reason="edit [\{start}, \{end}) overlaps non-migratable anchor '\{anchor.id}'",
-          resource=None,
         )
       }
       let relocated = relocate_inline_anchor(paragraph.id, anchor, edit, start)
       if relocated.start != anchor.start || relocated.end != anchor.end {
-        raise @base.ResourceViolation(
+        raise @base.UnsupportedConstruct(
           reason="edit [\{start}, \{end}) cannot relocate non-migratable anchor '\{anchor.id}'",
-          resource=None,
         )
       }
     }
@@ -250,9 +247,8 @@ fn check_edit_against_spans_and_anchors(
   for slice in paragraph.runs {
     if !slice.is_editable() &&
       edit_overlaps_range(start, end, slice.start, slice.end) {
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="edit [\{start}, \{end}) overlaps non-editable run [\{slice.start}, \{slice.end})",
-        resource=None,
       )
     }
   }
@@ -533,9 +529,8 @@ fn update_runs_for_replace(
         ),
       )
     } else if !r.is_editable() {
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="edit [\{start}, \{end}) overlaps non-editable run [\{r.start}, \{r.end})",
-        resource=None,
       )
     } else if !placed {
       let prefix_end = start - r.start
@@ -638,15 +633,13 @@ fn check_anchor_serializability(
       for _, span in container_spans {
         let (c_start, c_end) = span
         if c_start < anchor.start && anchor.start < c_end {
-          raise @base.ResourceViolation(
+          raise @base.UnsupportedConstruct(
             reason="anchor_boundary_in_nested_container: anchor '\{anchor.id}' cannot be serialized inside nested container at offset \{anchor.start}",
-            resource=None,
           )
         }
         if c_start < anchor.end && anchor.end < c_end {
-          raise @base.ResourceViolation(
+          raise @base.UnsupportedConstruct(
             reason="anchor_boundary_in_nested_container: anchor '\{anchor.id}' cannot be serialized inside nested container at offset \{anchor.end}",
-            resource=None,
           )
         }
       }
@@ -659,18 +652,16 @@ fn check_anchor_serializability(
           let (c_start, c_end) = span
           if (c_start < slice.start && slice.start < c_end) ||
             (c_start < slice.end && slice.end < c_end) {
-            raise @base.ResourceViolation(
+            raise @base.UnsupportedConstruct(
               reason="inserted_run_in_nested_container: inserted text [\{slice.start}, \{slice.end}) cannot be serialized inside nested container \{cid} [\{c_start}, \{c_end})",
-              resource=None,
             )
           }
         }
         for rid, span in run_spans {
           let (r_start, r_end) = span
           if r_start < slice.start && slice.start < r_end {
-            raise @base.ResourceViolation(
+            raise @base.UnsupportedConstruct(
               reason="inserted_run_in_existing_run: inserted text [\{slice.start}, \{slice.end}) cannot be serialized as paragraph-level InsertedAt inside run \{rid} [\{r_start}, \{r_end})",
-              resource=None,
             )
           }
         }

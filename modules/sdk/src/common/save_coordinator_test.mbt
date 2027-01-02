@@ -313,7 +313,7 @@ test "P58.2C G02 rejects late V1, wrong target, copy, failures, and spoofs until
   assert_true(coord.is_dirty())
   assert_eq(coord.last_confirmed_version(), Some(v1.version_id()))
 
-  // 7. Source version drift rejects prepare_save with ReplayMismatch.
+  // 7. Source version drift rejects prepare_save with VersionMismatch.
   try
     ignore(
       coord.prepare_save(
@@ -324,10 +324,10 @@ test "P58.2C G02 rejects late V1, wrong target, copy, failures, and spoofs until
       ),
     )
   catch {
-    @base.ReplayMismatch(..) => ()
-    err => fail("expected ReplayMismatch, got \{Repr(err)}")
+    @base.VersionMismatch(..) => ()
+    err => fail("expected VersionMismatch, got \{Repr(err)}")
   } noraise {
-    _ => fail("expected ReplayMismatch on source version drift")
+    _ => fail("expected VersionMismatch on source version drift")
   }
   assert_eq(coord.pending_request_count(), 1)
 
@@ -579,16 +579,16 @@ test "out-of-order confirmation, cancel_save, budget, cancellation, and close cl
       ),
     )
   catch {
-    @base.InvalidTarget(..) => ()
-    err => fail("expected InvalidTarget, got \{Repr(err)}")
+    @base.ClosedSession(..) => ()
+    err => fail("expected ClosedSession, got \{Repr(err)}")
   } noraise {
     _ => fail("expected closed error on prepare_save")
   }
   try
     ignore(coord.acknowledge_save(receipt_for(req4, @common.Confirmed)))
   catch {
-    @base.InvalidTarget(..) => ()
-    err => fail("expected InvalidTarget, got \{Repr(err)}")
+    @base.ClosedSession(..) => ()
+    err => fail("expected ClosedSession, got \{Repr(err)}")
   } noraise {
     _ => fail("expected closed error on acknowledge_save")
   }

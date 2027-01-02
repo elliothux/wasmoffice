@@ -166,9 +166,9 @@ fn check_presentation_mutable(
   state : @model.PresentationState,
 ) -> Unit raise @base.CoreError {
   if state.is_signed() {
-    raise @base.ResourceViolation(
-      reason="OPC package is digitally signed",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="OPC package is digitally signed",
     )
   }
 }
@@ -223,9 +223,8 @@ pub fn PresentationSession::set_shape_text(
   let target = require_unique_shape(data, slide_id, shape_id)
   check_shape_not_mce_fallback(target, "edit")
   if target.is_smart_art() {
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="cannot safely rebuild SmartArt preview without diagram solver",
-      resource=None,
     )
   }
   if target.paragraphs == paragraphs {

@@ -1,0 +1,7 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/presentation/model" @pmodel,
+  "wasmoffice/sdk/common" @sdk_common,
+  "wasmoffice/sdk/pptx" @sdk_pptx,
+  "wasmoffice/sdk/wire/common",
+}

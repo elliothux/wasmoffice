@@ -16,4 +16,9 @@ pub(all) suberror CoreError {
   ReplayMismatch(reason~ : String)
   ResourceViolation(reason~ : String, resource~ : ResourceId?)
   OutOfBounds(index~ : Int32, len~ : Int32)
+  CorruptFormat(part~ : String, reason~ : String)
+  UnsupportedConstruct(reason~ : String)
+  ClosedSession(reason~ : String)
+  VersionMismatch(expected~ : UInt64, actual~ : UInt64, reason~ : String)
+  IoError(reason~ : String)
 }

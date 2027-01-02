@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-native/pdf"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct PdfSlot {
+  inner : @wasmoffice/sdk/wire/pdf.PdfSlot
+}
+pub fn PdfSlot::close(Self) -> Unit
+pub fn PdfSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn PdfSlot::new() -> Self
+pub fn PdfSlot::take_latest_output(Self) -> Bytes?
+
+// Type aliases
+
+// Traits

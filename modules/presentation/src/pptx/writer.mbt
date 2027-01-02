@@ -474,9 +474,8 @@ pub fn serialize_slide_xml_surgical(
         }
         let node_id = node_ids[0]
         if is_inside_mce_choice_with_fallback(doc, node_id) {
-          raise @base.ResourceViolation(
+          raise @base.UnsupportedConstruct(
             reason="cannot delete shape \{sid} inside mc:Choice with mc:Fallback sibling",
-            resource=None,
           )
         }
         let node = nodes[node_id]
@@ -498,15 +497,13 @@ pub fn serialize_slide_xml_surgical(
           let node_id = node_ids[0]
           if shape.has_mce_fallback ||
             is_inside_mce_choice_with_fallback(doc, node_id) {
-            raise @base.ResourceViolation(
+            raise @base.UnsupportedConstruct(
               reason="cannot edit shape \{sid} inside mc:Choice with mc:Fallback sibling",
-              resource=None,
             )
           }
           if shape.is_smart_art() {
-            raise @base.ResourceViolation(
+            raise @base.UnsupportedConstruct(
               reason="cannot safely rebuild SmartArt preview without diagram solver",
-              resource=None,
             )
           }
           append_shape_text_patches(doc, node_id, shape.paragraphs, patches)
@@ -696,9 +693,9 @@ pub fn PptxContainer::save(
 ) -> (Bytes, PptxSaveMetrics) raise @base.CoreError {
   cancel.check()
   if state.is_signed() {
-    raise @base.ResourceViolation(
-      reason="signed PPTX package cannot be saved",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="signed PPTX package cannot be saved",
     )
   }
   if !state.has_pending_changes() {

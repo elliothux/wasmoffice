@@ -23,7 +23,7 @@ fn is_anchor_inverted_reject(f : () -> Unit raise @base.CoreError) -> Bool {
     f()
     false
   } catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       reason.contains("drawing_anchor_inverted")
     _ => false
   }

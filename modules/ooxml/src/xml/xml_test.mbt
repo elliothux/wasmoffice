@@ -73,7 +73,7 @@ test "rejects invalid encodings, lone surrogates, and declaration conflicts" {
     ignore(@xml.XmlDocument::parse_bytes(b"<r>\xff\xfe</r>"))
     fail("expected invalid UTF-8 failure")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Odd-length UTF-16LE.
@@ -81,7 +81,7 @@ test "rejects invalid encodings, lone surrogates, and declaration conflicts" {
     ignore(@xml.XmlDocument::parse_bytes(b"\xff\xfe\x3c\x00\x72"))
     fail("expected truncated UTF-16LE")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Lone high surrogate in UTF-16LE.
@@ -90,7 +90,7 @@ test "rejects invalid encodings, lone surrogates, and declaration conflicts" {
     ignore(@xml.XmlDocument::parse_bytes(lone))
     fail("expected lone surrogate failure")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Encoding mismatch: LE BOM + UTF-16BE declaration.
@@ -101,7 +101,7 @@ test "rejects invalid encodings, lone surrogates, and declaration conflicts" {
     ignore(@xml.XmlDocument::parse_bytes(conflict))
     fail("expected encoding conflict failure")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Undefined Windows-1252 byte 0x81.
@@ -113,7 +113,7 @@ test "rejects invalid encodings, lone surrogates, and declaration conflicts" {
     )
     fail("expected undefined CP1252 byte failure")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
 }
@@ -133,15 +133,22 @@ test "XML escaping, entity unescaping, and surrogate-pair safety" {
     @xml.unescape_xml("&amp;&lt;&gt;&quot;&apos;&#65;&#x1F600;"[:]),
     "&<>\"'A😀",
   )
-  let bad_refs = ["&#0;", "&#xD800;", "&#x110000;", "&unknown;", "&amp", "&#;"]
-  for r in bad_refs {
+  let corrupt_refs = ["&#0;", "&#xD800;", "&#x110000;", "&amp", "&#;"]
+  for r in corrupt_refs {
     try {
       ignore(@xml.unescape_xml(r[:]))
-      fail("expected rejection for entity: \{r}")
+      fail("expected CorruptFormat for entity: \{r}")
     } catch {
-      @base.InvalidTarget(..) => ()
+      @base.CorruptFormat(..) => ()
       err => fail("unexpected error for \{r}: \{Repr(err)}")
     }
+  }
+  try {
+    ignore(@xml.unescape_xml("&unknown;"[:]))
+    fail("expected UnsupportedConstruct for entity: &unknown;")
+  } catch {
+    @base.UnsupportedConstruct(..) => ()
+    err => fail("unexpected error for &unknown;: \{Repr(err)}")
   }
 }
 
@@ -204,7 +211,7 @@ test "DTD rejection, depth/node budgets, and cancellation" {
     ignore(@xml.XmlDocument::parse_string("<!DOCTYPE html><r/>"))
     fail("expected DTD rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.UnsupportedConstruct(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   let safe_comment = @xml.XmlDocument::parse_string(
@@ -319,9 +326,9 @@ test "MCE MustUnderstand accepts supported/Strict URIs and rejects unknown or un
   )
   try {
     @xml.check_document_must_understand(doc_bad, [trans_w])
-    fail("expected ResourceViolation for unsupported MustUnderstand")
+    fail("expected UnsupportedConstruct for unsupported MustUnderstand")
   } catch {
-    @base.ResourceViolation(..) => ()
+    @base.UnsupportedConstruct(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   let doc_unbound = @xml.XmlDocument::parse_string(
@@ -329,9 +336,9 @@ test "MCE MustUnderstand accepts supported/Strict URIs and rejects unknown or un
   )
   try {
     @xml.check_must_understand(doc_unbound, 0, [trans_w])
-    fail("expected ResourceViolation for unbound MustUnderstand prefix")
+    fail("expected UnsupportedConstruct for unbound MustUnderstand prefix")
   } catch {
-    @base.ResourceViolation(..) => ()
+    @base.UnsupportedConstruct(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
 }
@@ -373,7 +380,7 @@ test "build_opening_tag, build_closing_tag, and verify_fragment_well_formed pres
     doc.verify_fragment_well_formed(0, "<x:r><x:t>abc</x:t></x:r>")
     fail("expected unbound prefix rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Malformed XML fails verification.
@@ -381,7 +388,7 @@ test "build_opening_tag, build_closing_tag, and verify_fragment_well_formed pres
     doc.verify_fragment_well_formed(0, "<w:r><w:t>abc</w:r></w:t>")
     fail("expected malformed fragment rejection")
   } catch {
-    @base.InvalidTarget(..) => ()
+    @base.CorruptFormat(..) => ()
     err => fail("unexpected error: \{Repr(err)}")
   }
   // Out-of-bounds node IDs fail with OutOfBounds.

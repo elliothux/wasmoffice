@@ -254,9 +254,8 @@ fn check_formula_guards(
 ) -> Unit raise @base.CoreError {
   let target_a1 = coord.to_a1()
   if existing is Some(rec) && rec.formula is Some(_) {
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="formula_recalc_not_delivered: cannot edit formula cell \{target_sheet.name}!\{target_a1} while calculation mode is disabled; enable calculation mode to recalculate formulas",
-      resource=None,
     )
   }
   for i in 0..<state.sheet_count() {
@@ -274,9 +273,8 @@ fn check_formula_guards(
       )
       is Some(fcoord) {
       let fa1 = fcoord.to_a1()
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet.name}!\{fa1}; enable calculation mode to recalculate dependents",
-        resource=None,
       )
     }
   }
@@ -286,20 +284,17 @@ fn check_formula_guards(
     .find_blocker(target_sheet=target_sheet.name, target_coord=coord, metrics~) {
     Some(@store.DerivedDepKind::Formula(sheet~, coord=fcoord)) => {
       let fa1 = fcoord.to_a1()
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="formula_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by formula at \{sheet}!\{fa1}; enable calculation mode to recalculate dependents",
-        resource=None,
       )
     }
     Some(@store.DerivedDepKind::Chart(part~, formula~)) =>
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="derived_cache_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by chart \{part} (\{formula})",
-        resource=None,
       )
     Some(@store.DerivedDepKind::ExternalOrOpaqueDerived(part~, detail~)) =>
-      raise @base.ResourceViolation(
+      raise @base.UnsupportedConstruct(
         reason="derived_cache_recalc_not_delivered: cell \{target_sheet.name}!\{target_a1} is referenced by derived part \{part} (\{detail})",
-        resource=None,
       )
     None => ()
   }
@@ -360,9 +355,9 @@ fn apply_cell_edit_detailed(
     )
   }
   guard !state.signed else {
-    raise @base.ResourceViolation(
-      reason="signed workbook cannot be edited without breaking digital signatures",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="signed workbook cannot be edited without breaking digital signatures",
     )
   }
   let existing = target_sheet.cell(coord)
@@ -371,18 +366,17 @@ fn apply_cell_edit_detailed(
     None => true
   }
   if target_sheet.is_protected() && prev_locked {
-    raise @base.ResourceViolation(
-      reason="protected sheet: cell \{target_sheet.name}!\{coord.to_a1()} is locked",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="protected sheet: cell \{target_sheet.name}!\{coord.to_a1()} is locked",
     )
   }
   if target_sheet.find_non_master_merge(coord) is Some(mr) {
     let target_a1 = coord.to_a1()
     let ref_str = mr.to_ref()
     let master_a1 = mr.start.to_a1()
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="merged_cell_non_master: cell \{target_sheet.name}!\{target_a1} is inside merged range \{ref_str} (master \{master_a1})",
-      resource=None,
     )
   }
   if !allow_derived_edit && !(op is SetFormula(..)) {

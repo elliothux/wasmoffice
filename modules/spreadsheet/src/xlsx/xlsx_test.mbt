@@ -200,8 +200,8 @@ test "Strict OOXML, MCE AlternateContent, inlineStr, and MustUnderstand rejectio
     (Ok(bad_c.load_sheet(bad_c.initial_state().sheet_at(0))) catch {
       e => Err(e)
     }) {
-    Err(@base.ResourceViolation(..)) => ()
-    _ => fail("expected ResourceViolation for unsupported mc:MustUnderstand")
+    Err(@base.UnsupportedConstruct(..)) => ()
+    _ => fail("expected UnsupportedConstruct for unsupported mc:MustUnderstand")
   }
 }
 

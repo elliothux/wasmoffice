@@ -74,12 +74,12 @@ test "R07 scaling: unrelated Z9 edit checks 0 formulas across 10/1000/10000 form
     let ver_before = session.version_id()
     match
       (Ok(session.set_cell_number("Sheet1", c1, 99.0)) catch { e => Err(e) }) {
-      Err(@base.ResourceViolation(reason~, ..)) => {
+      Err(@base.UnsupportedConstruct(reason~)) => {
         assert_true(reason.contains("formula_recalc_not_delivered"))
         assert_true(!reason.contains("before P58.3C"))
         assert_true(reason.contains("enable calculation mode"))
       }
-      _ => fail("expected ResourceViolation when editing C1 at scale \{n}")
+      _ => fail("expected UnsupportedConstruct when editing C1 at scale \{n}")
     }
     let c1_checked = session.last_guard_checked_formulas()
     let c1_cand = session.last_guard_index_candidates()
@@ -88,12 +88,12 @@ test "R07 scaling: unrelated Z9 edit checks 0 formulas across 10/1000/10000 form
     assert_eq(session.version_id(), ver_before)
     match
       (Ok(session.set_cell_number("Sheet1", a1, 55.0)) catch { e => Err(e) }) {
-      Err(@base.ResourceViolation(reason~, ..)) => {
+      Err(@base.UnsupportedConstruct(reason~)) => {
         assert_true(reason.contains("formula_recalc_not_delivered"))
         assert_true(!reason.contains("before P58.3C"))
         assert_true(reason.contains("enable calculation mode"))
       }
-      _ => fail("expected ResourceViolation on formula cell A1")
+      _ => fail("expected UnsupportedConstruct on formula cell A1")
     }
     println(
       "R07 scale n=\{n}: Z9 checked=\{z9_checked} cand=\{z9_cand}; C1 checked=\{c1_checked} cand=\{c1_cand}",
@@ -468,7 +468,7 @@ test "P1-03 shared range deduplication: 10/1000/10000 SUM(C1:C2) formulas check 
     let blocked = Ok(session.set_cell_number("Sheet1", c1, 99.0)) catch {
       e => Err(e)
     }
-    assert_true(blocked is Err(@base.ResourceViolation(..)))
+    assert_true(blocked is Err(@base.UnsupportedConstruct(..)))
     assert_eq(session.last_guard_checked_formulas(), 1)
     assert_eq(session.last_guard_index_candidates(), n)
   }
@@ -483,7 +483,7 @@ test "P1-03 shared range deduplication: 10/1000/10000 SUM(C1:C2) formulas check 
   let still_blocked = Ok(s2.set_cell_number("Sheet1", c1, 5.0)) catch {
     e => Err(e)
   }
-  assert_true(still_blocked is Err(@base.ResourceViolation(..)))
+  assert_true(still_blocked is Err(@base.UnsupportedConstruct(..)))
   assert_eq(s2.last_guard_checked_formulas(), 1)
   assert_eq(s2.last_guard_index_candidates(), 1)
   ignore(s2.clear_cell("Sheet1", r07_cc(2, 1), allow_derived_edit=true))

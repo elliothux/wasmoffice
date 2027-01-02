@@ -71,7 +71,8 @@ fn decode_windows_1252(bytes : BytesView) -> String raise @base.CoreError {
     match cp1252_to_char(b) {
       Some(ch) => out.write_char(ch)
       None =>
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="undefined Windows-1252 byte 0x\{b} at offset \{i}",
         )
     }
@@ -85,7 +86,8 @@ fn decode_ascii(bytes : BytesView) -> String raise @base.CoreError {
   for i in 0..<bytes.length() {
     let b = bytes[i].to_int()
     if b >= 0x80 {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="non-ASCII byte 0x\{b} at offset \{i} in US-ASCII XML",
       )
     }
@@ -230,10 +232,15 @@ pub fn decode_xml_bytes(
   let view = bytes[:]
   if view.length() >= 3 && view[0] == 0xef && view[1] == 0xbb && view[2] == 0xbf {
     let text = @utf8.decode(view[3:]) catch {
-      _ => raise @base.InvalidTarget(reason="invalid UTF-8 XML byte sequence")
+      _ =>
+        raise @base.CorruptFormat(
+          part="xml",
+          reason="invalid UTF-8 XML byte sequence",
+        )
     }
     guard is_valid_xml_text(text) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid XML 1.0 character in UTF-8 input",
       )
     }
@@ -243,16 +250,21 @@ pub fn decode_xml_bytes(
   if view.length() >= 2 && view[0] == 0xff && view[1] == 0xfe {
     let payload = view[2:]
     guard (payload.length() & 1) == 0 else {
-      raise @base.InvalidTarget(reason="truncated UTF-16LE XML byte sequence")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="truncated UTF-16LE XML byte sequence",
+      )
     }
     let text = @utf16.decode(payload, endianness=@utf16.Little) catch {
       _ =>
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid UTF-16LE XML surrogate sequence",
         )
     }
     guard is_valid_xml_text(text) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid XML 1.0 character in UTF-16LE input",
       )
     }
@@ -262,16 +274,21 @@ pub fn decode_xml_bytes(
   if view.length() >= 2 && view[0] == 0xfe && view[1] == 0xff {
     let payload = view[2:]
     guard (payload.length() & 1) == 0 else {
-      raise @base.InvalidTarget(reason="truncated UTF-16BE XML byte sequence")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="truncated UTF-16BE XML byte sequence",
+      )
     }
     let text = @utf16.decode(payload, endianness=@utf16.Big) catch {
       _ =>
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid UTF-16BE XML surrogate sequence",
         )
     }
     guard is_valid_xml_text(text) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid XML 1.0 character in UTF-16BE input",
       )
     }
@@ -284,16 +301,21 @@ pub fn decode_xml_bytes(
     view[2] == 0x3f &&
     view[3] == 0x00 {
     guard (view.length() & 1) == 0 else {
-      raise @base.InvalidTarget(reason="truncated UTF-16LE XML byte sequence")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="truncated UTF-16LE XML byte sequence",
+      )
     }
     let text = @utf16.decode(view, endianness=@utf16.Little) catch {
       _ =>
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid UTF-16LE XML surrogate sequence",
         )
     }
     guard is_valid_xml_text(text) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid XML 1.0 character in UTF-16LE input",
       )
     }
@@ -306,16 +328,21 @@ pub fn decode_xml_bytes(
     view[2] == 0x00 &&
     view[3] == 0x3f {
     guard (view.length() & 1) == 0 else {
-      raise @base.InvalidTarget(reason="truncated UTF-16BE XML byte sequence")
+      raise @base.CorruptFormat(
+        part="xml",
+        reason="truncated UTF-16BE XML byte sequence",
+      )
     }
     let text = @utf16.decode(view, endianness=@utf16.Big) catch {
       _ =>
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid UTF-16BE XML surrogate sequence",
         )
     }
     guard is_valid_xml_text(text) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="xml",
         reason="invalid XML 1.0 character in UTF-16BE input",
       )
     }
@@ -331,7 +358,8 @@ pub fn decode_xml_bytes(
     | Some("latin-1") => {
       let text = decode_iso8859_1(view)
       guard is_valid_xml_text(text) else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid XML 1.0 character in ISO-8859-1 input",
         )
       }
@@ -340,7 +368,8 @@ pub fn decode_xml_bytes(
     Some("windows-1252") | Some("cp1252") => {
       let text = decode_windows_1252(view)
       guard is_valid_xml_text(text) else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid XML 1.0 character in Windows-1252 input",
         )
       }
@@ -349,7 +378,8 @@ pub fn decode_xml_bytes(
     Some("us-ascii") | Some("ascii") => {
       let text = decode_ascii(view)
       guard is_valid_xml_text(text) else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid XML 1.0 character in US-ASCII input",
         )
       }
@@ -357,17 +387,24 @@ pub fn decode_xml_bytes(
     }
     None | Some("utf-8") | Some("utf8") => {
       let text = @utf8.decode(view) catch {
-        _ => raise @base.InvalidTarget(reason="invalid UTF-8 XML byte sequence")
+        _ =>
+          raise @base.CorruptFormat(
+            part="xml",
+            reason="invalid UTF-8 XML byte sequence",
+          )
       }
       guard is_valid_xml_text(text) else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="invalid XML 1.0 character in UTF-8 input",
         )
       }
       (text, Utf8)
     }
     Some(other) =>
-      raise @base.InvalidTarget(reason="unsupported XML encoding: \{other}")
+      raise @base.UnsupportedConstruct(
+        reason="unsupported XML encoding: \{other}",
+      )
   }
 }
 
@@ -397,7 +434,8 @@ fn check_decl_encoding_compat(
         Ascii => enc == "us-ascii" || enc == "ascii"
       }
       if !ok {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="xml",
           reason="XML declaration encoding '\{enc}' conflicts with detected byte encoding",
         )
       }

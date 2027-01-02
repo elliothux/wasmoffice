@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/wire/xlsx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/base",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct XlsxSlot {
+  mut session : @wasmoffice/sdk/xlsx.XlsxSession?
+  outputs : @common.OutputStore
+  pending_meta : Map[UInt64, @common.PendingSaveMeta]
+  default_copy_id : String
+  mut doc_id : @base.DocumentId
+  mut source_id : String
+  mut permissions : @base.PermissionSet
+  mut closed : Bool
+}
+pub fn XlsxSlot::clear_outputs(Self) -> Unit
+pub fn XlsxSlot::close(Self) -> Unit
+pub fn XlsxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn XlsxSlot::new(copy_target_id? : String) -> Self
+pub fn XlsxSlot::take_latest_output(Self) -> Bytes?
+pub fn XlsxSlot::take_output(Self, Int32) -> Bytes
+
+// Type aliases
+
+// Traits

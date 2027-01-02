@@ -40,6 +40,7 @@ pub(all) suberror PdfError {
   BudgetExceeded(kind~ : String, actual~ : Int32, limit~ : Int32)
   Cancelled(reason~ : String)
   ReplayMismatch(reason~ : String)
+  ClosedSession(reason~ : String)
 }
 pub fn PdfError::message(Self) -> String
 

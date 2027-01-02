@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-native/docx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct DocxSlot {
+  inner : @wasmoffice/sdk/wire/docx.DocxSlot
+}
+pub fn DocxSlot::close(Self) -> Unit
+pub fn DocxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn DocxSlot::new() -> Self
+pub fn DocxSlot::take_latest_output(Self) -> Bytes?
+
+// Type aliases
+
+// Traits

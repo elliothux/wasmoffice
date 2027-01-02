@@ -1,0 +1,627 @@
+{
+  "abiVersion": 1,
+  "stagingBytes": 65536,
+  "errorCodes": [
+    "PermissionDenied",
+    "Cancelled",
+    "VersionMismatch",
+    "StaleSnapshot",
+    "InvalidTarget",
+    "UnsupportedConstruct",
+    "ResourceLimit",
+    "Corruption",
+    "IoError",
+    "ClosedSession"
+  ],
+  "permissions": [
+    "Read",
+    "EditContent",
+    "EditStructure",
+    "ManageResources",
+    "ExportResources"
+  ],
+  "artifacts": [
+    {
+      "id": "docx",
+      "moonPackage": "wasmoffice/ffi-wasm/docx",
+      "wasmFile": "docx.wasm",
+      "kind": "headless",
+      "format": "docx",
+      "exportPrefix": "docx"
+    },
+    {
+      "id": "xlsx",
+      "moonPackage": "wasmoffice/ffi-wasm/xlsx",
+      "wasmFile": "xlsx.wasm",
+      "kind": "headless",
+      "format": "xlsx",
+      "exportPrefix": "xlsx"
+    },
+    {
+      "id": "pptx",
+      "moonPackage": "wasmoffice/ffi-wasm/pptx",
+      "wasmFile": "pptx.wasm",
+      "kind": "headless",
+      "format": "pptx",
+      "exportPrefix": "pptx"
+    },
+    {
+      "id": "pdf",
+      "moonPackage": "wasmoffice/ffi-wasm/pdf",
+      "wasmFile": "pdf.wasm",
+      "kind": "headless",
+      "format": "pdf",
+      "exportPrefix": "pdf"
+    },
+    {
+      "id": "view-docx",
+      "moonPackage": "wasmoffice/ffi-wasm/view/docx",
+      "wasmFile": "view-docx.wasm",
+      "kind": "view",
+      "format": "docx",
+      "exportPrefix": "view_docx"
+    },
+    {
+      "id": "view-xlsx",
+      "moonPackage": "wasmoffice/ffi-wasm/view/xlsx",
+      "wasmFile": "view-xlsx.wasm",
+      "kind": "view",
+      "format": "xlsx",
+      "exportPrefix": "view_xlsx"
+    },
+    {
+      "id": "view-pptx",
+      "moonPackage": "wasmoffice/ffi-wasm/view/pptx",
+      "wasmFile": "view-pptx.wasm",
+      "kind": "view",
+      "format": "pptx",
+      "exportPrefix": "view_pptx"
+    },
+    {
+      "id": "view-pdf",
+      "moonPackage": "wasmoffice/ffi-wasm/view/pdf",
+      "wasmFile": "view-pdf.wasm",
+      "kind": "view",
+      "format": "pdf",
+      "exportPrefix": "view_pdf"
+    },
+    {
+      "id": "embedded-pptx",
+      "moonPackage": "wasmoffice/ffi-wasm/embedded/pptx",
+      "wasmFile": "embedded-pptx.wasm",
+      "kind": "embedded",
+      "format": "pptx",
+      "exportPrefix": "embedded_pptx"
+    }
+  ],
+  "commands": {
+    "docx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a DOCX byte input lazily with optional source, permission, budget, and cancel parameters."
+      },
+      {
+        "name": "paragraph_count",
+        "mutates": false,
+        "summary": "Return the number of paragraphs in document order."
+      },
+      {
+        "name": "paragraph_ids",
+        "mutates": false,
+        "summary": "Return paragraph node identifiers in document order."
+      },
+      {
+        "name": "paragraph_text",
+        "mutates": false,
+        "summary": "Return the UTF-16 text of one paragraph."
+      },
+      {
+        "name": "replace_paragraph_text",
+        "mutates": true,
+        "summary": "Atomically replace the text of one paragraph."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest atomic edit."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone edit."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Serialize surgical DOCX output bytes with source-version, target, receipt-tracking, and cancellation checks."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending DOCX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending DOCX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return DOCX dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the DOCX session and clear output buffers."
+      }
+    ],
+    "xlsx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open an XLSX byte input lazily with optional source, calcMode, permission, budget, and cancel parameters."
+      },
+      {
+        "name": "sheet_count",
+        "mutates": false,
+        "summary": "Return the worksheet count."
+      },
+      {
+        "name": "sheet_names",
+        "mutates": false,
+        "summary": "Return worksheet names in workbook order."
+      },
+      {
+        "name": "get_cell",
+        "mutates": false,
+        "summary": "Read one cell snapshot by sheet name and A1 reference."
+      },
+      {
+        "name": "set_cell_number",
+        "mutates": true,
+        "summary": "Set a finite numeric value on one cell."
+      },
+      {
+        "name": "set_cell_string",
+        "mutates": true,
+        "summary": "Set a string value on one cell."
+      },
+      {
+        "name": "set_cell_formula",
+        "mutates": true,
+        "summary": "Set a formula expression on one cell."
+      },
+      {
+        "name": "recalculate",
+        "mutates": true,
+        "summary": "Enable calculation if needed and recalculate dirty formulas."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest atomic edit."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone edit."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Serialize surgical XLSX output bytes with source-version, target, receipt-tracking, and cancellation checks."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending XLSX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending XLSX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return XLSX dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the XLSX session and clear output buffers."
+      }
+    ],
+    "pptx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PPTX byte input lazily with optional source, permission, budget, and cancel parameters."
+      },
+      {
+        "name": "slide_count",
+        "mutates": false,
+        "summary": "Return the slide count."
+      },
+      {
+        "name": "slide_shapes",
+        "mutates": false,
+        "summary": "Return shape metadata and text for one slide index."
+      },
+      {
+        "name": "set_shape_text",
+        "mutates": true,
+        "summary": "Replace text paragraphs of one shape atomically."
+      },
+      {
+        "name": "delete_shape",
+        "mutates": true,
+        "summary": "Delete one shape atomically."
+      },
+      {
+        "name": "set_theme_color",
+        "mutates": true,
+        "summary": "Update one theme color slot atomically."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest atomic edit."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone edit."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Serialize surgical PPTX output bytes with source-version, target, receipt-tracking, and cancellation checks."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending PPTX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending PPTX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return PPTX dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the PPTX session and clear output buffers."
+      }
+    ],
+    "pdf": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PDF byte input lazily with optional source, permission, limits, and cancel parameters."
+      },
+      {
+        "name": "page_count",
+        "mutates": false,
+        "summary": "Return the PDF page count."
+      },
+      {
+        "name": "page_meta",
+        "mutates": false,
+        "summary": "Return metadata for one PDF page index."
+      },
+      {
+        "name": "security_info",
+        "mutates": false,
+        "summary": "Return encryption, signature, and permission metadata."
+      },
+      {
+        "name": "rotate_page",
+        "mutates": true,
+        "summary": "Set the absolute rotation of one page."
+      },
+      {
+        "name": "rotate_page_by",
+        "mutates": true,
+        "summary": "Rotate one page by a relative multiple of 90 degrees."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest atomic edit."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone edit."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Write full byte-preserving incremental PDF or suffix-only output through the G02 save coordinator."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending PDF save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending PDF save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return PDF dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the PDF session and clear output buffers."
+      }
+    ],
+    "view-docx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a DOCX snapshot for on-demand WOSC projection."
+      },
+      {
+        "name": "project",
+        "mutates": false,
+        "summary": "Paginate and project the visible viewport to WOSC v2 bytes."
+      },
+      {
+        "name": "replace_text",
+        "mutates": true,
+        "summary": "Atomically replace a UTF-16 range inside a DOCX paragraph and invalidate only affected layout blocks."
+      },
+      {
+        "name": "replace_paragraph_text",
+        "mutates": true,
+        "summary": "Atomically replace the text of one DOCX paragraph in place."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest DOCX preview edit in place."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone DOCX preview edit in place."
+      },
+      {
+        "name": "hit_test",
+        "mutates": false,
+        "summary": "Map document or viewport coordinates to a DOCX paragraph and UTF-16 caret offset."
+      },
+      {
+        "name": "reset",
+        "mutates": true,
+        "summary": "Reset projector state and drop cached frames."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the DOCX preview session."
+      }
+    ],
+    "view-xlsx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open an XLSX snapshot for on-demand WOSC projection."
+      },
+      {
+        "name": "project",
+        "mutates": false,
+        "summary": "Project one sheet viewport to WOSC v2 bytes."
+      },
+      {
+        "name": "set_cell_number",
+        "mutates": true,
+        "summary": "Set a finite numeric value on one cell inside the preview session."
+      },
+      {
+        "name": "set_cell_string",
+        "mutates": true,
+        "summary": "Set a string value on one cell inside the preview session."
+      },
+      {
+        "name": "set_cell_formula",
+        "mutates": true,
+        "summary": "Set a formula expression on one cell inside the preview session."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest XLSX preview edit in place."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone XLSX preview edit in place."
+      },
+      {
+        "name": "hit_test",
+        "mutates": false,
+        "summary": "Map sheet coordinates to a cell reference and geometry rectangle."
+      },
+      {
+        "name": "reset",
+        "mutates": true,
+        "summary": "Reset projector state and drop cached frames."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the XLSX preview session."
+      }
+    ],
+    "view-pptx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PPTX snapshot for on-demand WOSC projection."
+      },
+      {
+        "name": "project",
+        "mutates": false,
+        "summary": "Project one slide viewport to WOSC v2 bytes."
+      },
+      {
+        "name": "set_shape_text",
+        "mutates": true,
+        "summary": "Replace text paragraphs of one slide shape in place."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest PPTX preview edit in place."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone PPTX preview edit in place."
+      },
+      {
+        "name": "hit_test",
+        "mutates": false,
+        "summary": "Map slide coordinates to the topmost PPTX shape."
+      },
+      {
+        "name": "reset",
+        "mutates": true,
+        "summary": "Reset projector state and drop cached frames."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the PPTX preview session."
+      }
+    ],
+    "view-pdf": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PDF snapshot for on-demand WOSC projection."
+      },
+      {
+        "name": "project",
+        "mutates": false,
+        "summary": "Project one PDF page viewport to WOSC v2 bytes and decoded RGBA image slots."
+      },
+      {
+        "name": "rotate_page",
+        "mutates": true,
+        "summary": "Set the absolute rotation of one PDF page in place."
+      },
+      {
+        "name": "rotate_page_by",
+        "mutates": true,
+        "summary": "Rotate one PDF page by a relative multiple of 90 degrees in place."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest PDF preview edit in place."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone PDF preview edit in place."
+      },
+      {
+        "name": "hit_test",
+        "mutates": false,
+        "summary": "Map page coordinates to PDF page metadata and bounds."
+      },
+      {
+        "name": "reset",
+        "mutates": true,
+        "summary": "Reset projector state and drop cached resources."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the PDF preview session."
+      }
+    ],
+    "embedded-pptx": [
+      {
+        "name": "open",
+        "mutates": false,
+        "summary": "Open a PPTX session for explicit embedded chart editing."
+      },
+      {
+        "name": "read_cached_series",
+        "mutates": false,
+        "summary": "Read cached chart series without opening the embedded workbook."
+      },
+      {
+        "name": "edit_chart_cell_number",
+        "mutates": true,
+        "summary": "Edit a numeric cell in an embedded chart workbook and commit atomically."
+      },
+      {
+        "name": "edit_chart_cell_string",
+        "mutates": true,
+        "summary": "Edit a string cell in an embedded chart workbook and commit atomically."
+      },
+      {
+        "name": "edit_chart_cell_formula",
+        "mutates": true,
+        "summary": "Edit a formula cell in an embedded chart workbook and commit atomically."
+      },
+      {
+        "name": "embedded_workbook_opens",
+        "mutates": false,
+        "summary": "Return the number of lazy embedded workbook opens performed."
+      },
+      {
+        "name": "undo",
+        "mutates": true,
+        "summary": "Undo the latest atomic edit."
+      },
+      {
+        "name": "redo",
+        "mutates": true,
+        "summary": "Redo the latest undone edit."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Serialize surgical PPTX output bytes with optional G02 receipt tracking."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending embedded-PPTX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending embedded-PPTX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return embedded-PPTX dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
+        "name": "close",
+        "mutates": true,
+        "summary": "Close the embedded PPTX session."
+      }
+    ]
+  }
+}

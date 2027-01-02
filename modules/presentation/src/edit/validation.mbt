@@ -232,9 +232,8 @@ fn check_shape_not_mce_fallback(
   op_label : String,
 ) -> Unit raise @base.CoreError {
   if shape.has_mce_fallback {
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="cannot \{op_label} shape \{shape.shape_id} inside mc:Choice with mc:Fallback sibling",
-      resource=None,
     )
   }
 }

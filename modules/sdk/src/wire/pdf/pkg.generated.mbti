@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/wire/pdf"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/base",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct PdfSlot {
+  mut session : @wasmoffice/sdk/pdf.PdfSdkSession?
+  outputs : @common.OutputStore
+  pending_meta : Map[UInt64, @common.PendingSaveMeta]
+  default_copy_id : String
+  mut permissions : @base.PermissionSet
+  mut budget : @base.Budget?
+}
+pub fn PdfSlot::clear_outputs(Self) -> Unit
+pub fn PdfSlot::close(Self) -> Unit
+pub fn PdfSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn PdfSlot::new(copy_target_id? : String) -> Self
+pub fn PdfSlot::take_latest_output(Self) -> Bytes?
+pub fn PdfSlot::take_output(Self, Int32) -> Bytes
+
+// Type aliases
+
+// Traits

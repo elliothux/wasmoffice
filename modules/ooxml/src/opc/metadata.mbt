@@ -55,7 +55,10 @@ fn parse_content_types(
   let doc = @xml.XmlDocument::parse_bytes(bytes, budget~, cancel~)
   let root = doc.root()
   guard root.local_name == "Types" && root.namespace_uri == CONTENT_TYPES_NS else {
-    raise @base.InvalidTarget(reason="invalid [Content_Types].xml root element")
+    raise @base.CorruptFormat(
+      part="[Content_Types].xml",
+      reason="invalid [Content_Types].xml root element",
+    )
   }
   let defaults : Map[String, String] = Map([])
   let overrides : Map[String, String] = Map([])
@@ -63,24 +66,28 @@ fn parse_content_types(
   for child_id in root.children {
     let node = doc.node(child_id).unwrap()
     guard node.namespace_uri == CONTENT_TYPES_NS else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="[Content_Types].xml",
         reason="invalid namespace in [Content_Types].xml",
       )
     }
     guard node.attribute("ContentType") is Some(ct) && !ct.is_empty() else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="[Content_Types].xml",
         reason="missing ContentType in [Content_Types].xml",
       )
     }
     if node.local_name == "Default" {
       guard node.attribute("Extension") is Some(ext) && !ext.is_empty() else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="[Content_Types].xml",
           reason="missing Extension in [Content_Types].xml",
         )
       }
       let key = ext.to_lower()
       guard !defaults.contains(key) else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="[Content_Types].xml",
           reason="duplicate Default extension in [Content_Types].xml: \{ext}",
         )
       }
@@ -88,13 +95,15 @@ fn parse_content_types(
     } else if node.local_name == "Override" {
       guard node.attribute("PartName") is Some(part_name) &&
         part_name.has_prefix("/") else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="[Content_Types].xml",
           reason="invalid Override PartName in [Content_Types].xml",
         )
       }
       let key = normalize_part_name(part_name)
       guard !overrides.contains(key) else {
-        raise @base.InvalidTarget(
+        raise @base.CorruptFormat(
+          part="[Content_Types].xml",
           reason="duplicate Override PartName in [Content_Types].xml: \{part_name}",
         )
       }
@@ -107,7 +116,8 @@ fn parse_content_types(
         ct_attr.value_end,
       )
     } else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="[Content_Types].xml",
         reason="unknown element <\{node.qualified_name}> in [Content_Types].xml",
       )
     }
@@ -199,7 +209,8 @@ fn parse_relationships(
   let root = doc.root()
   guard root.local_name == "Relationships" &&
     root.namespace_uri == RELATIONSHIPS_NS else {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part=rels_part_name,
       reason="invalid Relationships root element in \{rels_part_name}",
     )
   }
@@ -210,7 +221,8 @@ fn parse_relationships(
     let node = doc.node(child_id).unwrap()
     guard node.local_name == "Relationship" &&
       node.namespace_uri == RELATIONSHIPS_NS else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part=rels_part_name,
         reason="invalid Relationship element in \{rels_part_name}",
       )
     }
@@ -220,14 +232,16 @@ fn parse_relationships(
       node.attribute("Type") is Some(kind) &&
       !kind.is_empty() &&
       node.attribute("Target") is Some(raw_target) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part=rels_part_name,
         reason="missing attribute or duplicate Id in \{rels_part_name}",
       )
     }
     seen_ids[id] = true
     let mode = node.attribute("TargetMode").unwrap_or("Internal")
     guard mode == "Internal" || mode == "External" else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part=rels_part_name,
         reason="invalid TargetMode '\{mode}' in \{rels_part_name}",
       )
     }
@@ -265,7 +279,8 @@ fn validate_relationships_against(
     }
     let key = link.target.to_lower()
     guard resulting_names.contains(key) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part=rels_name,
         reason="dangling internal relationship '\{link.id}' in \{rels_name} -> \{link.target}",
       )
     }

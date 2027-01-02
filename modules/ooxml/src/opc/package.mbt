@@ -56,7 +56,8 @@ pub fn OpcPackage::open(
     }
     let key = normalize_part_name(entry_name)
     guard !names.contains(key) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part=entry_name,
         reason="case-insensitive OPC part name collision: \{entry_name}",
       )
     }
@@ -66,7 +67,8 @@ pub fn OpcPackage::open(
     }
   }
   guard names.get("[content_types].xml") is Some(ct_actual) else {
-    raise @base.InvalidTarget(
+    raise @base.CorruptFormat(
+      part="[Content_Types].xml",
       reason="missing [Content_Types].xml in OPC package",
     )
   }
@@ -294,9 +296,9 @@ pub fn OpcPackage::save_with_updates(
   }
   active_cancel.check()
   guard !self.signed else {
-    raise @base.ResourceViolation(
-      reason="signed OPC package cannot be modified without breaking signatures",
-      resource=None,
+    raise @base.PermissionDenied(
+      permission=@base.Permission::EditContent,
+      detail="signed OPC package cannot be modified without breaking signatures",
     )
   }
   self.archive.source().verify_version()
@@ -331,9 +333,9 @@ pub fn OpcPackage::save_with_updates(
         }
         seen_updates[key] = true
         guard !is_signature_part_name(key) else {
-          raise @base.ResourceViolation(
-            reason="cannot introduce digital signature part: \{name}",
-            resource=None,
+          raise @base.PermissionDenied(
+            permission=@base.Permission::EditContent,
+            detail="cannot introduce digital signature part: \{name}",
           )
         }
         let canonical_name = match self.names.get(key) {
@@ -353,9 +355,9 @@ pub fn OpcPackage::save_with_updates(
           explicit_content_types = Some(bytes)
         } else if content_type is Some(ct) {
           guard !is_signature_content_type(ct) else {
-            raise @base.ResourceViolation(
-              reason="cannot introduce digital signature content type: \{ct}",
-              resource=None,
+            raise @base.PermissionDenied(
+              permission=@base.Permission::EditContent,
+              detail="cannot introduce digital signature content type: \{ct}",
             )
           }
           set_content_types.push((canonical_name, ct))
@@ -410,17 +412,17 @@ pub fn OpcPackage::save_with_updates(
   }
   for _, ct in ct_table.defaults {
     guard !is_signature_content_type(ct) else {
-      raise @base.ResourceViolation(
-        reason="cannot introduce digital signature content type: \{ct}",
-        resource=None,
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="cannot introduce digital signature content type: \{ct}",
       )
     }
   }
   for _, ct in ct_table.overrides {
     guard !is_signature_content_type(ct) else {
-      raise @base.ResourceViolation(
-        reason="cannot introduce digital signature content type: \{ct}",
-        resource=None,
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="cannot introduce digital signature content type: \{ct}",
       )
     }
   }
@@ -429,14 +431,16 @@ pub fn OpcPackage::save_with_updates(
       continue
     }
     guard ct_table.lookup(actual) is Some(_) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part=actual,
         reason="missing content type for OPC part: \{actual}",
       )
     }
   }
   for key, _ in ct_table.overrides {
     guard resulting_names.contains(key) else {
-      raise @base.InvalidTarget(
+      raise @base.CorruptFormat(
+        part="[Content_Types].xml",
         reason="dangling Override in [Content_Types].xml for missing part: \{key}",
       )
     }
@@ -470,9 +474,9 @@ pub fn OpcPackage::save_with_updates(
       active_cancel,
     )
     guard !has_sig else {
-      raise @base.ResourceViolation(
-        reason="cannot introduce digital signature relationship in \{rels_name}",
-        resource=None,
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="cannot introduce digital signature relationship in \{rels_name}",
       )
     }
     validate_relationships_against(
@@ -502,9 +506,9 @@ pub fn OpcPackage::save_with_updates(
         resulting_names.contains(rels_key) {
         let rels_name = resulting_names[rels_key]
         guard !contains_signature_relationship(links) else {
-          raise @base.ResourceViolation(
-            reason="digital signature relationship in \{rels_name} cannot be modified without breaking signatures",
-            resource=None,
+          raise @base.PermissionDenied(
+            permission=@base.Permission::EditContent,
+            detail="digital signature relationship in \{rels_name} cannot be modified without breaking signatures",
           )
         }
         validate_relationships_against(rels_name, links, resulting_names)
@@ -535,7 +539,7 @@ pub fn OpcPackage::save_with_updates(
             } else {
               "orphaned relationships part \{rels_name}: missing owner '\{owner}'"
             }
-            raise @base.InvalidTarget(reason~)
+            raise @base.CorruptFormat(part=rels_name, reason~)
           }
         }
       }
@@ -555,9 +559,9 @@ pub fn OpcPackage::save_with_updates(
         }
       }
       guard !has_sig else {
-        raise @base.ResourceViolation(
-          reason="digital signature relationship in \{rels_name} cannot be modified without breaking signatures",
-          resource=None,
+        raise @base.PermissionDenied(
+          permission=@base.Permission::EditContent,
+          detail="digital signature relationship in \{rels_name} cannot be modified without breaking signatures",
         )
       }
       validate_relationships_against(rels_name, links, resulting_names)

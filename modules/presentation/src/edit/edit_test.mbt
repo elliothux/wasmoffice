@@ -143,7 +143,7 @@ test "PresentationSession isolates cross-slide edits, rejects SmartArt, and prot
   } catch {
     err => Some(err)
   }
-  inspect(smart_err is Some(@base.ResourceViolation(..)), content="true")
+  inspect(smart_err is Some(@base.UnsupportedConstruct(..)), content="true")
   inspect(session.snapshot().content_revision() == base_rev, content="true")
   inspect(session.snapshot().state_identity() == base_id, content="true")
   // Cross-slide same-name shape edit updates only Slide 2 shape 2.
@@ -290,7 +290,7 @@ test "PresentationSession unified embedded chart commit, candidate rebase, and r
   } catch {
     err => Some(err)
   }
-  inspect(batch_err is Some(@base.ResourceViolation(..)), content="true")
+  inspect(batch_err is Some(@base.UnsupportedConstruct(..)), content="true")
   inspect(
     session.snapshot().state_identity() == before_batch_id,
     content="true",
@@ -470,14 +470,14 @@ test "P0-1 & P0-4 & P0-5: bg/sp media rels, duplicate shape_id rejection, mce fa
   } catch {
     err => Some(err)
   }
-  inspect(mce_edit_err is Some(@base.ResourceViolation(..)), content="true")
+  inspect(mce_edit_err is Some(@base.UnsupportedConstruct(..)), content="true")
   let mce_del_err = try {
     ignore(session.delete_shape(s1_id, 88U))
     None
   } catch {
     err => Some(err)
   }
-  inspect(mce_del_err is Some(@base.ResourceViolation(..)), content="true")
+  inspect(mce_del_err is Some(@base.UnsupportedConstruct(..)), content="true")
   // Lazy replay_and_verify using hydrated baseline_state() + baseline_identity() succeeds deterministically!
   let log = session.export_tx_log()
   let expected_head = session.snapshot().state_identity()

@@ -408,13 +408,21 @@ export function probeWebGl2Capability(
 
 export class VelloCanvasHost {
   private readonly wasmModule: WasmRasterModule;
-  private readonly width: number;
-  private readonly height: number;
   private readonly overlayCanvas: HTMLCanvasElement | null;
   private readonly overlayCtx2d: CanvasRenderingContext2D | null;
   private readonly onDeviceLost: ((epoch: number) => void) | undefined;
   private readonly contextLostListener: (event: Event) => void;
+  private readonly registeredFonts = new Map<
+    string,
+    { faceId: bigint; faceVersion: bigint; ttfBytes: Uint8Array }
+  >();
 
+  private width: number;
+  private height: number;
+  private assetBudget: {
+    maxImageBytes: number;
+    maxGlyphEntries: number;
+  } | null = null;
   private canvas: HTMLCanvasElement;
   private ctx2d: CanvasRenderingContext2D | null;
   private wasmHost: WasmVelloWebHostInstance;
@@ -677,6 +685,95 @@ export class VelloCanvasHost {
     this.overlayRedraws += 1;
   }
 
+  private replayRegisteredState(target: WasmVelloWebHostInstance): void {
+    if (this.assetBudget !== null) {
+      target.set_asset_budget(
+        this.assetBudget.maxImageBytes,
+        this.assetBudget.maxGlyphEntries,
+      );
+    }
+    for (const font of this.registeredFonts.values()) {
+      target.register_font_ttf(font.faceId, font.faceVersion, font.ttfBytes);
+    }
+  }
+
+  /**
+   * Resizes canvas backing buffers to `width` x `height` pixels and recreates
+   * the raster host while preserving asset budget and registered font faces.
+   */
+  resize(width: number, height: number): VelloBackendKind {
+    this.assertAlive();
+    assertDimensionU16("width", width);
+    assertDimensionU16("height", height);
+    if (width === this.width && height === this.height) {
+      return this.activeBackend;
+    }
+
+    const prevWidth = this.width;
+    const prevHeight = this.height;
+    this.canvas.width = width;
+    this.canvas.height = height;
+    if (this.overlayCanvas !== null) {
+      this.overlayCanvas.width = width;
+      this.overlayCanvas.height = height;
+    }
+
+    let nextBackend: VelloBackendKind = this.activeBackend;
+    let nextHost: WasmVelloWebHostInstance;
+    let nextCtx2d: CanvasRenderingContext2D | null = null;
+    try {
+      if (this.activeBackend === "webgl2") {
+        try {
+          nextHost = this.wasmModule.VelloWebHost.new_webgl2(
+            this.canvas,
+            width,
+            height,
+          );
+        } catch {
+          nextBackend = "cpu";
+          nextHost = this.wasmModule.VelloWebHost.new_cpu(width, height);
+          nextCtx2d = this.canvas.getContext("2d");
+          if (nextCtx2d === null) {
+            disposeAndFreeHost(nextHost);
+            throw new Error(
+              "WebGL2 resize failed and 2D context is unavailable",
+            );
+          }
+        }
+      } else {
+        nextHost = this.wasmModule.VelloWebHost.new_cpu(width, height);
+        nextCtx2d = this.ctx2d ?? this.canvas.getContext("2d");
+      }
+      try {
+        this.replayRegisteredState(nextHost);
+      } catch (err) {
+        disposeAndFreeHost(nextHost);
+        throw err;
+      }
+    } catch (err) {
+      this.canvas.width = prevWidth;
+      this.canvas.height = prevHeight;
+      if (this.overlayCanvas !== null) {
+        this.overlayCanvas.width = prevWidth;
+        this.overlayCanvas.height = prevHeight;
+      }
+      throw err;
+    }
+
+    const oldHost = this.wasmHost;
+    if (this.activeBackend === "webgl2" && nextBackend === "cpu") {
+      this.detachContextLostListener(this.canvas);
+    }
+    this.width = width;
+    this.height = height;
+    this.wasmHost = nextHost;
+    this.activeBackend = nextBackend;
+    this.ctx2d = nextCtx2d;
+    disposeAndFreeHost(oldHost);
+    this.syncCachedHostState();
+    return this.activeBackend;
+  }
+
   registerFontTtf(
     faceId: bigint,
     faceVersion: bigint,
@@ -686,6 +783,11 @@ export class VelloCanvasHost {
     assertU64("faceId", faceId);
     assertU64("faceVersion", faceVersion);
     this.wasmHost.register_font_ttf(faceId, faceVersion, ttfBytes);
+    this.registeredFonts.set(`${faceId}:${faceVersion}`, {
+      faceId,
+      faceVersion,
+      ttfBytes,
+    });
   }
 
   registerImageRgba(
@@ -714,6 +816,7 @@ export class VelloCanvasHost {
     assertU32("maxImageBytes", maxImageBytes);
     assertU32("maxGlyphEntries", maxGlyphEntries);
     this.wasmHost.set_asset_budget(maxImageBytes, maxGlyphEntries);
+    this.assetBudget = { maxImageBytes, maxGlyphEntries };
   }
 
   setFaultHook(kind: FaultHookKind, regionId: bigint = 0n): void {
@@ -885,6 +988,8 @@ export class VelloCanvasHost {
     this.syncCachedHostState();
     this.lastPaused = true;
     this.disposed = true;
+    this.registeredFonts.clear();
+    this.assetBudget = null;
     this.detachContextLostListener(this.canvas);
     if (this.overlayCtx2d !== null) {
       this.overlayCtx2d.clearRect(0, 0, this.width, this.height);

@@ -273,7 +273,7 @@ test "R10 session sync: edits, structural ops, manual->auto, undo/redo/fork, sav
   assert_true(saw_bad_xml)
   let mut saw_move_cols = false
   session.move_cols("Data", 1, 1, 2) catch {
-    @base.ResourceViolation(reason~, ..) =>
+    @base.UnsupportedConstruct(reason~) =>
       saw_move_cols = reason.contains("move_cols_calc_not_supported")
     _ => ()
   }

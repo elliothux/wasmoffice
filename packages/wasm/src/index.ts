@@ -1,0 +1,50 @@
+export * from "./protocol.generated.js";
+export {
+  WasmOfficeError,
+  expectBoolean,
+  expectNullableNumber,
+  expectNullableString,
+  expectNumber,
+  expectRecord,
+  expectString,
+  expectStringArray,
+  isErrorCode,
+  isRecord,
+  parseEnvelope,
+  toWireUint64,
+  unwrapEnvelope,
+} from "./errors.js";
+export {
+  buildConfirmSaveCommand,
+  buildSaveCommand,
+  parseCancelSaveResult,
+  parseConfirmSaveResult,
+  parseSaveStatusResult,
+  parseSaveWireMeta,
+  type SaveWireMeta,
+} from "./save.js";
+export {
+  abortReasonMessage,
+  createCancelScope,
+  downloadBytesChunked,
+  packInputs,
+  throwIfAborted,
+  uploadBytesChunked,
+  type AbortSignalLike,
+  type CancelScope,
+  type InputListRef,
+  type StagingBytesRef,
+  type WasmAbiExports,
+  type WasmBytesRef,
+  type WasmMemoryLike,
+} from "./transport.js";
+export {
+  createArtifactSession,
+  instantiateWasmArtifact,
+  type InstantiateArtifactOptions,
+  type InstantiatedArtifact,
+  type SessionBinding,
+  type WasmBytesInput,
+  type WasmBytesLoader,
+  type WasmSource,
+} from "./registry.js";

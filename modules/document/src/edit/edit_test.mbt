@@ -108,28 +108,28 @@ test "overlapping protected span and non-migratable anchor reject with zero muta
   ) catch {
     e => Err(e)
   }
-  assert_true(r1 is Err(@base.ResourceViolation(..)))
+  assert_true(r1 is Err(@base.UnsupportedConstruct(..)))
   // Inserting strictly inside protected span is rejected.
   let r2 : Result[@model.DocumentState, _] = Ok(
     @edit.replace_text(session, pid, 4, 4, "Z"),
   ) catch {
     e => Err(e)
   }
-  assert_true(r2 is Err(@base.ResourceViolation(..)))
+  assert_true(r2 is Err(@base.UnsupportedConstruct(..)))
   // Shifting a non-migratable anchor before it is rejected.
   let r3 : Result[@model.DocumentState, _] = Ok(
     @edit.replace_text(session, pid, 0, 1, "AAA"),
   ) catch {
     e => Err(e)
   }
-  assert_true(r3 is Err(@base.ResourceViolation(..)))
+  assert_true(r3 is Err(@base.UnsupportedConstruct(..)))
   // Overlapping non-migratable anchor is rejected.
   let r4 : Result[@model.DocumentState, _] = Ok(
     @edit.replace_text(session, pid, 9, 11, "ZZ"),
   ) catch {
     e => Err(e)
   }
-  assert_true(r4 is Err(@base.ResourceViolation(..)))
+  assert_true(r4 is Err(@base.UnsupportedConstruct(..)))
   // Zero mutation confirmed.
   assert_eq(session.state().paragraph_by_id(pid).unwrap().text, "A (X1) B tail")
   assert_eq(session.can_undo(), false)
@@ -157,7 +157,7 @@ test "L4 protection, surrogate boundaries, invalid XML chars, permissions, and c
   ) catch {
     e => Err(e)
   }
-  assert_true(p_res is Err(@base.ResourceViolation(..)))
+  assert_true(p_res is Err(@base.PermissionDenied(..)))
   assert_eq(
     prot_session.state().paragraph_by_id(prot_pid).unwrap().text,
     "Hello",

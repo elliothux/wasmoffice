@@ -114,7 +114,7 @@ pub fn XlsxSession::open_source(
 ///|
 fn XlsxSession::ensure_open(self : XlsxSession) -> Unit raise @base.CoreError {
   if self.closed {
-    raise @base.InvalidTarget(reason="XLSX session is closed")
+    raise @base.ClosedSession(reason="XLSX session is closed")
   }
 }
 
@@ -521,11 +521,23 @@ pub fn XlsxSession::content_revision(
 }
 
 ///|
+/// Return the bound primary save target identifier.
+pub fn XlsxSession::primary_target_id(self : XlsxSession) -> String {
+  self.coordinator.primary_target_id()
+}
+
+///|
 /// Return the last host-confirmed primary `VersionId`, if any.
 pub fn XlsxSession::last_confirmed_version(
   self : XlsxSession,
 ) -> @base.VersionId? {
   self.coordinator.last_confirmed_version()
+}
+
+///|
+/// Return the number of active unacknowledged save requests.
+pub fn XlsxSession::pending_save_count(self : XlsxSession) -> Int32 {
+  self.coordinator.pending_request_count()
 }
 
 ///|
@@ -547,7 +559,9 @@ pub fn XlsxSession::prepare_save(
     None => self.container.source_version()
   }
   if ver != self.container.source_version() {
-    raise @base.ReplayMismatch(
+    raise @base.VersionMismatch(
+      expected=self.container.source_version(),
+      actual=ver,
       reason="source version drift: expected \{self.container.source_version()}, got \{ver}",
     )
   }

@@ -205,7 +205,7 @@ test "lazy open, surgical edit preserving L1/L2/L3, undo pass-through, and raw b
   ) catch {
     e => Err(e)
   }
-  assert_true(overlap_res is Err(@base.ResourceViolation(..)))
+  assert_true(overlap_res is Err(@base.UnsupportedConstruct(..)))
   // Editing plain text BEFORE citation in SAME paragraph succeeds & relocates anchors.
   ignore(@edit.replace_text(session, pids[1], 0, 3, "Reference"))
   let p1_after = session.state().paragraph_by_id(pids[1]).unwrap()
@@ -291,13 +291,13 @@ test "L4 rejections: documentProtection, signed package, unsupported mc:MustUnde
   ) catch {
     e => Err(e)
   }
-  assert_true(pp_edit is Err(@base.ResourceViolation(..)))
+  assert_true(pp_edit is Err(@base.PermissionDenied(..)))
   let pp_save : Result[(Bytes, @docx.DocxSaveMetrics), _] = Ok(
     @docx.save_docx(pc, ps.state()),
   ) catch {
     e => Err(e)
   }
-  assert_true(pp_save is Err(@base.ResourceViolation(..)))
+  assert_true(pp_save is Err(@base.PermissionDenied(..)))
   // 2. Signed OPC package
   let signed_docx = build_rich_docx(
     "<w:p><w:r><w:t>Signed</w:t></w:r></w:p>",
@@ -312,13 +312,13 @@ test "L4 rejections: documentProtection, signed package, unsupported mc:MustUnde
   ) catch {
     e => Err(e)
   }
-  assert_true(sp_edit is Err(@base.ResourceViolation(..)))
+  assert_true(sp_edit is Err(@base.PermissionDenied(..)))
   let sp_save : Result[(Bytes, @docx.DocxSaveMetrics), _] = Ok(
     @docx.save_docx(sc, ss.state()),
   ) catch {
     e => Err(e)
   }
-  assert_true(sp_save is Err(@base.ResourceViolation(..)))
+  assert_true(sp_save is Err(@base.PermissionDenied(..)))
   // 3. Unsupported mc:MustUnderstand
   let mu_docx = build_rich_docx(
     "<w:p mc:MustUnderstand=\"ext\"><w:r><w:t>Future</w:t></w:r></w:p>",
@@ -328,7 +328,7 @@ test "L4 rejections: documentProtection, signed package, unsupported mc:MustUnde
   ) catch {
     e => Err(e)
   }
-  assert_true(mu_open is Err(@base.ResourceViolation(..)))
+  assert_true(mu_open is Err(@base.UnsupportedConstruct(..)))
 }
 
 ///|
@@ -364,7 +364,7 @@ test "Strict OOXML, MCE AlternateContent, XML encodings, long comment, and ZIP64
   ) catch {
     e => Err(e)
   }
-  assert_true(fb_res is Err(@base.ResourceViolation(..)))
+  assert_true(fb_res is Err(@base.UnsupportedConstruct(..)))
   ignore(@edit.replace_text(ms, mpid, 0, 3, "Before"))
   assert_eq(
     ms.state().paragraph_by_id(mpid).unwrap().text,
@@ -445,7 +445,7 @@ test "fldSimple, sdt, oMath, citation-only insert before/after, and unknown para
   ) catch {
     e => Err(e)
   }
-  assert_true(r_p0 is Err(@base.ResourceViolation(..)))
+  assert_true(r_p0 is Err(@base.UnsupportedConstruct(..)))
   // Citation-only paragraph allows inserting plain text before AND after the citation.
   ignore(@edit.replace_text(session, pids[1], 0, 0, "See "))
   ignore(
@@ -508,7 +508,7 @@ test "P0-03 cross-paragraph complex field protects spanned paragraphs, tables, a
     ) catch {
       e => Err(e)
     }
-    assert_true(res is Err(@base.ResourceViolation(..)))
+    assert_true(res is Err(@base.UnsupportedConstruct(..)))
   }
   assert_eq(session.state().paragraph_by_id(pids[1]).unwrap().text, "cached")
   assert_eq(session.can_undo(), false)
@@ -553,7 +553,7 @@ test "P0-03 cross-paragraph complex field protects spanned paragraphs, tables, a
   ) catch {
     e => Err(e)
   }
-  assert_true(tbl_res is Err(@base.ResourceViolation(..)))
+  assert_true(tbl_res is Err(@base.UnsupportedConstruct(..)))
   // Final paragraph closes Outer at offset 4: [0, 4) rejected, strictly after 4 editable.
   let end_p = ns.state().paragraph_by_id(npids[2]).unwrap()
   assert_eq(end_p.text, "tail after")
@@ -563,7 +563,7 @@ test "P0-03 cross-paragraph complex field protects spanned paragraphs, tables, a
   ) catch {
     e => Err(e)
   }
-  assert_true(inside_res is Err(@base.ResourceViolation(..)))
+  assert_true(inside_res is Err(@base.UnsupportedConstruct(..)))
   ignore(@edit.replace_text(ns, npids[2], 5, 10, "free"))
   assert_eq(ns.state().paragraph_by_id(npids[2]).unwrap().text, "tail free")
 }
@@ -640,7 +640,7 @@ test "P0-02 comment ranges, bold rPr split, L1 preservation, and non-direct-chil
   ) catch {
     e => Err(e)
   }
-  assert_true(nested_res is Err(@base.ResourceViolation(..)))
+  assert_true(nested_res is Err(@base.UnsupportedConstruct(..)))
   // Editing strictly AFTER the non-direct-child bookmark succeeds.
   ignore(@edit.replace_text(session, pids[1], 5, 9, "end"))
   let (saved, _) = @docx.save_docx(container, session.state())
@@ -901,7 +901,7 @@ test "P0-05 bookmarked hyperlink boundary inserts, no trailing run, and pre-comm
   ) catch {
     e => Err(e)
   }
-  assert_true(bad is Err(@base.ResourceViolation(..)))
+  assert_true(bad is Err(@base.UnsupportedConstruct(..)))
   assert_eq(s3.state().has_dirty_paragraphs(), false)
   assert_eq(s3.can_undo(), false)
   assert_eq(s3.state().paragraph_by_id(p3).unwrap().text, "abcdef")

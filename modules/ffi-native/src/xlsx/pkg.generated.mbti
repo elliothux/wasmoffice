@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-native/xlsx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/sdk/wire/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct XlsxSlot {
+  inner : @wasmoffice/sdk/wire/xlsx.XlsxSlot
+}
+pub fn XlsxSlot::close(Self) -> Unit
+pub fn XlsxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn XlsxSlot::new() -> Self
+pub fn XlsxSlot::take_latest_output(Self) -> Bytes?
+
+// Type aliases
+
+// Traits

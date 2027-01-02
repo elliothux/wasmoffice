@@ -198,13 +198,13 @@ test "P58.2C G02 save lifecycle: V1 in-flight, V2 edit, non-confirming receipts,
   let closed_cnt : Result[Int32, _] = Ok(session.paragraph_count()) catch {
     e => Err(e)
   }
-  assert_true(closed_cnt is Err(@base.InvalidTarget(..)))
+  assert_true(closed_cnt is Err(@base.ClosedSession(..)))
   let closed_save : Result[@common.SaveRequest, _] = Ok(
     session.prepare_save(target=primary),
   ) catch {
     e => Err(e)
   }
-  assert_true(closed_save is Err(@base.InvalidTarget(..)))
+  assert_true(closed_save is Err(@base.ClosedSession(..)))
 }
 
 ///|
@@ -227,7 +227,7 @@ test "source version drift, truncated archive, budget, cancel, and clean undo pa
   ) catch {
     e => Err(e)
   }
-  assert_true(drift1 is Err(@base.ReplayMismatch(..)))
+  assert_true(drift1 is Err(@base.VersionMismatch(..)))
   // Live callback drift rejected
   live_ver.val = 2UL
   let drift2 : Result[@common.SaveRequest, _] = Ok(
@@ -235,7 +235,7 @@ test "source version drift, truncated archive, budget, cancel, and clean undo pa
   ) catch {
     e => Err(e)
   }
-  assert_true(drift2 is Err(@base.ReplayMismatch(..)))
+  assert_true(drift2 is Err(@base.VersionMismatch(..)))
   live_ver.val = 1UL
   // Edit then undo -> clean pass-through with 0 serialized XML parts
   let pid = session.paragraph_ids()[0]
@@ -292,7 +292,7 @@ test "source version drift, truncated archive, budget, cancel, and clean undo pa
   ) catch {
     e => Err(e)
   }
-  assert_true(overlap_res is Err(@base.InvalidTarget(..)))
+  assert_true(overlap_res is Err(@base.CorruptFormat(..)))
 }
 
 ///|
@@ -409,7 +409,7 @@ test "P0-05 DocxSession bookmarked hyperlink boundary insert and pre-commit reje
   ) catch {
     e => Err(e)
   }
-  assert_true(bad_res is Err(@base.ResourceViolation(..)))
+  assert_true(bad_res is Err(@base.UnsupportedConstruct(..)))
   assert_eq(bad_session.is_dirty(), false)
   assert_eq(bad_session.can_undo(), false)
   assert_eq(bad_session.paragraph_text(bad_pid), "abcdef")

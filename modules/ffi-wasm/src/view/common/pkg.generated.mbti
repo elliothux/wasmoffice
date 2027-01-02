@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-wasm/view/common"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
+}
+
+// Values
+pub fn default_text_style(String) -> @text.TextStyle
+
+pub fn encode_scene_output(@wasmoffice/sdk/wire/common.OutputStore, @scene.SceneFrame) -> Result[(Int32, Int32), String]
+
+pub fn parse_font_env(Map[String, @json.Json], @wasmoffice/sdk/wire/common.InputList) -> Result[@fonts.LayoutFontEnv, String]
+
+pub fn parse_hit_test_point(Map[String, @json.Json]) -> Result[(Double, Double), String]
+
+pub fn parse_overlays(Map[String, @json.Json]) -> Result[ReadOnlyArray[@scene.OverlayItem], String]
+
+pub fn parse_viewport(Map[String, @json.Json]) -> Result[@scene.ViewportSpec, String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -34,9 +34,8 @@ fn apply_set_shape_text(
   let target = require_unique_shape(data, slide_id, shape_id)
   check_shape_not_mce_fallback(target, "edit")
   if target.is_smart_art() {
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="cannot safely rebuild SmartArt preview without diagram solver",
-      resource=None,
     )
   }
   let next_shapes : Array[@model.ShapeModel] = Array(
@@ -308,9 +307,9 @@ fn apply_commit_embedded_chart_updates(
       )
     }
     if external_link {
-      raise @base.ResourceViolation(
-        reason="external chart workbook link is not authorized",
-        resource=None,
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="external chart workbook link is not authorized",
       )
     }
     if bound_xlsx is Some(existing_part) && existing_part.to_lower() != xlsx_key {

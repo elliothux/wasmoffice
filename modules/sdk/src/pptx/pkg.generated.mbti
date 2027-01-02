@@ -40,6 +40,7 @@ pub fn PptxSession::open_metrics(Self) -> @wasmoffice/presentation/pptx.PptxOpen
 pub fn PptxSession::open_source(@archive.ByteSource, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn PptxSession::parsed_xml_parts(Self) -> Array[String]
 pub fn PptxSession::pending_save_count(Self) -> Int32
+pub fn PptxSession::primary_target_id(Self) -> String
 pub fn PptxSession::read_chart_bytes(Self, @base.NodeId, UInt32) -> (String, Bytes) raise @base.CoreError
 pub fn PptxSession::read_chart_part_bytes(Self, String) -> Bytes raise @base.CoreError
 pub fn PptxSession::read_embedded_xlsx_bytes(Self, @base.NodeId, UInt32) -> (String, Bytes) raise @base.CoreError

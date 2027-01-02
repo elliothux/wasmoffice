@@ -195,7 +195,7 @@ test "PptxSession protects shared media across unloaded slide, then deletes safe
   } catch {
     e => Some(e)
   }
-  inspect(err is Some(@base.ResourceViolation(..)), content="true")
+  inspect(err is Some(@base.UnsupportedConstruct(..)), content="true")
   inspect(session.version_id() == v_before, content="true")
   // Delete picture on Slide 1 while Slide 2 is STILL unloaded.
   ignore(session.delete_shape(s1, 4U))
@@ -264,7 +264,7 @@ test "PptxSession enforces G02 SaveCoordinator stale-source, abort, cancel, conf
   } catch {
     e => Some(e)
   }
-  inspect(ext_err is Some(@base.ResourceViolation(..)), content="true")
+  inspect(ext_err is Some(@base.PermissionDenied(..)), content="true")
   // Edit + save_bytes must leave dirty == true.
   ignore(session.set_shape_text(s1, 2U, ReadOnlyArray::from_array(["Edited"])))
   ignore(session.save_bytes())
@@ -309,7 +309,7 @@ test "PptxSession enforces G02 SaveCoordinator stale-source, abort, cancel, conf
   } catch {
     e => Some(e)
   }
-  inspect(stale_err is Some(@base.ReplayMismatch(..)), content="true")
+  inspect(stale_err is Some(@base.VersionMismatch(..)), content="true")
   // Undo / redo update coordinator state.
   live_ver = 1UL
   ignore(session.undo())

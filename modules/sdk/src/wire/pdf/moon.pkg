@@ -1,0 +1,7 @@
+import {
+  "wasmoffice/core/base",
+  "wasmoffice/pdf/model" @pdf_model,
+  "wasmoffice/sdk/common" @sdk_common,
+  "wasmoffice/sdk/pdf" @sdk_pdf,
+  "wasmoffice/sdk/wire/common",
+}

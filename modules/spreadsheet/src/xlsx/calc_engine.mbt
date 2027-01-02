@@ -277,9 +277,8 @@ pub fn XlsxCalcEngine::check_unresolved_formula_guard(
     } else {
       "\{canon_name}!\{coords[0].to_a1()}"
     }
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="unsupported_formula_recalc: unresolved formula at \{first_ref}",
-      resource=None,
     )
   }
   let mut blocker : String? = None
@@ -307,9 +306,8 @@ pub fn XlsxCalcEngine::check_unresolved_formula_guard(
     }
   })
   if blocker is Some(bref) {
-    raise @base.ResourceViolation(
+    raise @base.UnsupportedConstruct(
       reason="unsupported_formula_recalc: unresolved formula at \{bref}",
-      resource=None,
     )
   }
 }

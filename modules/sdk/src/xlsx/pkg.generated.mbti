@@ -56,7 +56,9 @@ pub fn XlsxSession::move_rows(Self, String, Int32, Int32, Int32, permissions? : 
 pub fn XlsxSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, primary_target_id? : String, doc_id? : @base.DocumentId, calc_mode? : @formula.CalcMode, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxSession::open_source(@archive.ByteSource, primary_target_id? : String, doc_id? : @base.DocumentId, calc_mode? : @formula.CalcMode, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxSession::parsed_xml_parts(Self) -> Array[String]
+pub fn XlsxSession::pending_save_count(Self) -> Int32
 pub fn XlsxSession::prepare_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @base.CoreError
+pub fn XlsxSession::primary_target_id(Self) -> String
 pub fn XlsxSession::recalculate(Self) -> @formula.CalcStats raise @base.CoreError
 pub fn XlsxSession::redo(Self) -> Bool raise @base.CoreError
 pub fn XlsxSession::serialized_xml_parts(Self) -> Int32

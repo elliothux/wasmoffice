@@ -1,6 +1,6 @@
 ///|
 /// Strict allowlist-based XLSX structural edit capability policy and save-time bounds guard.
-/// Fails closed with `@base.ResourceViolation(reason="unsupported_structural_migration: ...")`
+/// Fails closed with `@base.UnsupportedConstruct(reason="unsupported_structural_migration: ...")`
 /// for any worksheet element, row/column attribute, relationship, drawing anchor, defined name,
 /// pivot cache, or chart formula reference that is not provably independent or migrated.
 
@@ -18,9 +18,8 @@ const CHART_REL : String = "http://schemas.openxmlformats.org/officeDocument/200
 
 ///|
 fn[T] policy_reject(detail : String) -> T raise @base.CoreError {
-  raise @base.ResourceViolation(
+  raise @base.UnsupportedConstruct(
     reason="unsupported_structural_migration: \{detail}",
-    resource=None,
   )
 }
 
@@ -484,7 +483,7 @@ fn XlsxContainer::check_chart_parts_policy(
 
 ///|
 /// Enforce the 5-layer strict allowlist structural edit policy before mutating `sheet_state`.
-/// Fails closed with `@base.ResourceViolation(reason="unsupported_structural_migration: ...")`.
+/// Fails closed with `@base.UnsupportedConstruct(reason="unsupported_structural_migration: ...")`.
 pub fn XlsxContainer::check_structural_edit_policy(
   self : XlsxContainer,
   sheet_state : @store.SheetState,
