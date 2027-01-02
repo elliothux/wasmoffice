@@ -51,6 +51,8 @@ These rules summarize dualface/ste-zh for user-facing replies.
 ## Validation and resources
 
 - Target desktop **Chrome/Chromium**, **Firefox**, and **macOS Safari** (Playwright WebKit plus serial real `/usr/bin/safaridriver` smoke) under the R4 five-layer tiered architecture; Windows/Word and VoiceOver acceptance remain outside scope. Validate P58 units locally on `dev`. Use existing CI for the final PR to `main`. The stable line keeps its push, Smart Nightly, and release checks.
+- Proactively use [$wasmoffice-stage-tests](.agents/skills/wasmoffice-stage-tests/SKILL.md) when implementing, fixing, testing, or reviewing WasmOffice behavior, even when the task omits a stage number. Read the skill before coding, choose checks by user operation, and rerun affected checks as you work.
+- For P59, inspect the stage plan before implementation and add the matching positive and mutation tests with each feature. Run stage acceptance before declaring a stage complete. Report product failures and missing evidence separately.
 - Test user feature flows and observable results. Add checks for changed behavior or concrete integrity, security, recovery, and accessibility risks. Extend existing feature cases where possible.
 - Review copy, labels, colors, styling, docs, and mechanical renames directly. Reserve dedicated tests and snapshots for changes to behavior, document fidelity, or accessibility.
 - Use focused checks by default. Run the full suite only when focused checks cannot cover a named risk across the affected feature flows. Explain that risk first. Reuse applicable results and deliver once sufficient checks pass.

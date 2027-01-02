@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { WasmOfficeError } from "../src/index.js";
+import { isErrorCode, WasmOfficeError } from "../src/index.js";
 
 export const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
 export const DIST_DIR = path.join(REPO_ROOT, "packages/wasm/dist");
@@ -237,6 +237,8 @@ export function makePdfFixture(): Uint8Array {
 }
 
 export function expectWasmError(fn: () => unknown, expectedCode: string): void {
+  if (!isErrorCode(expectedCode))
+    throw new Error(`Unknown expected error code: ${expectedCode}`);
   let caught: unknown;
   try {
     fn();

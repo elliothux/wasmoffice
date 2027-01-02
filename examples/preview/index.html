@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WasmOffice SDK Preview</title>
+    <link rel="stylesheet" href="/surface.css" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="app-shell">
+    <header class="toolbar" role="toolbar" aria-label="Document controls">
+      <div class="brand">
+        <span class="brand-mark">WO</span>
+        <span class="brand-title">WasmOffice</span>
+        <span class="brand-pill">Preview</span>
+      </div>
+
+      <nav class="tab-group" role="tablist" aria-label="Sample formats">
+        <button
+          id="tab-docx"
+          class="tab-btn is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-format="docx"
+        >
+          DOCX
+        </button>
+        <button
+          id="tab-xlsx"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-format="xlsx"
+        >
+          XLSX
+        </button>
+        <button
+          id="tab-pptx"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-format="pptx"
+        >
+          PPTX
+        </button>
+        <button
+          id="tab-pdf"
+          class="tab-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-format="pdf"
+        >
+          PDF
+        </button>
+      </nav>
+
+      <div class="toolbar-group">
+        <label class="btn btn-secondary" for="file-input">Open File</label>
+        <input
+          id="file-input"
+          class="visually-hidden"
+          type="file"
+          accept=".docx,.xlsx,.pptx,.pdf"
+        />
+        <button
+          id="btn-undo"
+          class="btn btn-secondary"
+          type="button"
+          title="Undo (Ctrl/Cmd+Z)"
+        >
+          Undo
+        </button>
+        <button
+          id="btn-redo"
+          class="btn btn-secondary"
+          type="button"
+          title="Redo (Ctrl/Cmd+Shift+Z)"
+        >
+          Redo
+        </button>
+        <button id="btn-save" class="btn btn-secondary" type="button">
+          Save
+        </button>
+        <button id="btn-export-pdf" class="btn btn-primary" type="button">
+          Export PDF
+        </button>
+      </div>
+
+      <div class="toolbar-group toolbar-right">
+        <div class="zoom-group" role="group" aria-label="Zoom">
+          <button
+            id="btn-zoom-out"
+            class="btn btn-icon"
+            type="button"
+            aria-label="Zoom out"
+          >
+            -
+          </button>
+          <button id="btn-zoom-reset" class="btn btn-zoom" type="button">
+            100%
+          </button>
+          <button
+            id="btn-zoom-in"
+            class="btn btn-icon"
+            type="button"
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+        </div>
+
+        <label class="field-inline" for="select-backend">
+          <span class="field-label">Backend</span>
+          <select id="select-backend" class="select-ctrl">
+            <option value="auto">Auto</option>
+            <option value="webgl2">WebGL2</option>
+            <option value="cpu">CPU</option>
+          </select>
+        </label>
+
+        <label class="toggle-ctrl" for="toggle-unicode-font">
+          <input id="toggle-unicode-font" type="checkbox" />
+          <span>Unicode/CJK Font</span>
+        </label>
+      </div>
+    </header>
+
+    <section class="context-bar" aria-label="Format controls">
+      <div id="ctx-docx" class="ctx-group">
+        <label class="field-inline" for="docx-para-select">
+          <span class="field-label">Paragraph</span>
+          <select id="docx-para-select" class="select-ctrl"></select>
+        </label>
+        <input
+          id="docx-para-input"
+          class="text-input text-input-wide"
+          type="text"
+          placeholder="Selected paragraph text"
+          aria-label="Selected paragraph text"
+        />
+        <button id="docx-para-apply" class="btn btn-secondary" type="button">
+          Apply
+        </button>
+        <span class="ctx-hint">Click canvas to focus &amp; type directly</span>
+      </div>
+
+      <div id="ctx-xlsx" class="ctx-group is-hidden">
+        <label class="field-inline" for="xlsx-sheet-select">
+          <span class="field-label">Sheet</span>
+          <select id="xlsx-sheet-select" class="select-ctrl"></select>
+        </label>
+        <label class="field-inline" for="xlsx-coord-input">
+          <span class="field-label">Cell</span>
+          <input
+            id="xlsx-coord-input"
+            class="text-input text-input-coord"
+            type="text"
+            value="A1"
+            aria-label="Cell coordinate"
+          />
+        </label>
+        <input
+          id="xlsx-value-input"
+          class="text-input text-input-wide"
+          type="text"
+          placeholder="Value or formula (e.g. =SUM(B2:B4))"
+          aria-label="Cell value or formula"
+        />
+        <button id="xlsx-cell-apply" class="btn btn-secondary" type="button">
+          Apply
+        </button>
+        <span id="xlsx-eval-badge" class="mono-badge">= </span>
+      </div>
+
+      <div id="ctx-pptx" class="ctx-group is-hidden">
+        <div class="nav-cluster">
+          <button id="pptx-prev" class="btn btn-secondary" type="button">
+            Prev
+          </button>
+          <span id="pptx-slide-label" class="mono-badge">1 / 1</span>
+          <button id="pptx-next" class="btn btn-secondary" type="button">
+            Next
+          </button>
+        </div>
+        <button id="pptx-add-slide" class="btn btn-secondary" type="button">
+          + Slide
+        </button>
+        <button id="pptx-delete-slide" class="btn btn-secondary" type="button">
+          Delete Slide
+        </button>
+        <label class="field-inline" for="pptx-shape-select">
+          <span class="field-label">Shape</span>
+          <select id="pptx-shape-select" class="select-ctrl"></select>
+        </label>
+        <input
+          id="pptx-shape-input"
+          class="text-input text-input-wide"
+          type="text"
+          placeholder="Selected shape text"
+          aria-label="Selected shape text"
+        />
+        <button id="pptx-shape-apply" class="btn btn-secondary" type="button">
+          Apply
+        </button>
+      </div>
+
+      <div id="ctx-pdf" class="ctx-group is-hidden">
+        <div class="nav-cluster">
+          <button id="pdf-prev" class="btn btn-secondary" type="button">
+            Prev
+          </button>
+          <span id="pdf-page-label" class="mono-badge">1 / 1</span>
+          <button id="pdf-next" class="btn btn-secondary" type="button">
+            Next
+          </button>
+        </div>
+        <button id="pdf-rotate" class="btn btn-secondary" type="button">
+          Rotate 90°
+        </button>
+        <span id="pdf-rot-badge" class="mono-badge">0°</span>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <div id="drop-zone" class="stage-frame">
+        <div id="surface-host" class="surface-host">
+          <canvas
+            id="surface-canvas"
+            class="surface-canvas"
+            width="960"
+            height="640"
+          ></canvas>
+          <canvas
+            id="surface-overlay"
+            class="surface-overlay"
+            width="960"
+            height="640"
+          ></canvas>
+        </div>
+        <div id="drop-banner" class="drop-banner is-hidden">
+          Drop .docx, .xlsx, .pptx, or .pdf to open locally
+        </div>
+      </div>
+    </main>
+
+    <footer class="statusbar" role="status" aria-live="polite">
+      <span id="status-backend" class="status-pill">backend: --</span>
+      <span id="status-doc" class="status-item">DOCX · sample.docx</span>
+      <span id="status-version" class="status-item mono-text">v1</span>
+      <span id="status-dirty" class="badge-dirty is-hidden">Modified</span>
+      <span id="status-frame" class="status-item mono-text">-- ms</span>
+      <span id="status-font" class="status-item">Font: --</span>
+      <span id="status-message" class="status-message">Initializing...</span>
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

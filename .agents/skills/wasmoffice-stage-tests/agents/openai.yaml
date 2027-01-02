@@ -1,0 +1,7 @@
+interface:
+  display_name: "WasmOffice Stage Tests"
+  short_description: "Run focused regressions and verify stage acceptance"
+  default_prompt: "Use $wasmoffice-stage-tests to select and run the checks for my change and report failures and missing evidence."
+
+policy:
+  allow_implicit_invocation: true
