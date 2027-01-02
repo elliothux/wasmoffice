@@ -1,0 +1,4 @@
+interface:
+  display_name: "WasmOffice Task Harness"
+  short_description: "Specify, implement, review and verify WasmOffice tasks"
+  default_prompt: "Use $wasmoffice-harness to finish the assigned WasmOffice task against its acceptance criteria and report measured results and open gaps."

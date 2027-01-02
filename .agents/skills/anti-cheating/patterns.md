@@ -4,9 +4,9 @@ Use these patterns to evaluate candidates from [SKILL.md](SKILL.md). Establish t
 
 ## Production surfaces
 
-- `modules/core`, `modules/layout`, and `modules/formats`: document parsing, editing, layout, and serialization.
-- `modules/bridge` and `packages/wasm`: core/host ABI and validation.
-- `packages/web`: Worker transport, input ordering, and rendering.
+- Use `moon.work` and each caller to locate active MoonBit packages. Follow the format through `modules/{document,spreadsheet,presentation,pdf}`, shared state, layout and projection.
+- Check `modules/sdk`, `modules/ffi-wasm`, `modules/ffi-native`, `packages/wasm` and the affected public package for validation, conversions and actual artifact selection.
+- Inspect `packages/web-core` and `native/crates/wasmoffice-raster` for viewport, resource, fallback and rendering behavior.
 - `internal/test-lab/tests`, `internal/test-lab/tools`, and `internal/test-lab/cases`: private cases, oracles, execution selection, and reporting.
 
 Read guidance or prompts when the changed workflow uses them; check whether they encode one sample's answer as a general rule.

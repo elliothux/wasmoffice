@@ -4,4 +4,4 @@ interface:
   default_prompt: "Use $anti-cheating to audit wasmoffice changes for fixture-specific product behavior, circular expectations, and hidden test failures."
 
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true
