@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/wire/pptx"
 
 import {
@@ -22,8 +22,13 @@ pub struct PptxSlot {
 }
 pub fn PptxSlot::clear_outputs(Self) -> Unit
 pub fn PptxSlot::close(Self) -> Unit
+pub fn PptxSlot::default_budget(Self) -> @base.Budget?
+pub fn PptxSlot::default_permissions(Self) -> @base.PermissionSet
 pub fn PptxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn PptxSlot::is_closed(Self) -> Bool
 pub fn PptxSlot::new(copy_target_id? : String) -> Self
+pub fn PptxSlot::push_output(Self, Bytes) -> Int32
+pub fn PptxSlot::session(Self) -> @wasmoffice/sdk/pptx.PptxSession?
 pub fn PptxSlot::take_latest_output(Self) -> Bytes?
 pub fn PptxSlot::take_output(Self, Int32) -> Bytes
 

@@ -82,6 +82,7 @@ fn apply_batch_detailed(
   }
   let mut cur_state = state
   let mut nodes_delta = 0
+  let mut bytes_delta = 0
   let digest = StringBuilder()
   digest.write_string("batch|s=\{sheet_idx}|n=\{ops.length()}")
   for item in ops {
@@ -91,9 +92,12 @@ fn apply_batch_detailed(
       cur_state, single_op, permissions, allow_derived_edit, metrics,
     )
     cur_state = detail.next_state
-    if detail.is_new_cell {
-      nodes_delta += 1
-    }
+    nodes_delta += detail.nodes_delta
+    bytes_delta = checked_add_i32_budget(
+      bytes_delta,
+      detail.bytes_delta,
+      DEFAULT_MAX_BYTES,
+    )
     let step_digest = encode_edit_delta_digest(
       detail.sheet_index,
       detail.coord,
@@ -109,7 +113,8 @@ fn apply_batch_detailed(
     prev_style: None,
     prev_record: None,
     deleted_cells: ReadOnlyArray::from_array([]),
-    is_new_cell: false,
+    nodes_delta,
+    bytes_delta,
   }
   (detail, digest.to_string(), nodes_delta)
 }
@@ -479,9 +484,15 @@ pub fn WorkbookSession::apply_candidate_cell_edit(
     permissions~,
     budget=active_budget,
     cancel=active_cancel,
-    (prev_state, _next_content_rev, _usage, _tok) => {
+    (prev_state, _next_content_rev, usage, _tok) => {
+      usage.check_ops(1)
       let detail = apply_cell_edit_detailed(
-        prev_state, cell_op, permissions, allow_derived_edit, metrics,
+        prev_state,
+        cell_op,
+        permissions,
+        allow_derived_edit,
+        metrics,
+        budget_usage=Some(usage),
       )
       let digest = encode_edit_delta_digest(
         detail.sheet_index,
@@ -489,8 +500,6 @@ pub fn WorkbookSession::apply_candidate_cell_edit(
         cell_op,
         detail.prev_style,
       )
-      let nodes_delta = if detail.is_new_cell { 1 } else { 0 }
-      let bytes_delta = op_bytes_delta(cell_op, active_budget.max_bytes())
       let change = WorkbookChange::{
         op: cell_op,
         sheet_index: detail.sheet_index,
@@ -503,8 +512,8 @@ pub fn WorkbookSession::apply_candidate_cell_edit(
         semantic_delta_digest=digest,
         mutates_content=true,
         ops_used=1,
-        nodes_delta~,
-        bytes_delta~,
+        nodes_delta=detail.nodes_delta,
+        bytes_delta=detail.bytes_delta,
         resources_delta=0,
       )
     },
@@ -552,15 +561,18 @@ pub fn WorkbookSession::apply_atomic_batch(
     permissions~,
     budget=active_budget,
     cancel=active_cancel,
-    (prev_state, _next_content_rev, _usage, _tok) => {
-      let (detail, digest, nodes_delta) = apply_batch_detailed(
-        prev_state, sheet_name, ops, permissions, allow_derived_edit, metrics,
-      )
+    (prev_state, _next_content_rev, usage, _tok) => {
+      usage.check_ops(ops.length())
       let bytes_delta = batch_bytes_delta(
         sheet_name,
         ops,
         active_budget.max_bytes(),
       )
+      usage.check_bytes(bytes_delta)
+      let (detail, digest, nodes_delta) = apply_batch_detailed(
+        prev_state, sheet_name, ops, permissions, allow_derived_edit, metrics,
+      )
+      usage.check_nodes(nodes_delta)
       let change = WorkbookChange::{
         op: CellEditOp::Batch(sheet_name~, ops~),
         sheet_index: detail.sheet_index,

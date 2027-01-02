@@ -386,6 +386,30 @@ function renderTypeScript(schema: SdkSchema): string {
   lines.push("  readonly images?: readonly SceneImageSlot[];");
   lines.push("}");
   lines.push("");
+  lines.push("export interface SelectionRect {");
+  lines.push("  readonly x: number;");
+  lines.push("  readonly y: number;");
+  lines.push("  readonly w: number;");
+  lines.push("  readonly h: number;");
+  lines.push("}");
+  lines.push("");
+  lines.push("export interface SelectionGeometryResponse {");
+  lines.push("  readonly caretRect: SelectionRect;");
+  lines.push("  readonly highlightRects: readonly SelectionRect[];");
+  lines.push("  readonly pageIndex?: number;");
+  lines.push("  readonly paragraphId?: string;");
+  lines.push("  readonly sheetName?: string;");
+  lines.push("  readonly coord?: string;");
+  lines.push("  readonly cellRect?: SelectionRect;");
+  lines.push("  readonly slideIndex?: number;");
+  lines.push("  readonly slideId?: string;");
+  lines.push("  readonly shapeId?: number;");
+  lines.push("  readonly shapeRect?: SelectionRect;");
+  lines.push("  readonly pageId?: string;");
+  lines.push("  readonly rotation?: number;");
+  lines.push("  readonly pageRect?: SelectionRect;");
+  lines.push("}");
+  lines.push("");
 
   return lines.join("\n");
 }

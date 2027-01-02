@@ -240,6 +240,7 @@ fn XlsxSession::calc_set_value(
   coord : @store.CellCoord,
   value : @store.CellValue,
   permissions : @base.PermissionSet,
+  budget : @base.Budget?,
   cancel : @base.CancellationToken?,
 ) -> Unit raise @base.CoreError {
   if cancel is Some(tok) {
@@ -265,6 +266,7 @@ fn XlsxSession::calc_set_value(
           coord,
           n,
           permissions~,
+          budget?,
           cancel?,
           allow_derived_edit=true,
         ),
@@ -279,6 +281,7 @@ fn XlsxSession::calc_set_value(
           coord,
           s,
           permissions~,
+          budget?,
           cancel?,
           allow_derived_edit=true,
         ),
@@ -293,6 +296,7 @@ fn XlsxSession::calc_set_value(
           coord,
           b,
           permissions~,
+          budget?,
           cancel?,
           allow_derived_edit=true,
         ),
@@ -306,6 +310,7 @@ fn XlsxSession::calc_set_value(
           sname,
           coord,
           permissions~,
+          budget?,
           cancel?,
           allow_derived_edit=true,
         ),
@@ -327,6 +332,7 @@ pub fn XlsxSession::set_cell_formula(
   a1_ref : String,
   formula_expr : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   let engine = self.require_calc_engine()
@@ -344,6 +350,7 @@ pub fn XlsxSession::set_cell_formula(
     @base.Permission::EditContent,
     detail="workbook cell edit requires EditContent permission",
   )
+  let eff_budget = self.effective_budget(budget)
   self.prepare_for_edit(sheet_name)
   let (_, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -353,7 +360,14 @@ pub fn XlsxSession::set_cell_formula(
     Some(coord),
   )
   ignore(
-    self.session.set_cell_formula(sname, coord, norm, permissions~, cancel?),
+    self.session.set_cell_formula(
+      sname,
+      coord,
+      norm,
+      permissions~,
+      budget?=eff_budget,
+      cancel?,
+    ),
   )
   engine.prune_undo_from(self.session.undo_depth())
   engine.sync_set_formula(sname, coord, norm)

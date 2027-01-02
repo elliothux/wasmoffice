@@ -5,6 +5,15 @@
 /// Zero spreadsheet, layout, font, view, storage, filesystem, or recovery dependencies.
 
 ///|
+/// Per-transaction layout invalidation classification exposed by `DocxSession`.
+#derive(Debug, Eq)
+pub(all) enum LayoutChangeKind {
+  None
+  PlainParagraphText(ReadOnlyArray[@base.NodeId])
+  FullResync
+}
+
+///|
 /// Opaque single-writer DOCX session.
 struct DocxSession {
   container : @docx_codec.DocxContainer
@@ -133,6 +142,33 @@ pub fn DocxSession::main_part(self : DocxSession) -> String {
 /// Return whether this session has been closed.
 pub fn DocxSession::is_closed(self : DocxSession) -> Bool {
   self.closed
+}
+
+///|
+/// Return paragraph `NodeId` values modified by the most recent commit, undo, or redo.
+pub fn DocxSession::last_changed_paragraph_ids(
+  self : DocxSession,
+) -> ReadOnlyArray[@base.NodeId] {
+  if self.closed {
+    ReadOnlyArray::from_array([])
+  } else {
+    self.editor.last_changed_paragraph_ids()
+  }
+}
+
+///|
+/// Return the per-transaction layout change classification for the most recent
+/// commit, undo, or redo (`None`, `PlainParagraphText(ids)`, or `FullResync`).
+pub fn DocxSession::last_layout_change(self : DocxSession) -> LayoutChangeKind {
+  if self.closed {
+    None
+  } else {
+    match self.editor.last_layout_change() {
+      @edit.None => None
+      @edit.PlainParagraphText(ids) => PlainParagraphText(ids)
+      @edit.FullResync => FullResync
+    }
+  }
 }
 
 ///|

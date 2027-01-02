@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/wire/common"
 
 import {
@@ -50,6 +50,8 @@ pub const CMD_DOCX_REJECT_REVISION : String = "reject_revision"
 pub const CMD_DOCX_REPLACE_CROSS_PARAGRAPH_TEXT : String = "replace_cross_paragraph_text"
 
 pub const CMD_DOCX_REPLACE_PARAGRAPH_TEXT : String = "replace_paragraph_text"
+
+pub const CMD_DOCX_REPLACE_TEXT : String = "replace_text"
 
 pub const CMD_DOCX_REVISIONS : String = "revisions"
 
@@ -128,6 +130,8 @@ pub const CMD_PDF_ADD_ANNOTATION : String = "add_annotation"
 pub const CMD_PDF_ANNOTATIONS : String = "annotations"
 
 pub const CMD_PDF_APPLY_REDACTIONS : String = "apply_redactions"
+
+pub const CMD_PDF_CANCEL_PENDING_REDACTION : String = "cancel_pending_redaction"
 
 pub const CMD_PDF_CANCEL_SAVE : String = "cancel_save"
 
@@ -215,7 +219,11 @@ pub const CMD_PPTX_SLIDE_SHAPES : String = "slide_shapes"
 
 pub const CMD_PPTX_UNDO : String = "undo"
 
+pub const CMD_VIEW_DOCX_CANCEL_SAVE : String = "cancel_save"
+
 pub const CMD_VIEW_DOCX_CLOSE : String = "close"
+
+pub const CMD_VIEW_DOCX_CONFIRM_SAVE : String = "confirm_save"
 
 pub const CMD_VIEW_DOCX_HIT_TEST : String = "hit_test"
 
@@ -231,9 +239,19 @@ pub const CMD_VIEW_DOCX_REPLACE_TEXT : String = "replace_text"
 
 pub const CMD_VIEW_DOCX_RESET : String = "reset"
 
+pub const CMD_VIEW_DOCX_SAVE : String = "save"
+
+pub const CMD_VIEW_DOCX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_VIEW_DOCX_SELECTION_GEOMETRY : String = "selection_geometry"
+
 pub const CMD_VIEW_DOCX_UNDO : String = "undo"
 
+pub const CMD_VIEW_PDF_CANCEL_SAVE : String = "cancel_save"
+
 pub const CMD_VIEW_PDF_CLOSE : String = "close"
+
+pub const CMD_VIEW_PDF_CONFIRM_SAVE : String = "confirm_save"
 
 pub const CMD_VIEW_PDF_HIT_TEST : String = "hit_test"
 
@@ -249,9 +267,19 @@ pub const CMD_VIEW_PDF_ROTATE_PAGE : String = "rotate_page"
 
 pub const CMD_VIEW_PDF_ROTATE_PAGE_BY : String = "rotate_page_by"
 
+pub const CMD_VIEW_PDF_SAVE : String = "save"
+
+pub const CMD_VIEW_PDF_SAVE_STATUS : String = "save_status"
+
+pub const CMD_VIEW_PDF_SELECTION_GEOMETRY : String = "selection_geometry"
+
 pub const CMD_VIEW_PDF_UNDO : String = "undo"
 
+pub const CMD_VIEW_PPTX_CANCEL_SAVE : String = "cancel_save"
+
 pub const CMD_VIEW_PPTX_CLOSE : String = "close"
+
+pub const CMD_VIEW_PPTX_CONFIRM_SAVE : String = "confirm_save"
 
 pub const CMD_VIEW_PPTX_HIT_TEST : String = "hit_test"
 
@@ -263,11 +291,21 @@ pub const CMD_VIEW_PPTX_REDO : String = "redo"
 
 pub const CMD_VIEW_PPTX_RESET : String = "reset"
 
+pub const CMD_VIEW_PPTX_SAVE : String = "save"
+
+pub const CMD_VIEW_PPTX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_VIEW_PPTX_SELECTION_GEOMETRY : String = "selection_geometry"
+
 pub const CMD_VIEW_PPTX_SET_SHAPE_TEXT : String = "set_shape_text"
 
 pub const CMD_VIEW_PPTX_UNDO : String = "undo"
 
+pub const CMD_VIEW_XLSX_CANCEL_SAVE : String = "cancel_save"
+
 pub const CMD_VIEW_XLSX_CLOSE : String = "close"
+
+pub const CMD_VIEW_XLSX_CONFIRM_SAVE : String = "confirm_save"
 
 pub const CMD_VIEW_XLSX_HIT_TEST : String = "hit_test"
 
@@ -278,6 +316,12 @@ pub const CMD_VIEW_XLSX_PROJECT : String = "project"
 pub const CMD_VIEW_XLSX_REDO : String = "redo"
 
 pub const CMD_VIEW_XLSX_RESET : String = "reset"
+
+pub const CMD_VIEW_XLSX_SAVE : String = "save"
+
+pub const CMD_VIEW_XLSX_SAVE_STATUS : String = "save_status"
+
+pub const CMD_VIEW_XLSX_SELECTION_GEOMETRY : String = "selection_geometry"
 
 pub const CMD_VIEW_XLSX_SET_CELL_FORMULA : String = "set_cell_formula"
 
@@ -371,6 +415,8 @@ pub fn core_error_json(@base.CoreError) -> String
 
 pub fn core_error_message(@base.CoreError) -> String
 
+pub fn effective_budget(@base.Budget?, Map[String, @json.Json], key? : String) -> Result[@base.Budget?, String]
+
 pub fn effective_perms(@base.PermissionSet, Map[String, @json.Json]) -> Result[@base.PermissionSet, String]
 
 pub fn err_json(ErrorCode, String, details? : @json.Json) -> String
@@ -434,6 +480,8 @@ pub fn require_uint32(Map[String, @json.Json], String) -> Result[UInt32, String]
 pub fn require_uint64(Map[String, @json.Json], String) -> Result[UInt64, String]
 
 pub fn require_uint64_array(Map[String, @json.Json], String) -> Result[Array[UInt64], String]
+
+pub fn response_is_ok(String) -> Bool
 
 pub fn save_status_json(Bool, @base.VersionId?, Int32, @base.VersionId) -> String
 

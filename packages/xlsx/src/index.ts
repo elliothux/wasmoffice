@@ -71,6 +71,7 @@ export interface OpenXlsxOptions {
 
 export interface XlsxEditOptions {
   readonly permissions?: readonly PermissionFlag[];
+  readonly budget?: BudgetInput;
   readonly signal?: AbortSignalLike;
 }
 
@@ -229,6 +230,9 @@ export class XlsxSession {
       };
       if (options?.permissions !== undefined) {
         payload["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) {
+        payload["budget"] = options.budget;
       }
       const result = parseMutationResult(
         unwrapEnvelope(

@@ -6,12 +6,12 @@ import {
   "wasmoffice/ffi-wasm/common",
   "wasmoffice/ffi-wasm/view/common" @vcommon,
   "wasmoffice/sdk/wire/common" @wire_common,
-  "wasmoffice/core/base",
+  "wasmoffice/sdk/wire/xlsx" @wire_xlsx,
+  "wasmoffice/sdk/xlsx" @sdk_xlsx,
   "wasmoffice/spreadsheet/store" @sp_store,
-  "wasmoffice/spreadsheet/edit" @sp_edit,
-  "wasmoffice/spreadsheet/formula" @sp_formula,
-  "wasmoffice/spreadsheet/xlsx" @spxlsx,
   "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
   "wasmoffice/view/xlsx" @vxlsx,
 }
 

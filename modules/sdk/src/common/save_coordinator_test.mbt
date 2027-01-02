@@ -913,3 +913,83 @@ test "clean document copy and non-confirmed receipts return RemainsClean" {
   assert_eq(coord.last_confirmed_version(), None)
   assert_eq(coord.pending_request_count(), 0)
 }
+
+///|
+test "P0-02 reset_for_replacement invalidates old receipts and preserves monotonic request_seq" {
+  let (doc_id, session) = open_test_session()
+  let v0 = session.snapshot()
+  let coord = @common.SaveCoordinator::new(
+    doc_id~,
+    source_id="src-pdf-replace",
+    source_version=42UL,
+    primary_target_id="main.pdf",
+    initial_version=v0.version_id(),
+    initial_content_revision=v0.content_revision(),
+    initial_state_identity=v0.state_identity(),
+  )
+  let cancel = @base.CancellationToken::new()
+  let v1 = edit_first_block(session, "before-redaction")
+  coord.on_document_changed(
+    version_id=v1.version_id(),
+    content_revision=v1.content_revision(),
+    state_identity=v1.state_identity(),
+  )
+  let req1 = coord.prepare_save(
+    target=@common.Primary("main.pdf"),
+    output_bytes=make_bytes("pre-redaction"),
+    current_source_version=42UL,
+    cancel~,
+  )
+  assert_eq(req1.request_seq(), 1UL)
+  assert_eq(coord.pending_request_count(), 1)
+  assert_true(coord.is_dirty())
+
+  // Simulate confirmed redaction replacement with a fresh DomainSession baseline.
+  let (_, fresh_session) = open_test_session()
+  let fresh_v0 = fresh_session.snapshot()
+  coord.reset_for_replacement(
+    source_version=43UL,
+    version_id=fresh_v0.version_id(),
+    content_revision=fresh_v0.content_revision(),
+    state_identity=fresh_v0.state_identity(),
+  )
+  assert_eq(coord.source_version(), 43UL)
+  assert_eq(coord.pending_request_count(), 0)
+  assert_false(coord.is_dirty())
+  assert_eq(coord.last_confirmed_version(), None)
+
+  // Post-replacement edit + save MUST get request_seq == 2UL (never reused 1UL).
+  let fresh_v1 = edit_first_block(fresh_session, "after-redaction")
+  coord.on_document_changed(
+    version_id=fresh_v1.version_id(),
+    content_revision=fresh_v1.content_revision(),
+    state_identity=fresh_v1.state_identity(),
+  )
+  assert_true(coord.is_dirty())
+  let req2 = coord.prepare_save(
+    target=@common.Primary("main.pdf"),
+    output_bytes=make_bytes("post-redaction"),
+    current_source_version=43UL,
+    cancel~,
+  )
+  assert_eq(req2.request_seq(), 2UL)
+  assert_eq(coord.pending_request_count(), 1)
+
+  // Old receipt 1 MUST be Ignored and MUST NOT clear pending request 2 or dirty state.
+  let old_ack = coord.acknowledge_save(receipt_for(req1, @common.Confirmed))
+  assert_eq(
+    old_ack,
+    @common.Ignored(reason="unknown or already settled save request"),
+  )
+  assert_eq(coord.pending_request_count(), 1)
+  assert_true(coord.is_dirty())
+
+  // Confirming request 2 clears dirty state cleanly.
+  assert_eq(
+    coord.acknowledge_save(receipt_for(req2, @common.Confirmed)),
+    @common.DirtyCleared,
+  )
+  assert_eq(coord.pending_request_count(), 0)
+  assert_false(coord.is_dirty())
+  assert_eq(coord.highest_confirmed_seq(), 2UL)
+}

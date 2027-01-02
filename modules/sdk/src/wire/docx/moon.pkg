@@ -5,3 +5,8 @@ import {
   "wasmoffice/sdk/docx" @sdk_docx,
   "wasmoffice/sdk/wire/common",
 }
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/ooxml/archive",
+} for "wbtest"

@@ -277,6 +277,7 @@ pub fn SlideData::with_updates(
   shapes~ : ReadOnlyArray[ShapeModel],
   rels~ : ReadOnlyArray[SlideRelEntry] = self.rels,
   media_targets~ : ReadOnlyArray[String] = self.media_targets,
+  non_pic_rel_ids~ : ReadOnlyArray[String] = self.non_pic_rel_ids,
 ) -> SlideData {
   {
     slide_id: self.slide_id,
@@ -284,7 +285,7 @@ pub fn SlideData::with_updates(
     shapes,
     rels,
     media_targets,
-    non_pic_rel_ids: self.non_pic_rel_ids,
+    non_pic_rel_ids,
     revision: self.revision + 1UL,
   }
 }
@@ -502,9 +503,12 @@ struct PresentationState {
   slide_height_emu : Int64
   content_rev : @base.ContentRevision
   theme_rev : UInt64
+  slide_id_by_part : @immut_hashmap.HashMap[String, @base.NodeId]
   loaded_slide_ids : @immut_hashmap.HashMap[@base.NodeId, Bool]
   dirty_slide_ids : @immut_hashmap.HashMap[@base.NodeId, Bool]
+  rels_dirty_slide_ids : @immut_hashmap.HashMap[@base.NodeId, Bool]
   pending_part_overrides : @immut_hashmap.HashMap[String, (String, Bytes)]
+  pending_rels_overrides : @immut_hashmap.HashMap[String, (String, Bytes)]
   pending_part_content_types : @immut_hashmap.HashMap[String, (String, String)]
   pending_deleted_parts : @immut_hashmap.HashMap[String, Bool]
   pending_deleted_media : @immut_hashmap.HashMap[String, Bool]
@@ -532,6 +536,7 @@ pub fn PresentationState::new(
   let entries : Array[@sequence.SeqEntry[SlideSlot]] = Array(
     capacity=slides.length(),
   )
+  let mut slide_id_by_part = @immut_hashmap.HashMap::empty()
   let mut loaded_slide_ids = @immut_hashmap.HashMap::empty()
   let mut dirty_slide_ids = @immut_hashmap.HashMap::empty()
   for slot in slides {
@@ -540,6 +545,10 @@ pub fn PresentationState::new(
       raise @base.InvalidTarget(reason="duplicate slide NodeId: \{key}")
     }
     seen[key] = true
+    slide_id_by_part = slide_id_by_part.insert(
+      normalize_part_key_lower(slot.part_path),
+      slot.slide_id,
+    )
     if slot.loaded is Some(_) {
       loaded_slide_ids = loaded_slide_ids.insert(slot.slide_id, true)
     }
@@ -561,9 +570,12 @@ pub fn PresentationState::new(
     slide_height_emu,
     content_rev,
     theme_rev,
+    slide_id_by_part,
     loaded_slide_ids,
     dirty_slide_ids,
+    rels_dirty_slide_ids: @immut_hashmap.HashMap::empty(),
     pending_part_overrides: @immut_hashmap.HashMap::empty(),
+    pending_rels_overrides: @immut_hashmap.HashMap::empty(),
     pending_part_content_types: @immut_hashmap.HashMap::empty(),
     pending_deleted_parts: @immut_hashmap.HashMap::empty(),
     pending_deleted_media: @immut_hashmap.HashMap::empty(),
@@ -752,7 +764,7 @@ pub fn PresentationState::pending_part_override(
   self : PresentationState,
   part_path : String,
 ) -> Bytes? {
-  match self.pending_part_overrides.get(part_path.to_lower()) {
+  match self.pending_part_overrides.get(normalize_part_key_lower(part_path)) {
     Some((_, bytes)) => Some(bytes)
     None => None
   }
@@ -779,7 +791,7 @@ pub fn PresentationState::is_media_deleted(
   self : PresentationState,
   part_path : String,
 ) -> Bool {
-  self.pending_deleted_media.contains(part_path.to_lower())
+  self.pending_deleted_media.contains(normalize_part_key_lower(part_path))
 }
 
 ///|
@@ -824,12 +836,22 @@ pub fn PresentationState::replace_slide_slot(
     (true, false) => self.dirty_slide_ids.remove(updated.slide_id)
     _ => self.dirty_slide_ids
   }
+  let next_rels_dirty = match (existing.payload.loaded, updated.loaded) {
+    (Some(old_d), Some(new_d)) =>
+      if old_d.rels != new_d.rels {
+        self.rels_dirty_slide_ids.insert(updated.slide_id, true)
+      } else {
+        self.rels_dirty_slide_ids
+      }
+    _ => self.rels_dirty_slide_ids
+  }
   {
     ..self,
     slides: next_slides,
     content_rev,
     loaded_slide_ids: next_loaded,
     dirty_slide_ids: next_dirty,
+    rels_dirty_slide_ids: next_rels_dirty,
     last_changed_slide_ids,
   }
 }
@@ -885,44 +907,6 @@ pub fn PresentationState::with_theme(
     content_rev,
     theme_rev,
     last_changed_slide_ids: ReadOnlyArray::from_array([]),
-  }
-}
-
-///|
-/// Return a new `PresentationState` with a staged surgical part override (case-insensitive key,
-/// preserving canonical part path casing).
-pub fn PresentationState::with_part_override(
-  self : PresentationState,
-  part_path : String,
-  bytes : Bytes,
-) -> PresentationState {
-  let key = part_path.to_lower()
-  let canonical = match self.pending_part_overrides.get(key) {
-    Some((existing_path, _)) => existing_path
-    None => part_path
-  }
-  {
-    ..self,
-    pending_part_overrides: self.pending_part_overrides.insert(
-      key,
-      (canonical, bytes),
-    ),
-  }
-}
-
-///|
-/// Return a new `PresentationState` recording a media part for deletion on save.
-pub fn PresentationState::with_deleted_media(
-  self : PresentationState,
-  part_path : String,
-) -> PresentationState {
-  let key = part_path.to_lower()
-  if self.pending_deleted_media.contains(key) {
-    return self
-  }
-  {
-    ..self,
-    pending_deleted_media: self.pending_deleted_media.insert(key, true),
   }
 }
 

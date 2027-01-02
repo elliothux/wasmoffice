@@ -49,10 +49,13 @@ pub(all) struct VectorPdfOptions {
   font_licenses : ReadOnlyArray[@print.OutputFontLicense]
   require_explicit_font_license : Bool
   embed_font_requested : Bool
+  lossy_fallback : Bool
 }
 
 ///|
-/// Default vector PDF export options with FlateDecode stream compression enabled.
+/// Default vector PDF export options with FlateDecode stream compression enabled,
+/// TrueType font embedding enabled when SFNT font programs are supplied, and
+/// strict fail-closed Unicode font coverage (`lossy_fallback = false`).
 pub fn VectorPdfOptions::default() -> VectorPdfOptions {
   {
     title: None,
@@ -60,7 +63,8 @@ pub fn VectorPdfOptions::default() -> VectorPdfOptions {
     compress_streams: true,
     font_licenses: [],
     require_explicit_font_license: false,
-    embed_font_requested: false,
+    embed_font_requested: true,
+    lossy_fallback: false,
   }
 }
 
@@ -76,6 +80,8 @@ pub(all) struct VectorPdfMetrics {
   ext_gstate_count : Int32
   shading_count : Int32
   full_page_raster_fallbacks : Int32
+  substituted_glyph_count : Int32
+  missing_codepoints : ReadOnlyArray[Int32]
 }
 
 ///|

@@ -483,9 +483,16 @@ fn apply_presentation_change(
       )
     MoveSlide(slide_id~, to_index~) =>
       apply_move_slide(state, slide_id, to_index, next_content_rev)
-    DeleteSlide(slide_id~, deleted_parts~, media_external_refs~) =>
+    DeleteSlide(
+      slide_id~,
+      deleted_parts~,
+      media_external_refs~,
+      part_overrides~,
+      removed_slide_rels~,
+    ) =>
       apply_delete_slide(
-        state, slide_id, deleted_parts, media_external_refs, next_content_rev,
+        state, slide_id, deleted_parts, media_external_refs, part_overrides, removed_slide_rels,
+        next_content_rev, budget,
       )
     SetShapeBounds(slide_id~, shape_id~, x_emu~, y_emu~, cx_emu~, cy_emu~) =>
       apply_set_shape_bounds(
@@ -604,12 +611,31 @@ fn compute_change_op_digest(change : PresentationChange) -> UInt64 {
       h.write_u64(slide_id.value())
       h.write_int(to_index)
     }
-    DeleteSlide(slide_id~, deleted_parts~, media_external_refs~) => {
+    DeleteSlide(
+      slide_id~,
+      deleted_parts~,
+      media_external_refs~,
+      part_overrides~,
+      removed_slide_rels~,
+    ) => {
       h.write_int(9)
       h.write_u64(slide_id.value())
       h.write_int(deleted_parts.length())
       for p in deleted_parts {
         h.write_string(p)
+      }
+      h.write_int(part_overrides.length())
+      for pair in part_overrides {
+        h.write_string(pair.0)
+        h.write_bytes(pair.1)
+      }
+      h.write_int(removed_slide_rels.length())
+      for entry in removed_slide_rels {
+        h.write_u64(entry.0.value())
+        h.write_int(entry.1.length())
+        for rid in entry.1 {
+          h.write_string(rid)
+        }
       }
       h.write_int(media_external_refs.length())
       for e in media_external_refs {

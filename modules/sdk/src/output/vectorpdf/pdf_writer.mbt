@@ -25,6 +25,7 @@ priv struct EmbeddedFontSlot {
 priv struct PdfDocBuilder {
   compress_streams : Bool
   embed_fonts : Bool
+  lossy_fallback : Bool
   font_programs : Map[UInt64, SfntEmbedFont]
   bodies : Array[Bytes]
   ext_gstate_cache : Map[String, String]
@@ -41,6 +42,9 @@ priv struct PdfDocBuilder {
   mut ext_gstate_count : Int32
   mut image_xobjects : Int32
   mut shading_count : Int32
+  mut substituted_glyph_count : Int32
+  missing_codepoints : Array[Int32]
+  missing_codepoint_set : Map[Int32, Bool]
 }
 
 ///|
@@ -158,12 +162,14 @@ fn fmt_rgb(c : @scene.Rgba8) -> String {
 fn PdfDocBuilder::new(
   compress_streams : Bool,
   embed_fonts : Bool,
+  lossy_fallback : Bool,
   font_programs : Map[UInt64, SfntEmbedFont],
 ) -> PdfDocBuilder {
   // Reserve object 1 (Catalog) and object 2 (Pages).
   {
     compress_streams,
     embed_fonts,
+    lossy_fallback,
     font_programs,
     bodies: [b"", b""],
     ext_gstate_cache: Map([]),
@@ -180,6 +186,78 @@ fn PdfDocBuilder::new(
     ext_gstate_count: 0,
     image_xobjects: 0,
     shading_count: 0,
+    substituted_glyph_count: 0,
+    missing_codepoints: [],
+    missing_codepoint_set: Map([]),
+  }
+}
+
+///|
+fn format_codepoint_hex(cp : Int32) -> String {
+  let sb = StringBuilder()
+  sb.write_string("U+")
+  if cp > 0xFFFF {
+    let top = (cp >> 16) & 0xFF
+    if top > 0x0F {
+      push_hex_digit(sb, (top >> 4) & 0x0F)
+    }
+    push_hex_digit(sb, top & 0x0F)
+  }
+  push_hex_u8(sb, (cp >> 8) & 0xFF)
+  push_hex_u8(sb, cp & 0xFF)
+  sb.to_string()
+}
+
+///|
+fn PdfDocBuilder::record_missing_glyph(
+  self : PdfDocBuilder,
+  cp : Int32?,
+) -> Unit {
+  self.substituted_glyph_count += 1
+  match cp {
+    Some(code) if code > 0 =>
+      if !self.missing_codepoint_set.contains(code) {
+        self.missing_codepoint_set[code] = true
+        self.missing_codepoints.push(code)
+      }
+    _ => ()
+  }
+}
+
+///|
+fn PdfDocBuilder::fail_if_strict_missing(
+  self : PdfDocBuilder,
+) -> Unit raise @base.CoreError {
+  if !self.lossy_fallback && self.substituted_glyph_count > 0 {
+    let sb = StringBuilder()
+    sb.write_string("missing_font_coverage_for_unicode: ")
+    if self.missing_codepoints.is_empty() {
+      sb.write_string(
+        "\{self.substituted_glyph_count} unmapped/.notdef glyph(s) cannot be represented by the active font",
+      )
+    } else {
+      let limit = if self.missing_codepoints.length() < 8 {
+        self.missing_codepoints.length()
+      } else {
+        8
+      }
+      sb.write_string("missing glyphs for ")
+      for i in 0..<limit {
+        if i > 0 {
+          sb.write_string(", ")
+        }
+        sb.write_string(format_codepoint_hex(self.missing_codepoints[i]))
+      }
+      if self.missing_codepoints.length() > limit {
+        sb.write_string(
+          ", ... (+\{self.missing_codepoints.length() - limit} more)",
+        )
+      }
+    }
+    sb.write_string(
+      "; supply a covering SFNT font (with embedFontRequested: true) or pass lossyFallback: true",
+    )
+    raise @base.UnsupportedConstruct(reason=sb.to_string())
   }
 }
 
@@ -344,12 +422,58 @@ fn PdfDocBuilder::get_or_create_image_xobject(
 }
 
 ///|
+fn winansi_byte(cp : Int32) -> Int32? {
+  if (cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF) {
+    return Some(cp)
+  }
+  match cp {
+    0x20AC => Some(0x80)
+    0x201A => Some(0x82)
+    0x0192 => Some(0x83)
+    0x201E => Some(0x84)
+    0x2026 => Some(0x85)
+    0x2020 => Some(0x86)
+    0x2021 => Some(0x87)
+    0x02C6 => Some(0x88)
+    0x2030 => Some(0x89)
+    0x0160 => Some(0x8A)
+    0x2039 => Some(0x8B)
+    0x0152 => Some(0x8C)
+    0x017D => Some(0x8E)
+    0x2018 => Some(0x91)
+    0x2019 => Some(0x92)
+    0x201C => Some(0x93)
+    0x201D => Some(0x94)
+    0x2022 => Some(0x95)
+    0x2013 => Some(0x96)
+    0x2014 => Some(0x97)
+    0x02DC => Some(0x98)
+    0x2122 => Some(0x99)
+    0x0161 => Some(0x9A)
+    0x203A => Some(0x9B)
+    0x0153 => Some(0x9C)
+    0x017E => Some(0x9E)
+    0x0178 => Some(0x9F)
+    _ => None
+  }
+}
+
+///|
 fn custom_code_slot(idx : Int32) -> Int32? {
-  // Prefer 0x80..=0x9F (32 slots), then 0x01..=0x1F (31 slots).
-  if idx < 32 {
-    Some(0x80 + idx)
-  } else if idx < 63 {
-    Some(0x01 + (idx - 32))
+  // Use only byte slots unassigned in WinAnsiEncoding: 0x01..=0x1F (31 slots)
+  // plus the 5 unassigned CP1252 slots 0x81, 0x8D, 0x8F, 0x90, 0x9D.
+  if idx < 31 {
+    Some(0x01 + idx)
+  } else if idx == 31 {
+    Some(0x81)
+  } else if idx == 32 {
+    Some(0x8D)
+  } else if idx == 33 {
+    Some(0x8F)
+  } else if idx == 34 {
+    Some(0x90)
+  } else if idx == 35 {
+    Some(0x9D)
   } else {
     None
   }
@@ -406,23 +530,22 @@ fn PdfDocBuilder::encode_char(
   let cp = ch.to_int()
   let last_idx = slot_indices[slot_indices.length() - 1]
   let mut slot = self.font_slots[last_idx]
-  let assigned_code = if (cp >= 0x20 && cp <= 0x7E) ||
-    (cp >= 0xA0 && cp <= 0xFF) {
-    cp
-  } else {
-    match custom_code_slot(slot.next_custom_idx) {
-      Some(c) => {
-        slot.next_custom_idx += 1
-        c
+  let assigned_code = match winansi_byte(cp) {
+    Some(b) => b
+    None =>
+      match custom_code_slot(slot.next_custom_idx) {
+        Some(c) => {
+          slot.next_custom_idx += 1
+          c
+        }
+        None => {
+          let fresh_idx = self.new_font_slot(base_font, key)
+          slot = self.font_slots[fresh_idx]
+          let c = custom_code_slot(slot.next_custom_idx).unwrap_or(0x01)
+          slot.next_custom_idx += 1
+          c
+        }
       }
-      None => {
-        let fresh_idx = self.new_font_slot(base_font, key)
-        slot = self.font_slots[fresh_idx]
-        let c = custom_code_slot(slot.next_custom_idx).unwrap_or(0x80)
-        slot.next_custom_idx += 1
-        c
-      }
-    }
   }
   slot.char_to_code[ch] = assigned_code
   slot.used_codes.push((assigned_code, ch))
@@ -660,20 +783,30 @@ fn PdfDocBuilder::finalize_fonts(self : PdfDocBuilder) -> Unit {
 
 ///|
 fn format_pdf_string_literal(s : String) -> String {
+  let mut ascii_only = true
+  for ch in s {
+    let cp = ch.to_int()
+    if cp < 0x20 || cp > 0x7E {
+      ascii_only = false
+      break
+    }
+  }
+  if !ascii_only {
+    // ISO 32000-1 §7.9.2.2: UTF-16BE text string with BOM <FEFF...>.
+    return "<FEFF\{string_to_utf16be_hex(s)}>"
+  }
   let sb = StringBuilder()
   sb.write_char('(')
-  for i in 0..<s.length() {
-    let code = s[i].to_int()
+  for ch in s {
+    let code = ch.to_int()
     if code == 0x28 {
       sb.write_string("\\(")
     } else if code == 0x29 {
       sb.write_string("\\)")
     } else if code == 0x5C {
       sb.write_string("\\\\")
-    } else if code >= 0x20 && code <= 0x7E {
-      sb.write_char(code.unsafe_to_char())
     } else {
-      sb.write_char('?')
+      sb.write_char(ch)
     }
   }
   sb.write_char(')')

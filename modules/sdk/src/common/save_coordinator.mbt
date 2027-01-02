@@ -36,9 +36,9 @@ priv struct PendingSave {
 struct SaveCoordinator {
   doc_id : @base.DocumentId
   source_id : String
-  source_version : UInt64
+  mut source_version : UInt64
   primary_target_id : String
-  initial_content_revision : @base.ContentRevision
+  mut initial_content_revision : @base.ContentRevision
   max_pending_requests : Int32
   mut current_version : @base.VersionId
   mut current_content_revision : @base.ContentRevision
@@ -247,6 +247,39 @@ pub fn SaveCoordinator::on_document_changed(
   self.current_version = version_id
   self.current_content_revision = content_revision
   self.current_state_identity = state_identity
+}
+
+///|
+/// Reset coordinator state after an irreversible document replacement
+/// (such as confirmed physical redaction).
+///
+/// Clears all pre-replacement pending save requests, updates the bound
+/// `source_version` and clean baseline snapshot, and resets
+/// `last_confirmed_*` to `None` so `is_dirty()` starts clean.
+///
+/// NEVER resets `next_request_seq` (or `highest_confirmed_seq`), preserving
+/// the monotonic request-sequence high-water mark across the session lifetime
+/// so pre-replacement receipts can never collide with or settle post-replacement
+/// save requests. Ignored once the coordinator is closed.
+pub fn SaveCoordinator::reset_for_replacement(
+  self : SaveCoordinator,
+  source_version~ : UInt64,
+  version_id~ : @base.VersionId,
+  content_revision~ : @base.ContentRevision,
+  state_identity~ : @transaction.StateIdentity,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  self.pending_requests.clear()
+  self.source_version = source_version
+  self.initial_content_revision = content_revision
+  self.current_version = version_id
+  self.current_content_revision = content_revision
+  self.current_state_identity = state_identity
+  self.last_confirmed_version = None
+  self.last_confirmed_content_revision = None
+  self.last_confirmed_state_identity = None
 }
 
 ///|

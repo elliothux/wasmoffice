@@ -219,6 +219,7 @@ fn SheetState::with_structural_state(
     cache_index: self.cache_index,
     locally_loaded: true,
     edited_cells: self.edited_cells,
+    edited_cell_count: self.edited_cell_count,
     formula_overrides: self.formula_overrides,
     dirty_coords: self.dirty_coords,
     dirty: true,
@@ -269,6 +270,117 @@ pub fn SheetState::structural_grid_opt(self : SheetState) -> SheetGrid? {
 ///|
 fn is_non_empty_live_record(rec : CellRecord) -> Bool {
   !(rec.value is Empty) || rec.formula is Some(_) || rec.style_index is Some(_)
+}
+
+///|
+/// Return an O(1) upper bound on the number of stored cells on this worksheet
+/// when backed by HAMT overlays, or `None` when backed by a materialized `SheetGrid`.
+pub fn SheetState::populated_cell_upper_bound(self : SheetState) -> Int64? {
+  match self.structural_grid {
+    Some(_) => None
+    None => {
+      let base_len = match self.baseline() {
+        Some(b) => b.cell_count.to_int64()
+        None => 0L
+      }
+      Some(base_len + self.edited_cell_count.to_int64())
+    }
+  }
+}
+
+///|
+/// Iterate every stored cell inside `(r1, c1)..=(r2, c2)` sparsely without
+/// scanning empty cells.
+pub fn SheetState::for_each_range(
+  self : SheetState,
+  r1 : Int32,
+  c1 : Int32,
+  r2 : Int32,
+  c2 : Int32,
+  f : (CellCoord, CellRecord) -> Unit,
+) -> Unit {
+  if r1 > r2 || c1 > c2 || r2 < 1 || c2 < 1 || r1 > MAX_ROW || c1 > MAX_COL {
+    return
+  }
+  let row_lo = r1.max(1)
+  let row_hi = r2.min(MAX_ROW)
+  let col_lo = c1.max(1)
+  let col_hi = c2.min(MAX_COL)
+  match self.structural_grid {
+    Some(g) =>
+      LiveSpanCursor::for_each_range(g.grid, row_lo, col_lo, row_hi, col_hi, cell => {
+        f(cell.record.coord, cell.record)
+      })
+    None => {
+      let total_populated = match self.populated_cell_upper_bound() {
+        Some(n) => n
+        None => 0L
+      }
+      if total_populated == 0L {
+        return
+      }
+      if row_lo == row_hi && col_lo == col_hi {
+        let coord = CellCoord::{ row: row_lo, col: col_lo, }
+        if self.cell(coord) is Some(rec) {
+          f(coord, rec)
+        }
+        return
+      }
+      let area = (row_hi.to_int64() - row_lo.to_int64() + 1L) *
+        (col_hi.to_int64() - col_lo.to_int64() + 1L)
+      // Constant-bounded point probe when the rectangle is small (<= 1024 cells)
+      // and strictly smaller than the sheet's stored cell count.
+      if area <= 1024L && area < total_populated {
+        for r in row_lo..<=row_hi {
+          for c in col_lo..<=col_hi {
+            let coord = CellCoord::{ row: r, col: c, }
+            if self.cell(coord) is Some(rec) {
+              f(coord, rec)
+            }
+          }
+        }
+        return
+      }
+      match self.baseline() {
+        Some(base) if base.cell_count > 256 => {
+          base.for_each_range_indexed(row_lo, col_lo, row_hi, col_hi, (
+            coord,
+            rec,
+          ) => if !self.edited_cells.contains(coord) { f(coord, rec) })
+          if !self.edited_cells.is_empty() {
+            if area < self.edited_cell_count.to_int64() && area <= 4096L {
+              for r in row_lo..<=row_hi {
+                for c in col_lo..<=col_hi {
+                  let coord = CellCoord::{ row: r, col: c, }
+                  if self.edited_cells.get(coord) is Some(rec) {
+                    f(coord, rec)
+                  }
+                }
+              }
+            } else {
+              self.edited_cells.each((coord, rec) => {
+                if coord.row >= row_lo &&
+                  coord.row <= row_hi &&
+                  coord.col >= col_lo &&
+                  coord.col <= col_hi {
+                  f(coord, rec)
+                }
+              })
+            }
+          }
+        }
+        _ =>
+          self.each_cell((coord, rec) => {
+            if coord.row >= row_lo &&
+              coord.row <= row_hi &&
+              coord.col >= col_lo &&
+              coord.col <= col_hi {
+              f(coord, rec)
+            }
+          })
+      }
+    }
+  }
 }
 
 ///|
@@ -385,18 +497,7 @@ pub fn SheetState::collect_rows(
   }
   let end_r = if count > MAX_ROW - at + 1 { MAX_ROW } else { at + count - 1 }
   let out : Array[CellRecord] = []
-  match self.structural_grid {
-    Some(g) =>
-      LiveSpanCursor::for_each_range(g.grid, at, 1, end_r, MAX_COL, cell => {
-        out.push(cell.record)
-      })
-    None =>
-      self.each_cell((coord, rec) => {
-        if coord.row >= at && coord.row <= end_r {
-          out.push(rec)
-        }
-      })
-  }
+  self.for_each_range(at, 1, end_r, MAX_COL, (_, rec) => out.push(rec))
   out.sort_by((a, b) => Compare::compare(a.coord, b.coord))
   ReadOnlyArray::from_array(out)
 }
@@ -413,18 +514,7 @@ pub fn SheetState::collect_cols(
   }
   let end_c = if count > MAX_COL - at + 1 { MAX_COL } else { at + count - 1 }
   let out : Array[CellRecord] = []
-  match self.structural_grid {
-    Some(g) =>
-      LiveSpanCursor::for_each_range(g.grid, 1, at, MAX_ROW, end_c, cell => {
-        out.push(cell.record)
-      })
-    None =>
-      self.each_cell((coord, rec) => {
-        if coord.col >= at && coord.col <= end_c {
-          out.push(rec)
-        }
-      })
-  }
+  self.for_each_range(1, at, MAX_ROW, end_c, (_, rec) => out.push(rec))
   out.sort_by((a, b) => Compare::compare(a.coord, b.coord))
   ReadOnlyArray::from_array(out)
 }

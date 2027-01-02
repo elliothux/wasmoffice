@@ -61,6 +61,8 @@ pub(all) enum PresentationChange {
     slide_id~ : @base.NodeId,
     deleted_parts~ : ReadOnlyArray[String],
     media_external_refs~ : ReadOnlyArray[(String, Int32)],
+    part_overrides~ : ReadOnlyArray[(String, Bytes)],
+    removed_slide_rels~ : ReadOnlyArray[(@base.NodeId, ReadOnlyArray[String])],
   )
   SetShapeBounds(
     slide_id~ : @base.NodeId,
@@ -179,6 +181,38 @@ pub fn PresentationSession::last_changed_slide_ids(
 }
 
 ///|
+fn slide_rels_path_for(part_path : String) -> String {
+  let stripped = if part_path.has_prefix("/") {
+    part_path[1:].to_owned()
+  } else {
+    part_path
+  }
+  if stripped.is_empty() {
+    return "_rels/.rels"
+  }
+  let segments = stripped.split("/").map(s => s.to_owned()).collect()
+  match segments.pop() {
+    None => "_rels/.rels"
+    Some(leaf) => {
+      segments.push("_rels")
+      segments.push(leaf + ".rels")
+      segments.join("/")
+    }
+  }
+}
+
+///|
+fn same_slide_source(
+  a : @model.PresentationState,
+  b : @model.PresentationState,
+  part_path : String,
+  rels_path : String,
+) -> Bool {
+  a.pending_part_override(part_path) == b.pending_part_override(part_path) &&
+  a.pending_part_override(rels_path) == b.pending_part_override(rels_path)
+}
+
+///|
 /// Lazily hydrate an unloaded slide across baseline, head, undo, and redo snapshots without
 /// changing `VersionId`, `ContentRevision`, or pushing an undo entry.
 pub fn PresentationSession::hydrate_slide(
@@ -188,15 +222,29 @@ pub fn PresentationSession::hydrate_slide(
   layout_part~ : String? = None,
   master_part~ : String? = None,
 ) -> Unit raise @base.CoreError {
-  let next_baseline = self.baseline_state.hydrate_slide_if_unloaded(
-    slide_id,
-    data,
-    layout_part~,
-    master_part~,
-  )
-  self.tx.map_all_states(s => {
-    s.hydrate_slide_if_unloaded(slide_id, data, layout_part~, master_part~)
-  })
+  let cur = self.tx.state()
+  guard cur.slide_by_id(slide_id) is Some(cur_slot) else {
+    raise @base.InvalidTarget(reason="slide not found: \{slide_id.value()}")
+  }
+  let cur_rels_path = slide_rels_path_for(cur_slot.part_path)
+  let hydrate_matching_state = (s : @model.PresentationState) => match
+    s.slide_by_id(slide_id) {
+    None => s
+    Some(hist_slot) =>
+      if hist_slot.part_path == cur_slot.part_path &&
+        same_slide_source(cur, s, cur_slot.part_path, cur_rels_path) {
+        s.hydrate_slide_if_unloaded(
+          slide_id,
+          data,
+          layout_part~,
+          master_part~,
+        )
+      } else {
+        s
+      }
+  }
+  let next_baseline = hydrate_matching_state(self.baseline_state)
+  self.tx.map_all_states(hydrate_matching_state)
   self.baseline_state = next_baseline
 }
 

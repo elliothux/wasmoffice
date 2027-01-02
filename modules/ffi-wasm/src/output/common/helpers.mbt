@@ -18,18 +18,6 @@ pub fn default_text_style(family : String) -> @text.TextStyle {
 }
 
 ///|
-fn synthetic_ascii_unicode_map() -> Map[UInt32, String] {
-  let out : Map[UInt32, String] = Map([])
-  for cp in 0x20U..<=0x7EU {
-    let gid = cp - 0x20U + 1U
-    let sb = StringBuilder()
-    sb.write_char(cp.reinterpret_as_int().unsafe_to_char())
-    out[gid] = sb.to_string()
-  }
-  out
-}
-
-///|
 /// Parsed font environment together with SFNT reverse `cmap` maps, OS/2-derived
 /// licenses, and raw SFNT buffers for licensed TrueType embedding.
 pub(all) struct ParsedOutputFontEnv {
@@ -192,9 +180,10 @@ pub fn parse_output_font_env(
   obj : Map[String, Json],
   inputs : @wire_common.InputList,
 ) -> Result[ParsedOutputFontEnv, String] {
-  let primary = match @wire_common.opt_string(obj, "primaryFontFamily") {
-    Ok(Some(s)) if !s.is_empty() => s
-    Ok(_) => "Noto Sans"
+  let explicit_primary = match
+    @wire_common.opt_string(obj, "primaryFontFamily") {
+    Ok(Some(s)) if !s.is_empty() => Some(s)
+    Ok(_) => None
     Err(msg) => return Err(msg)
   }
   let faces : Array[@fonts.FontFaceMetrics] = []
@@ -203,11 +192,12 @@ pub fn parse_output_font_env(
   let sfnt_entries : Array[(UInt64, Bytes, Int32)] = []
   match obj.get("fonts") {
     None | Some(Null) => {
+      let default_family = explicit_primary.unwrap_or("Noto Sans")
       faces.push(
         @fonts.FontFaceMetrics::new(
           face_id=1UL,
           version=1UL,
-          family=primary,
+          family=default_family,
           weight=400,
           italic=false,
           units_per_em=1000,
@@ -215,13 +205,11 @@ pub fn parse_output_font_env(
           descent=200,
           line_gap=0,
           languages=["en"],
-          glyph_map=@fonts.glyph_range_map(0x20U, 0x7EU, 500, glyph_id_base=1U),
           default_advance_units=Some(500),
           covers_unmapped=true,
           glyph_id_salt=0U,
         ),
       )
-      glyph_unicode[1UL] = synthetic_ascii_unicode_map()
     }
     Some(Array(items)) =>
       for item in items {
@@ -292,7 +280,7 @@ pub fn parse_output_font_env(
             sfnt_entries.push((face_id, bytes, face_index))
             faces.push(metrics)
           }
-          Ok(None) => {
+          Ok(None) =>
             faces.push(
               @fonts.FontFaceMetrics::new(
                 face_id~,
@@ -305,22 +293,31 @@ pub fn parse_output_font_env(
                 descent=200,
                 line_gap=0,
                 languages=["en"],
-                glyph_map=@fonts.glyph_range_map(
-                  0x20U,
-                  0x7EU,
-                  500,
-                  glyph_id_base=1U,
-                ),
                 default_advance_units=Some(500),
                 covers_unmapped=true,
                 glyph_id_salt=0U,
               ),
             )
-            glyph_unicode[face_id] = synthetic_ascii_unicode_map()
-          }
         }
       }
     Some(_) => return Err("field 'fonts' must be an array")
+  }
+  let primary = match explicit_primary {
+    Some(p) => p
+    None => if faces.is_empty() { "Noto Sans" } else { faces[0].family }
+  }
+  let fallback_families : Array[String] = []
+  let seen_fams : Map[String, Bool] = Map([])
+  let norm_primary = @fonts.normalize_family_name(primary)
+  if !norm_primary.is_empty() {
+    seen_fams[norm_primary] = true
+  }
+  for face in faces {
+    let norm = @fonts.normalize_family_name(face.family)
+    if !norm.is_empty() && !seen_fams.contains(norm) {
+      seen_fams[norm] = true
+      fallback_families.push(face.family)
+    }
   }
   let unicode_opt = if glyph_unicode.is_empty() {
     None
@@ -330,6 +327,7 @@ pub fn parse_output_font_env(
   Ok({
     font_env: @fonts.LayoutFontEnv::new(
       primary_family=primary,
+      fallback_families=ReadOnlyArray::from_array(fallback_families),
       faces=ReadOnlyArray::from_array(faces),
     ),
     glyph_unicode: unicode_opt,
@@ -615,6 +613,11 @@ pub fn parse_vector_pdf_options(
     Ok(None) => defaults.embed_font_requested
     Err(msg) => return Err(msg)
   }
+  let lossy_fallback = match @wire_common.opt_bool(opt_obj, "lossyFallback") {
+    Ok(Some(v)) => v
+    Ok(None) => defaults.lossy_fallback
+    Err(msg) => return Err(msg)
+  }
   let font_licenses = match opt_obj.get("fontLicenses") {
     None | Some(Null) => default_licenses
     Some(_) =>
@@ -630,6 +633,7 @@ pub fn parse_vector_pdf_options(
     font_licenses,
     require_explicit_font_license,
     embed_font_requested,
+    lossy_fallback,
   })
 }
 
@@ -792,6 +796,10 @@ pub fn build_vector_pdf_response(
 ) -> String {
   let output_slot = outputs.push(res.pdf_bytes)
   let m = res.metrics
+  let missing_json : Array[Json] = Array(capacity=m.missing_codepoints.length())
+  for cp in m.missing_codepoints {
+    missing_json.push(@wire_common.i32_json(cp))
+  }
   @wire_common.ok_json(
     Json::object({
       "outputSlot": @wire_common.i32_json(output_slot),
@@ -806,6 +814,8 @@ pub fn build_vector_pdf_response(
       "fullPageRasterFallbacks": @wire_common.i32_json(
         m.full_page_raster_fallbacks,
       ),
+      "substitutedGlyphCount": @wire_common.i32_json(m.substituted_glyph_count),
+      "missingCodepoints": Json::array(missing_json),
     }),
   )
 }

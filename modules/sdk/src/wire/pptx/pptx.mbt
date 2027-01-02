@@ -50,6 +50,37 @@ pub fn PptxSlot::clear_outputs(self : PptxSlot) -> Unit {
 }
 
 ///|
+pub fn PptxSlot::push_output(self : PptxSlot, bytes : Bytes) -> Int32 {
+  self.outputs.push(bytes)
+}
+
+///|
+pub fn PptxSlot::session(self : PptxSlot) -> @sdk_pptx.PptxSession? {
+  match self.session {
+    Some(s) if !s.is_closed() => Some(s)
+    _ => None
+  }
+}
+
+///|
+pub fn PptxSlot::is_closed(self : PptxSlot) -> Bool {
+  match self.session {
+    Some(s) => s.is_closed()
+    None => true
+  }
+}
+
+///|
+pub fn PptxSlot::default_permissions(self : PptxSlot) -> @base.PermissionSet {
+  self.permissions
+}
+
+///|
+pub fn PptxSlot::default_budget(self : PptxSlot) -> @base.Budget? {
+  self.budget
+}
+
+///|
 fn shape_kind_name(kind : @pmodel.ShapeKind) -> String {
   match kind {
     TextBox => "textBox"
@@ -155,6 +186,9 @@ fn handle_pptx_open(
   let ver = session.version_id() catch {
     err => return @common.core_error_json(err)
   }
+  let crev = session.content_revision() catch {
+    err => return @common.core_error_json(err)
+  }
   let ids_json : Array[Json] = []
   for sid in slide_ids {
     ids_json.push(@common.u64_json(sid.value()))
@@ -165,6 +199,7 @@ fn handle_pptx_open(
       "sourceId": Json::string(session.source_id()),
       "sourceVersion": @common.u64_json(session.source_version()),
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(crev.value()),
       "slideCount": @common.i32_json(count),
       "slideIds": Json::array(ids_json),
     }),
@@ -231,18 +266,10 @@ pub fn PptxSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let budget = match @common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => self.budget
-      Err(msg) => return @common.err_json(ResourceLimit, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      pptx_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
     let ver = session.set_shape_text(
       @base.NodeId::new(slide_id),
@@ -254,14 +281,7 @@ pub fn PptxSlot::dispatch(
     ) catch {
       err => return @common.core_error_json(err)
     }
-    return @common.ok_json(
-      Json::object({
-        "versionId": @common.u64_json(ver.value()),
-        "isDirty": Json::boolean(session.is_dirty()),
-        "canUndo": Json::boolean(session.can_undo()),
-        "canRedo": Json::boolean(session.can_redo()),
-      }),
-    )
+    return pptx_mutation_json(session, ver)
   }
   if cmd == @common.CMD_PPTX_DELETE_SHAPE {
     let slide_id = match @common.require_uint64(obj, "slideId") {
@@ -272,18 +292,10 @@ pub fn PptxSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let budget = match @common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => self.budget
-      Err(msg) => return @common.err_json(ResourceLimit, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      pptx_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
     let ver = session.delete_shape(
       @base.NodeId::new(slide_id),
@@ -294,14 +306,7 @@ pub fn PptxSlot::dispatch(
     ) catch {
       err => return @common.core_error_json(err)
     }
-    return @common.ok_json(
-      Json::object({
-        "versionId": @common.u64_json(ver.value()),
-        "isDirty": Json::boolean(session.is_dirty()),
-        "canUndo": Json::boolean(session.can_undo()),
-        "canRedo": Json::boolean(session.can_redo()),
-      }),
-    )
+    return pptx_mutation_json(session, ver)
   }
   if cmd == @common.CMD_PPTX_SET_THEME_COLOR {
     let color_slot = match @common.require_string(obj, "slot") {
@@ -323,18 +328,10 @@ pub fn PptxSlot::dispatch(
       Ok(_) => return @common.err_json(InvalidTarget, "b must be in 0..255")
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let budget = match @common.opt_budget(obj, "budget") {
-      Ok(Some(v)) => Some(v)
-      Ok(None) => self.budget
-      Err(msg) => return @common.err_json(ResourceLimit, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      pptx_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
     let ver = session.set_theme_color(
       color_slot,
@@ -347,14 +344,7 @@ pub fn PptxSlot::dispatch(
     ) catch {
       err => return @common.core_error_json(err)
     }
-    return @common.ok_json(
-      Json::object({
-        "versionId": @common.u64_json(ver.value()),
-        "isDirty": Json::boolean(session.is_dirty()),
-        "canUndo": Json::boolean(session.can_undo()),
-        "canRedo": Json::boolean(session.can_redo()),
-      }),
-    )
+    return pptx_mutation_json(session, ver)
   }
   if cmd == @common.CMD_PPTX_UNDO {
     let changed = session.undo() catch {
@@ -363,10 +353,14 @@ pub fn PptxSlot::dispatch(
     let ver = session.version_id() catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),
@@ -380,10 +374,14 @@ pub fn PptxSlot::dispatch(
     let ver = session.version_id() catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),

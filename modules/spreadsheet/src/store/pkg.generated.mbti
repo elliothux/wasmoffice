@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/spreadsheet/store"
 
 import {
@@ -314,6 +314,7 @@ pub fn SheetState::each_cell(Self, (CellCoord, CellRecord) -> Unit) -> Unit
 pub fn SheetState::effective_cells(Self) -> @hashmap.HashMap[CellCoord, CellRecord]
 pub fn SheetState::empty_loaded(id~ : @base.NodeId, sheet_id~ : Int32, name~ : String, part_path~ : String) -> Self
 pub fn SheetState::find_non_master_merge(Self, CellCoord) -> MergeRange?
+pub fn SheetState::for_each_range(Self, Int32, Int32, Int32, Int32, (CellCoord, CellRecord) -> Unit) -> Unit
 pub fn SheetState::formula_index(Self) -> SheetFormulaIndex
 pub fn SheetState::formulas(Self) -> ReadOnlyArray[(CellCoord, FormulaCell)]
 pub fn SheetState::has_live_cell_in_cols(Self, Int32, Int32) -> Bool
@@ -326,6 +327,7 @@ pub fn SheetState::is_protected(Self) -> Bool
 pub fn SheetState::merge_ranges(Self) -> ReadOnlyArray[MergeRange]
 pub fn SheetState::min_structural_col(Self) -> Int32?
 pub fn SheetState::min_structural_row(Self) -> Int32?
+pub fn SheetState::populated_cell_upper_bound(Self) -> Int64?
 pub fn SheetState::structural_grid_opt(Self) -> SheetGrid?
 pub fn SheetState::to_baseline(Self) -> LoadedSheetBaseline?
 pub fn SheetState::unloaded(id~ : @base.NodeId, sheet_id~ : Int32, name~ : String, part_path~ : String) -> Self

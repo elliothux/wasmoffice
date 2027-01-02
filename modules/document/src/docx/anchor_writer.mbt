@@ -300,12 +300,6 @@ fn write_marker_event(
           return
         }
         buf.write_view(doc.raw_slice(ev.xml_node_id))
-        if is_w(node, "commentRangeEnd") && !existing_comment_refs.contains(cid) {
-          buf.write_string(
-            "<\{w_prefix}r><\{w_prefix}commentReference \{w_prefix}id=\"\{cid}\"/></\{w_prefix}r>",
-          )
-          existing_comment_refs[cid] = true
-        }
         return
       }
     }

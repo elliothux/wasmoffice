@@ -49,6 +49,37 @@ pub fn DocxSlot::clear_outputs(self : DocxSlot) -> Unit {
 }
 
 ///|
+pub fn DocxSlot::push_output(self : DocxSlot, bytes : Bytes) -> Int32 {
+  self.outputs.push(bytes)
+}
+
+///|
+pub fn DocxSlot::session(self : DocxSlot) -> @sdk_docx.DocxSession? {
+  match self.session {
+    Some(s) if !s.is_closed() => Some(s)
+    _ => None
+  }
+}
+
+///|
+pub fn DocxSlot::is_closed(self : DocxSlot) -> Bool {
+  match self.session {
+    Some(s) => s.is_closed()
+    None => true
+  }
+}
+
+///|
+pub fn DocxSlot::default_permissions(self : DocxSlot) -> @base.PermissionSet {
+  self.permissions
+}
+
+///|
+pub fn DocxSlot::default_budget(self : DocxSlot) -> @base.Budget? {
+  self.budget
+}
+
+///|
 fn protection_json(prot : @doc_model.ProtectionState) -> Json {
   Json::object({
     "signed": Json::boolean(prot.signed),
@@ -124,11 +155,21 @@ fn handle_docx_open(
   let count = session.paragraph_count() catch {
     err => return @common.core_error_json(err)
   }
+  let pids = session.paragraph_ids() catch {
+    err => return @common.core_error_json(err)
+  }
   let ver = session.version_id() catch {
+    err => return @common.core_error_json(err)
+  }
+  let crev = session.content_revision() catch {
     err => return @common.core_error_json(err)
   }
   let prot = session.protection() catch {
     err => return @common.core_error_json(err)
+  }
+  let ids_json : Array[Json] = []
+  for id in pids {
+    ids_json.push(@common.u64_json(id.value()))
   }
   @common.ok_json(
     Json::object({
@@ -136,8 +177,10 @@ fn handle_docx_open(
       "sourceId": Json::string(session.source_id()),
       "sourceVersion": @common.u64_json(session.source_version()),
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(crev.value()),
       "mainPart": Json::string(session.main_part()),
       "paragraphCount": @common.i32_json(count),
+      "paragraphIds": Json::array(ids_json),
       "protection": protection_json(prot),
     }),
   )
@@ -187,6 +230,57 @@ pub fn DocxSlot::dispatch(
     }
     return @common.ok_json(Json::object({ "text": Json::string(text) }))
   }
+  if cmd == @common.CMD_DOCX_REPLACE_TEXT {
+    let id = match @common.require_uint64(obj, "paragraphId") {
+      Ok(v) => v
+      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    }
+    let start_utf16 = match @common.require_int32(obj, "startUtf16") {
+      Ok(v) => v
+      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    }
+    let end_utf16 = match @common.require_int32(obj, "endUtf16") {
+      Ok(v) => v
+      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    }
+    let text = match @common.require_string(obj, "text") {
+      Ok(v) => v
+      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    }
+    let (permissions, budget, cancel) = match
+      docx_edit_context(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
+    }
+    let pid = @base.NodeId::new(id)
+    let ver = session.replace_text(
+      pid,
+      start_utf16,
+      end_utf16,
+      text,
+      permissions~,
+      budget?,
+      cancel~,
+    ) catch {
+      err => return @common.core_error_json(err)
+    }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
+    let p_text = session.paragraph_text(pid) catch {
+      err => return @common.core_error_json(err)
+    }
+    return @common.ok_json(
+      Json::object({
+        "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
+        "text": Json::string(p_text),
+        "isDirty": Json::boolean(session.is_dirty()),
+        "canUndo": Json::boolean(session.can_undo()),
+        "canRedo": Json::boolean(session.can_redo()),
+      }),
+    )
+  }
   if cmd == @common.CMD_DOCX_REPLACE_PARAGRAPH_TEXT {
     let id = match @common.require_uint64(obj, "paragraphId") {
       Ok(v) => v
@@ -196,21 +290,14 @@ pub fn DocxSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      docx_edit_context(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
-    let budget = match @common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => self.budget
-      Err(msg) => return @common.err_json(ResourceLimit, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
+    let pid = @base.NodeId::new(id)
     let ver = session.replace_paragraph_text(
-      @base.NodeId::new(id),
+      pid,
       text,
       permissions~,
       budget?,
@@ -218,9 +305,17 @@ pub fn DocxSlot::dispatch(
     ) catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
+    let p_text = session.paragraph_text(pid) catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
+        "text": Json::string(p_text),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),
@@ -234,10 +329,14 @@ pub fn DocxSlot::dispatch(
     let ver = session.version_id() catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),
@@ -251,10 +350,14 @@ pub fn DocxSlot::dispatch(
     let ver = session.version_id() catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),

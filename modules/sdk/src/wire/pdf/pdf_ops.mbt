@@ -166,25 +166,24 @@ fn pdf_edit_ctx(
     @base.Budget?,
     @base.CancellationToken,
   ),
-  String,
+  (@common.ErrorCode, String),
 ] {
   let expected = match @common.opt_uint64(obj, "expectedSourceVersion") {
     Ok(Some(v)) => Some(@base.VersionId::new(v))
     Ok(None) => None
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
   let permissions = match @common.effective_perms(slot.permissions, obj) {
     Ok(p) => p
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
-  let budget = match @common.opt_budget(obj, "budget") {
-    Ok(Some(b)) => Some(b)
-    Ok(None) => slot.budget
-    Err(msg) => return Err(msg)
+  let budget = match @common.effective_budget(slot.budget, obj) {
+    Ok(b) => b
+    Err(msg) => return Err((ResourceLimit, msg))
   }
   let cancel = match @common.opt_cancel(cancels, obj) {
     Ok(c) => c
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
   Ok((expected, permissions, budget, cancel))
 }
@@ -194,9 +193,14 @@ fn pdf_mutation_json(
   session : @sdk_pdf.PdfSdkSession,
   ver : @base.VersionId,
 ) -> String {
+  let crev = session.content_revision() catch {
+    err => return pdf_error_json(err)
+  }
+  let doc_ver = session.source_version().value() + crev.value()
   @common.ok_json(
     Json::object({
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(doc_ver),
       "isDirty": Json::boolean(session.is_dirty()),
       "canUndo": Json::boolean(session.can_undo()),
       "canRedo": Json::boolean(session.can_redo()),
@@ -224,7 +228,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.reorder_pages(
       page_ids,
@@ -249,7 +253,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.move_page(
       @base.NodeId::new(page_id),
@@ -271,7 +275,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.delete_page(
       @base.NodeId::new(page_id),
@@ -333,7 +337,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let annot_id = session.add_annotation(
       @base.NodeId::new(page_id),
@@ -379,7 +383,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.move_annotation(
       @base.NodeId::new(page_id),
@@ -406,7 +410,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.delete_annotation(
       @base.NodeId::new(page_id),
@@ -442,7 +446,7 @@ fn dispatch_pdf_ops(
     let (expected, permissions, budget, cancel) = match
       pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.set_form_field(
       name,
@@ -461,11 +465,19 @@ fn dispatch_pdf_ops(
       Ok(t) => t
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (_, permissions, _, cancel) = match pdf_edit_ctx(slot, obj, cancels) {
+    let (expected, permissions, budget, cancel) = match
+      pdf_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    match session.apply_redactions(targets, permissions~, cancel~) {
+    match
+      session.apply_redactions(
+        targets,
+        permissions~,
+        expected_source_version?=expected,
+        budget?,
+        cancel~,
+      ) {
       Err(err) => return Some(pdf_error_json(err))
       Ok(receipt) => {
         let output_slot = slot.outputs.push(receipt.redacted_bytes)
@@ -485,6 +497,26 @@ fn dispatch_pdf_ops(
       }
     }
   }
+  if cmd == @common.CMD_PDF_CANCEL_PENDING_REDACTION {
+    let redaction_id = match @common.require_uint64(obj, "redactionId") {
+      Ok(v) => v
+      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+    }
+    match session.cancel_pending_redaction(redaction_id) {
+      Err(err) => return Some(pdf_error_json(err))
+      Ok(_) =>
+        return Some(
+          @common.ok_json(
+            Json::object({
+              "cancelled": Json::boolean(true),
+              "pendingRedactionId": @common.opt_u64_json(
+                session.pending_redaction_id(),
+              ),
+            }),
+          ),
+        )
+    }
+  }
   if cmd == @common.CMD_PDF_CONFIRM_REDACTION_REPLACEMENT {
     let redaction_id = match @common.require_uint64(obj, "redactionId") {
       Ok(v) => v
@@ -499,19 +531,34 @@ fn dispatch_pdf_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    match
-      session.confirm_redaction_replacement(
-        redaction_id, host_replacement_ok, host_cleanup_ok,
-      ) {
+    let prev_source_version = session.source_version()
+    let res = session.confirm_redaction_replacement(
+      redaction_id, host_replacement_ok, host_cleanup_ok,
+    )
+    if session.source_version() != prev_source_version {
+      slot.outputs.clear()
+      slot.pending_meta.clear()
+    }
+    match res {
       Err(err) => return Some(pdf_error_json(err))
       Ok(_) => {
+        slot.outputs.clear()
+        slot.pending_meta.clear()
         let ver = session.version_id() catch {
           err => return Some(pdf_error_json(err))
+        }
+        let saved_json = match session.last_confirmed_version() {
+          Some(v) => @common.u64_json(v.value())
+          None => Json::null()
         }
         return Some(
           @common.ok_json(
             Json::object({
               "confirmed": Json::boolean(true),
+              "sourceVersion": @common.u64_json(
+                session.source_version().value(),
+              ),
+              "savedVersion": saved_json,
               "versionId": @common.u64_json(ver.value()),
               "isDirty": Json::boolean(session.is_dirty()),
               "canUndo": Json::boolean(session.can_undo()),
@@ -544,6 +591,7 @@ fn dispatch_pdf_ops(
           "lastRedactionError": @common.opt_str_json(
             session.last_redaction_error(),
           ),
+          "sourceVersion": @common.u64_json(session.source_version().value()),
         }),
       ),
     )

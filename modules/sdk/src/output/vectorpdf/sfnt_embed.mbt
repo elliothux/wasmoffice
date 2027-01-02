@@ -282,6 +282,24 @@ fn codepoint_to_string(cp : UInt32) -> String? {
 }
 
 ///|
+fn is_compat_or_radical_cp(cp : UInt32) -> Bool {
+  cp == 0x00A0U ||
+  (cp >= 0x2100U && cp <= 0x214FU) ||
+  (cp >= 0x2E80U && cp <= 0x2FDFU) ||
+  (cp >= 0xF900U && cp <= 0xFAFFU) ||
+  (cp >= 0xFE00U && cp <= 0xFFEFU) ||
+  (cp >= 0x2F800U && cp <= 0x2FA1FU)
+}
+
+///|
+fn first_codepoint(s : String) -> UInt32 {
+  for ch in s {
+    return ch.to_int().reinterpret_as_uint()
+  }
+  0U
+}
+
+///|
 fn record_cmap_pair(
   cp : UInt32,
   gid : UInt32,
@@ -294,8 +312,14 @@ fn record_cmap_pair(
   if !unicode_to_gid.contains(cp) {
     unicode_to_gid[cp] = gid
   }
-  // Keep the lowest codepoint per GID so e.g. U+0020 SPACE beats U+00A0 NBSP.
-  if !gid_to_unicode.contains(gid) {
+  // Prefer canonical script codepoints over Kangxi radicals / compatibility aliases.
+  let should_set = match gid_to_unicode.get(gid) {
+    None => true
+    Some(existing) =>
+      is_compat_or_radical_cp(first_codepoint(existing)) &&
+      !is_compat_or_radical_cp(cp)
+  }
+  if should_set {
     if codepoint_to_string(cp) is Some(s) {
       gid_to_unicode[gid] = s
     }

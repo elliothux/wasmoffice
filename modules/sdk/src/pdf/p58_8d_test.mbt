@@ -93,34 +93,39 @@ test "OP-PDF-004: irreversible full-rewrite physical redaction, residue verifica
   )
   assert_eq(im_keep_bytes, b"\x0A\xB0\xC0\x0A\xB0\xC1\x0A\xB0\xC2\x0A\xB0\xC3")
 
-  // Host cleanup failure contract: MUST return IoError, mark failed, keep history, block silent replay!
-  let fail_res = s.confirm_redaction_replacement(
-    receipt.redaction_id,
-    true,
-    false,
-  )
+  // Branch A (!host_replacement_ok): original & history preserved, replay rejected, fresh apply allowed.
   assert_eq(
-    fail_res,
+    s.confirm_redaction_replacement(receipt.redaction_id, false, true),
+    Err(@model.IoError(reason="redaction_host_replacement_failed")),
+  )
+  assert_eq(s.redaction_cleanup_failed(), true)
+  assert_eq(s.pending_redaction_id(), None)
+  assert_true(s.can_undo())
+  assert_eq(s.source_version().value(), 5UL)
+  assert_eq(
+    s.confirm_redaction_replacement(receipt.redaction_id, true, true),
+    Err(@model.IoError(reason="redaction_host_replacement_failed")),
+  )
+
+  // Branch B (host_replacement_ok=true, host_cleanup_ok=false): irreversible swap + freeze until (id, true, true).
+  let receipt2 = s.apply_redactions(targets).unwrap()
+  assert_eq(
+    s.confirm_redaction_replacement(receipt2.redaction_id, true, false),
     Err(@model.IoError(reason="redaction_host_cleanup_failed")),
   )
   assert_eq(s.redaction_cleanup_failed(), true)
-  assert_true(s.can_undo())
-  let replay_res = s.confirm_redaction_replacement(
-    receipt.redaction_id,
-    true,
-    true,
+  assert_eq(s.pending_redaction_id(), Some(receipt2.redaction_id))
+  assert_eq(s.can_undo(), false)
+  assert_eq(s.source_version().value(), 6UL)
+  let p0_clean = s.page_at(0).unwrap().page_id
+  p8d_assert_cleanup_frozen(
+    () => ignore(s.rotate_page(p0_clean, 180)),
+    "rotate",
   )
-  assert_eq(
-    replay_res,
-    Err(@model.IoError(reason="redaction_host_cleanup_failed")),
+  p8d_assert_cleanup_frozen(
+    () => ignore(s.begin_save(target=@common.Primary(s.primary_target_id()))),
+    "begin_save",
   )
-  assert_true(s.can_undo())
-
-  // Re-run redaction and confirm BOTH host_replacement_ok and host_cleanup_ok -> irreversible history cut!
-  let receipt2 = match s.apply_redactions(targets) {
-    Ok(r) => r
-    Err(e) => fail("expected second redaction success, got \{e.message()}")
-  }
   assert_eq(
     s.confirm_redaction_replacement(receipt2.redaction_id, true, true),
     Ok(()),
@@ -135,6 +140,15 @@ test "OP-PDF-004: irreversible full-rewrite physical redaction, residue verifica
   assert_eq(s.export_tx_log().entries.length(), 0)
   assert_eq(s.source_version().value(), 6UL)
   assert_eq(s.open_metrics().xref_sections_parsed, 1)
+  // Post-cleanup rotate + primary save MUST NEVER write pre-redaction secrets back!
+  ignore(s.rotate_page(p0_clean, 180))
+  let post_bytes = s
+    .begin_save(target=@common.Primary(s.primary_target_id()))
+    .output_bytes()
+  assert_true(!bytes_contain_ascii(post_bytes, "SECRET_TEXT_ALPHA"))
+  assert_true(!bytes_contain_ascii(post_bytes, "SECRET_BETA"))
+  assert_true(!bytes_contain_ascii(post_bytes, "SECRET_ORPHAN_OLD"))
+  assert_true(bytes_contain_ascii(post_bytes, "PUBLIC_KEEP_TEXT"))
 }
 
 ///|
@@ -802,4 +816,181 @@ test "P0-5: rotate_page recomputes visual_rect on base and added annotations" {
       }
     }
   }
+}
+
+///|
+test "P0-01: pending redaction freezes all writes and cancel_pending_redaction unfreezes cleanly" {
+  let s = @pdf.PdfSdkSession::open_bytes(
+    p8d_build_rich_org_annot_form_pdf(),
+    source_id="freeze.pdf",
+    source_version=10UL,
+  )
+  let p0 = s.page_at(0).unwrap().page_id
+  let p1 = s.page_at(1).unwrap().page_id
+  let p2 = s.page_at(2).unwrap().page_id
+  let box : @model.PdfRect = { llx: 10.0, lly: 10.0, urx: 50.0, ury: 50.0, }
+  let annot_id = s.add_annotation(p0, @model.Square, box, "Pre")
+  let targets = [
+    @model.TextMarker(page_index=0, secret_text="Page One Original", rect=None),
+  ]
+  let receipt = s.apply_redactions(targets).unwrap()
+  assert_eq(s.pending_redaction_id(), Some(receipt.redaction_id))
+  p8d_assert_frozen(() => ignore(s.rotate_page(p0, 90)), "rotate_page")
+  p8d_assert_frozen(() => ignore(s.rotate_page_by(p0, 90)), "rotate_page_by")
+  p8d_assert_frozen(
+    () => ignore(s.reorder_pages([p2, p1, p0])),
+    "reorder_pages",
+  )
+  p8d_assert_frozen(() => ignore(s.move_page(p0, 1)), "move_page")
+  p8d_assert_frozen(() => ignore(s.delete_page(p2)), "delete_page")
+  p8d_assert_frozen(
+    () => ignore(s.add_annotation(p0, @model.Text, box, "Blocked")),
+    "add_annotation",
+  )
+  p8d_assert_frozen(
+    () => ignore(s.move_annotation(p0, annot_id, box)),
+    "move_annotation",
+  )
+  p8d_assert_frozen(
+    () => ignore(s.delete_annotation(p0, annot_id)),
+    "delete_annotation",
+  )
+  p8d_assert_frozen(
+    () => ignore(s.set_form_field("person.name", "Blocked")),
+    "set_form_field",
+  )
+  p8d_assert_frozen(
+    () => {
+      ignore(s.apply_batch([@edit.SetPageRotation(page_id=p0, rotation=90)]))
+    },
+    "apply_batch",
+  )
+  p8d_assert_frozen(() => ignore(s.undo()), "undo")
+  p8d_assert_frozen(() => ignore(s.redo()), "redo")
+  p8d_assert_frozen(
+    () => ignore(s.begin_save(target=@common.Primary(s.primary_target_id()))),
+    "begin_save",
+  )
+  p8d_assert_frozen(
+    () => ignore(s.save_incremental_suffix()),
+    "save_incremental_suffix",
+  )
+  p8d_assert_frozen(
+    () => ignore(s.save_incremental_bytes()),
+    "save_incremental_bytes",
+  )
+  guard s.apply_redactions(targets) is Err(@model.InvalidTarget(reason~)) &&
+    reason.contains("pending_redaction_active") else {
+    fail("expected pending_redaction_active for second apply_redactions")
+  }
+  guard s.cancel_pending_redaction(receipt.redaction_id + 99UL)
+    is Err(@model.InvalidTarget(..)) else {
+    fail("expected InvalidTarget on mismatched cancel_pending_redaction")
+  }
+  assert_eq(s.pending_redaction_id(), Some(receipt.redaction_id))
+  assert_eq(s.cancel_pending_redaction(receipt.redaction_id), Ok(()))
+  assert_eq(s.pending_redaction_id(), None)
+  assert_true(s.can_undo())
+  ignore(s.rotate_page(p0, 180))
+  assert_eq(s.page_at(0).unwrap().effective_rotate, 180)
+  assert_true(s.save_incremental_suffix().length() > 0)
+  assert_true(s.save_incremental_bytes().length() > 0)
+}
+
+///|
+test "P0-02 & P0-04: monotonic save receiptId across redaction and guard enforcement" {
+  let s = @pdf.PdfSdkSession::open_bytes(
+    p8d_build_redaction_pdf(),
+    source_id="guarded.pdf",
+    source_version=42UL,
+  )
+  let p0 = s.page_at(0).unwrap().page_id
+  ignore(s.rotate_page(p0, 90))
+  let req1 = s.begin_save(target=@common.Primary(s.primary_target_id()))
+  assert_eq(req1.request_seq(), 1UL)
+  assert_eq(s.pending_save_count(), 1)
+  let targets = [
+    @model.TextMarker(page_index=0, secret_text="SECRET_TEXT_ALPHA", rect=None),
+  ]
+  guard s.apply_redactions(
+      targets,
+      expected_source_version=@base.VersionId::new(41UL),
+    )
+    is Err(@model.VersionMismatch(expected=41UL, actual=42UL)) else {
+    fail("expected VersionMismatch for expected_source_version=41")
+  }
+  let no_content = @base.PermissionSet::from_array([
+    @base.Permission::Read,
+    @base.Permission::EditStructure,
+  ])
+  guard s.apply_redactions(targets, permissions=no_content)
+    is Err(@model.PermissionDenied(..)) else {
+    fail("expected PermissionDenied when EditContent missing")
+  }
+  let no_struct = @base.PermissionSet::from_array([
+    @base.Permission::Read,
+    @base.Permission::EditContent,
+  ])
+  guard s.apply_redactions(targets, permissions=no_struct)
+    is Err(@model.PermissionDenied(..)) else {
+    fail("expected PermissionDenied when EditStructure missing")
+  }
+  guard s.apply_redactions(targets, budget=p8d_budget(0, 100, 1000000))
+    is Err(@model.BudgetExceeded(kind="ops", actual=1, limit=0)) else {
+    fail("expected BudgetExceeded for max_ops=0")
+  }
+  guard s.apply_redactions(targets, budget=p8d_budget(10, 0, 1000000))
+    is Err(@model.BudgetExceeded(kind="nodes", ..)) else {
+    fail("expected BudgetExceeded for max_nodes=0")
+  }
+  guard s.apply_redactions(targets, budget=p8d_budget(10, 10, 16))
+    is Err(@model.BudgetExceeded(kind="bytes", ..)) else {
+    fail("expected BudgetExceeded for tiny max_bytes")
+  }
+  let receipt = s
+    .apply_redactions(
+      targets,
+      expected_source_version=@base.VersionId::new(42UL),
+    )
+    .unwrap()
+  assert_eq(
+    s.confirm_redaction_replacement(receipt.redaction_id, true, true),
+    Ok(()),
+  )
+  assert_eq(s.source_version().value(), 43UL)
+  assert_eq(s.pending_save_count(), 0)
+  assert_false(s.is_dirty())
+  let p0_after = s.page_at(0).unwrap().page_id
+  let stale_rot : Result[Unit, @model.PdfError] = try {
+    ignore(
+      s.rotate_page(
+        p0_after,
+        180,
+        expected_source_version=@base.VersionId::new(42UL),
+      ),
+    )
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  guard stale_rot is Err(@model.VersionMismatch(expected=42UL, actual=43UL)) else {
+    fail("expected VersionMismatch on rotate_page with stale sourceVersion=42")
+  }
+  ignore(
+    s.rotate_page(
+      p0_after,
+      180,
+      expected_source_version=@base.VersionId::new(43UL),
+    ),
+  )
+  assert_true(s.is_dirty())
+  let req2 = s.begin_save(target=@common.Primary(s.primary_target_id()))
+  assert_eq(req2.request_seq(), 2UL)
+  assert_eq(s.pending_save_count(), 1)
+  assert_true(s.confirm_save(p8d_confirm_receipt(req1)) is @common.Ignored(..))
+  assert_eq(s.pending_save_count(), 1)
+  assert_true(s.is_dirty())
+  assert_eq(s.confirm_save(p8d_confirm_receipt(req2)), @common.DirtyCleared)
+  assert_eq(s.pending_save_count(), 0)
+  assert_false(s.is_dirty())
 }

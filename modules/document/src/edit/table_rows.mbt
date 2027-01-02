@@ -672,6 +672,7 @@ pub fn insert_table_row(
     .snapshot()
     .state()
     .last_changed_paragraph_ids()
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 
@@ -709,6 +710,7 @@ pub fn delete_table_row(
     },
   )
   session.last_changed_ids = ReadOnlyArray::from_array([])
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 

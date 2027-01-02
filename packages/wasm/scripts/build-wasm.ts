@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { checkMoonToolchain } from "../../../tools/moon-toolchain.js";
 
 interface ArtifactSchemaEntry {
   id: string;
@@ -100,6 +101,38 @@ function resolveCompiledWasm(moonPackage: string): string {
   );
 }
 
+function tryGitHead(dir: string): string | null {
+  if (!fs.existsSync(path.join(dir, ".git"))) return null;
+  const res = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: dir,
+    encoding: "utf-8",
+  });
+  if (res.status !== 0) return null;
+  const sha = res.stdout.trim();
+  return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
+function resolveGitHeads(repoRoot: string): {
+  readonly rootHead: string | null;
+  readonly internalHead: string | null;
+} {
+  const rootHead = tryGitHead(repoRoot);
+  let internalHead = tryGitHead(path.join(repoRoot, "internal"));
+  if (internalHead === null && rootHead !== null) {
+    const res = spawnSync("git", ["ls-tree", "HEAD", "internal"], {
+      cwd: repoRoot,
+      encoding: "utf-8",
+    });
+    if (res.status === 0) {
+      const sha = res.stdout.trim().split(/\s+/)[2] ?? "";
+      if (/^[0-9a-f]{40}$/.test(sha)) internalHead = sha;
+    }
+  }
+  return { rootHead, internalHead };
+}
+
+const toolchainInfo = checkMoonToolchain(REPO_ROOT);
+const gitHeads = resolveGitHeads(REPO_ROOT);
 const schema = loadSchema();
 const buildRes = spawnSync(
   MOON_BIN,
@@ -144,6 +177,15 @@ for (const artifact of schema.artifacts) {
 const manifest = {
   abiVersion: schema.abiVersion,
   stagingBytes: schema.stagingBytes,
+  toolchain: {
+    pinnedVersion: toolchainInfo.pinnedVersion,
+    moonVersion: toolchainInfo.moonVersion,
+    mooncVersion: toolchainInfo.mooncVersion,
+  },
+  git: {
+    rootHead: gitHeads.rootHead,
+    internalHead: gitHeads.internalHead,
+  },
   artifacts: manifestArtifacts,
 };
 fs.writeFileSync(

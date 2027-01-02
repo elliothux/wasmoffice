@@ -21,6 +21,7 @@ struct XlsxSession {
   container : @spxlsx.XlsxContainer
   session : @edit.WorkbookSession
   coordinator : @common.SaveCoordinator
+  default_budget : @base.Budget?
   mut calc_engine : @spxlsx.XlsxCalcEngine?
   mut editable_bytes : Int32
   mut pre_save_bytes : Int32
@@ -38,6 +39,7 @@ fn open_from_container(
   primary_target_id : String,
   doc_id : @base.DocumentId,
   calc_mode : @formula.CalcMode?,
+  default_budget : @base.Budget?,
 ) -> XlsxSession raise @base.CoreError {
   let initial_state = container.initial_state()
   let origin_digest = container.origin_digest()
@@ -59,6 +61,7 @@ fn open_from_container(
     container,
     session,
     coordinator,
+    default_budget,
     calc_engine: None,
     editable_bytes: 0,
     pre_save_bytes: 0,
@@ -95,7 +98,7 @@ pub fn XlsxSession::open_bytes(
     budget?,
     cancel?,
   )
-  open_from_container(container, primary_target_id, doc_id, calc_mode)
+  open_from_container(container, primary_target_id, doc_id, calc_mode, budget)
 }
 
 ///|
@@ -110,7 +113,18 @@ pub fn XlsxSession::open_source(
   cancel? : @base.CancellationToken,
 ) -> XlsxSession raise @base.CoreError {
   let container = @spxlsx.XlsxContainer::open_source(source, budget?, cancel?)
-  open_from_container(container, primary_target_id, doc_id, calc_mode)
+  open_from_container(container, primary_target_id, doc_id, calc_mode, budget)
+}
+
+///|
+fn XlsxSession::effective_budget(
+  self : XlsxSession,
+  budget : @base.Budget?,
+) -> @base.Budget? {
+  match budget {
+    Some(b) => Some(b)
+    None => self.default_budget
+  }
 }
 
 ///|
@@ -215,6 +229,18 @@ fn XlsxSession::sync_coordinator(
     content_revision=eff_rev,
     state_identity=eff_id,
   )
+}
+
+///|
+/// Return whether this session has been closed.
+pub fn XlsxSession::is_closed(self : XlsxSession) -> Bool {
+  self.closed
+}
+
+///|
+/// Return the expected source version captured at open time.
+pub fn XlsxSession::source_version(self : XlsxSession) -> UInt64 {
+  self.container.source_version()
 }
 
 ///|
@@ -333,10 +359,12 @@ pub fn XlsxSession::set_cell_number(
   a1_ref : String,
   value : Double,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  let eff_budget = self.effective_budget(budget)
   if self.calc_engine is Some(engine) {
     self.calc_set_value(
       engine,
@@ -344,6 +372,7 @@ pub fn XlsxSession::set_cell_number(
       coord,
       @store.CellValue::Number(value),
       permissions,
+      eff_budget,
       cancel,
     )
     return
@@ -355,6 +384,7 @@ pub fn XlsxSession::set_cell_number(
       coord,
       value,
       permissions~,
+      budget?=eff_budget,
       cancel?,
     ),
   )
@@ -369,10 +399,12 @@ pub fn XlsxSession::set_cell_string(
   a1_ref : String,
   value : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  let eff_budget = self.effective_budget(budget)
   if self.calc_engine is Some(engine) {
     self.calc_set_value(
       engine,
@@ -380,6 +412,7 @@ pub fn XlsxSession::set_cell_string(
       coord,
       @store.CellValue::Text(value),
       permissions,
+      eff_budget,
       cancel,
     )
     return
@@ -391,6 +424,7 @@ pub fn XlsxSession::set_cell_string(
       coord,
       value,
       permissions~,
+      budget?=eff_budget,
       cancel?,
     ),
   )
@@ -405,10 +439,12 @@ pub fn XlsxSession::set_cell_bool(
   a1_ref : String,
   value : Bool,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  let eff_budget = self.effective_budget(budget)
   if self.calc_engine is Some(engine) {
     self.calc_set_value(
       engine,
@@ -416,13 +452,21 @@ pub fn XlsxSession::set_cell_bool(
       coord,
       @store.CellValue::Bool(value),
       permissions,
+      eff_budget,
       cancel,
     )
     return
   }
   self.prepare_for_edit(sheet_name)
   ignore(
-    self.session.set_cell_bool(sheet_name, coord, value, permissions~, cancel?),
+    self.session.set_cell_bool(
+      sheet_name,
+      coord,
+      value,
+      permissions~,
+      budget?=eff_budget,
+      cancel?,
+    ),
   )
   self.sync_coordinator()
 }
@@ -434,10 +478,12 @@ pub fn XlsxSession::clear_cell(
   sheet_name : String,
   a1_ref : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
   let coord = @store.CellCoord::parse_a1(a1_ref)
+  let eff_budget = self.effective_budget(budget)
   if self.calc_engine is Some(engine) {
     self.calc_set_value(
       engine,
@@ -445,12 +491,21 @@ pub fn XlsxSession::clear_cell(
       coord,
       @store.CellValue::Empty,
       permissions,
+      eff_budget,
       cancel,
     )
     return
   }
   self.prepare_for_edit(sheet_name)
-  ignore(self.session.clear_cell(sheet_name, coord, permissions~, cancel?))
+  ignore(
+    self.session.clear_cell(
+      sheet_name,
+      coord,
+      permissions~,
+      budget?=eff_budget,
+      cancel?,
+    ),
+  )
   self.sync_coordinator()
 }
 

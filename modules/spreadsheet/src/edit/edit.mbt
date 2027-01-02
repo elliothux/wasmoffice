@@ -83,7 +83,8 @@ priv struct EditCommitDetail {
   prev_style : Int32?
   prev_record : @store.CellRecord?
   deleted_cells : ReadOnlyArray[@store.CellRecord]
-  is_new_cell : Bool
+  nodes_delta : Int32
+  bytes_delta : Int32
 }
 
 ///|
@@ -337,15 +338,19 @@ fn apply_cell_edit_detailed(
   permissions : @base.PermissionSet,
   allow_derived_edit : Bool,
   metrics : @store.GuardLookupMetrics,
+  budget_usage~ : @base.BudgetUsage? = None,
 ) -> EditCommitDetail raise @base.CoreError {
   if is_structural_op(op) {
+    if budget_usage is Some(usage) {
+      usage.check_ops(1)
+    }
     return apply_structural_edit_detailed(
       state, op, permissions, allow_derived_edit, metrics,
     )
   }
   if is_sheet_or_range_op(op) {
     return apply_sheet_or_range_detailed(
-      state, op, permissions, allow_derived_edit, metrics,
+      state, op, permissions, allow_derived_edit, metrics, budget_usage,
     )
   }
   if op is Batch(sheet_name~, ops~) {
@@ -358,6 +363,9 @@ fn apply_cell_edit_detailed(
     @base.Permission::EditContent,
     detail="workbook cell edit requires EditContent permission",
   )
+  if budget_usage is Some(usage) {
+    usage.check_ops(1)
+  }
   match op {
     SetNumber(value~, ..) =>
       if !is_valid_cell_number(value) {
@@ -432,6 +440,17 @@ fn apply_cell_edit_detailed(
     }
     _ => (@store.CellValue::Empty, None)
   }
+  let nodes_delta = if existing is None { 1 } else { 0 }
+  let max_bytes = match budget_usage {
+    Some(usage) => usage.budget().max_bytes()
+    None => DEFAULT_MAX_BYTES
+  }
+  let bytes_delta = op_bytes_delta(op, max_bytes)
+  if budget_usage is Some(usage) {
+    usage.check_ops(1)
+    usage.check_nodes(nodes_delta)
+    usage.check_bytes(bytes_delta)
+  }
   let next_record = @store.CellRecord::new(
     coord~,
     value=new_value,
@@ -451,7 +470,8 @@ fn apply_cell_edit_detailed(
     prev_style,
     prev_record: existing,
     deleted_cells: ReadOnlyArray::from_array([]),
-    is_new_cell: existing is None,
+    nodes_delta,
+    bytes_delta,
   }
 }
 
@@ -674,9 +694,15 @@ pub fn WorkbookSession::apply_edit(
     permissions~,
     budget=active_budget,
     cancel=active_cancel,
-    (prev_state, _next_content_rev, _usage, _tok) => {
+    (prev_state, _next_content_rev, usage, _tok) => {
+      usage.check_ops(1)
       let detail = apply_cell_edit_detailed(
-        prev_state, op, permissions, allow_derived_edit, metrics,
+        prev_state,
+        op,
+        permissions,
+        allow_derived_edit,
+        metrics,
+        budget_usage=Some(usage),
       )
       let digest = encode_edit_delta_digest(
         detail.sheet_index,
@@ -684,8 +710,6 @@ pub fn WorkbookSession::apply_edit(
         op,
         detail.prev_style,
       )
-      let nodes_delta = if detail.is_new_cell { 1 } else { 0 }
-      let bytes_delta = op_bytes_delta(op, active_budget.max_bytes())
       let change = WorkbookChange::{
         op,
         sheet_index: detail.sheet_index,
@@ -698,8 +722,8 @@ pub fn WorkbookSession::apply_edit(
         semantic_delta_digest=digest,
         mutates_content=true,
         ops_used=1,
-        nodes_delta~,
-        bytes_delta~,
+        nodes_delta=detail.nodes_delta,
+        bytes_delta=detail.bytes_delta,
         resources_delta=0,
       )
     },

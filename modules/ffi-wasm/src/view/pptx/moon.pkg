@@ -6,10 +6,12 @@ import {
   "wasmoffice/ffi-wasm/common",
   "wasmoffice/ffi-wasm/view/common" @vcommon,
   "wasmoffice/sdk/wire/common" @wire_common,
-  "wasmoffice/core/base",
-  "wasmoffice/presentation/edit" @pedit,
-  "wasmoffice/presentation/pptx" @pptx_codec,
+  "wasmoffice/sdk/wire/pptx" @wire_pptx,
+  "wasmoffice/sdk/pptx" @sdk_pptx,
+  "wasmoffice/presentation/model" @pmodel,
   "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
+  "wasmoffice/layout/text",
   "wasmoffice/view/pptx" @vpptx,
 }
 

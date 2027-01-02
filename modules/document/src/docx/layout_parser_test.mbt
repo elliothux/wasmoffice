@@ -79,4 +79,40 @@ test "extract_full_layout_snapshot preserves lazy open telemetry and parses rich
     session.state().paragraph_by_id(p_after_id).unwrap().text,
     "After table",
   )
+
+  // P1-04: non-structural table-cell replace_paragraph_text must overlay live cell text
+  // in extract_full_layout_snapshot (and revert cleanly on undo) while preserving rich OOXML metadata.
+  let cell_pid = session.state().tables()[0].rows[0].cells[0].paragraph_ids[0]
+  ignore(@edit.replace_paragraph_text(session, cell_pid, "Updated Header 1"))
+  assert_false(session.state().has_structural_edits())
+  let edited_snap = container.extract_full_layout_snapshot(session.state())
+  assert_eq(
+    edited_snap.initial_section.header_template,
+    "Hdr {PAGE}/{NUMPAGES}",
+  )
+  assert_eq(
+    edited_snap.initial_section.footer_template,
+    "Page {PAGE} of {NUMPAGES}",
+  )
+  assert_eq(edited_snap.footnotes.get("1").unwrap().text, "Note one body.")
+  assert_eq(
+    edited_snap.paragraph_meta.get(p0_id).unwrap().font_family,
+    Some("Georgia"),
+  )
+  guard edited_snap.body_blocks[1] is @model.TableBlock(edited_tbl) else {
+    fail("expected edited TableBlock")
+  }
+  assert_eq(edited_tbl.col_widths_pt, [120.0, 180.0])
+  assert_eq(edited_tbl.rows[0].cells[0].text, "Updated Header 1")
+  assert_eq(edited_tbl.rows[1].cells[1].text, "B")
+  assert_true(edited_tbl.revision > tbl.revision)
+
+  ignore(@edit.undo(session))
+  assert_false(session.state().has_structural_edits())
+  let undone_snap = container.extract_full_layout_snapshot(session.state())
+  guard undone_snap.body_blocks[1] is @model.TableBlock(undone_tbl) else {
+    fail("expected undone TableBlock")
+  }
+  assert_eq(undone_tbl.rows[0].cells[0].text, "Col1")
+  assert_eq(undone_tbl.revision, 1UL)
 }

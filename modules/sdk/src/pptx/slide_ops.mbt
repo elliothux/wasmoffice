@@ -198,39 +198,14 @@ pub fn PptxSession::delete_slide(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @base.CoreError {
   self.ensure_open()
-  cancel.check()
-  permissions.require(
-    @base.Permission::EditStructure,
-    detail="delete_slide requires EditStructure permission",
-  )
-  let state = self.editor.state()
-  if state.is_signed() {
-    raise @base.PermissionDenied(
-      permission=@base.Permission::EditContent,
-      detail="OPC package is digitally signed",
-    )
-  }
-  let prepared = self.container.prepare_delete_slide(state, slide_id, cancel~)
   ignore(
-    match budget {
-      Some(b) =>
-        self.editor.delete_slide(
-          slide_id,
-          prepared.deleted_parts,
-          prepared.media_external_refs,
-          permissions~,
-          budget=b,
-          cancel~,
-        )
-      None =>
-        self.editor.delete_slide(
-          slide_id,
-          prepared.deleted_parts,
-          prepared.media_external_refs,
-          permissions~,
-          cancel~,
-        )
-    },
+    self.container.delete_slide(
+      self.editor,
+      slide_id,
+      permissions~,
+      budget?,
+      cancel~,
+    ),
   )
   self.sync_coordinator()
   self.coordinator.current_version()

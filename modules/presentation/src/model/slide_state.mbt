@@ -3,6 +3,65 @@
 /// for immutable `PresentationState`.
 
 ///|
+fn normalize_part_key_lower(part_path : String) -> String {
+  if part_path.has_prefix("/") {
+    part_path[1:].to_owned().to_lower()
+  } else {
+    part_path.to_lower()
+  }
+}
+
+///|
+/// Look up the live `SlideSlot` owning `part_path` (case-insensitive) in O(log S).
+pub fn PresentationState::slide_by_part_path(
+  self : PresentationState,
+  part_path : String,
+) -> SlideSlot? {
+  match self.slide_id_by_part.get(normalize_part_key_lower(part_path)) {
+    Some(slide_id) => self.slide_by_id(slide_id)
+    None => None
+  }
+}
+
+///|
+/// Return whether `slide_id`'s loaded `SlideData.rels` has diverged from its baseline/override `.rels`.
+pub fn PresentationState::is_slide_rels_dirty(
+  self : PresentationState,
+  slide_id : @base.NodeId,
+) -> Bool {
+  self.rels_dirty_slide_ids.contains(slide_id)
+}
+
+///|
+/// Return the number of staged `.rels` part overrides in O(1).
+pub fn PresentationState::pending_rels_override_count(
+  self : PresentationState,
+) -> Int32 {
+  self.pending_rels_overrides.length()
+}
+
+///|
+/// Return sorted `(canonical_rels_path, bytes)` entries for staged `.rels` overrides only.
+pub fn PresentationState::pending_rels_overrides(
+  self : PresentationState,
+) -> ReadOnlyArray[(String, Bytes)] {
+  let len = self.pending_rels_overrides.length()
+  if len <= 0 {
+    return ReadOnlyArray::from_array([])
+  }
+  let keys : Array[String] = Array(capacity=len)
+  self.pending_rels_overrides.each((k, _) => keys.push(k))
+  keys.sort()
+  let out : Array[(String, Bytes)] = Array(capacity=keys.length())
+  for k in keys {
+    if self.pending_rels_overrides.get(k) is Some(entry) {
+      out.push(entry)
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 /// Return whether slide ordering, additions, or deletions require rewriting
 /// `ppt/presentation.xml` and `ppt/_rels/presentation.xml.rels`.
 pub fn PresentationState::is_presentation_dirty(
@@ -32,7 +91,7 @@ pub fn PresentationState::is_part_deleted(
   self : PresentationState,
   part_path : String,
 ) -> Bool {
-  let key = part_path.to_lower()
+  let key = normalize_part_key_lower(part_path)
   self.pending_deleted_parts.contains(key) ||
   self.pending_deleted_media.contains(key)
 }
@@ -64,7 +123,8 @@ pub fn PresentationState::pending_part_content_type(
   self : PresentationState,
   part_path : String,
 ) -> String? {
-  match self.pending_part_content_types.get(part_path.to_lower()) {
+  match
+    self.pending_part_content_types.get(normalize_part_key_lower(part_path)) {
     Some((_, ct)) => Some(ct)
     None => None
   }
@@ -84,12 +144,56 @@ pub fn PresentationState::with_presentation_dirty(
 }
 
 ///|
+/// Return a new `PresentationState` with a staged surgical part override (case-insensitive key,
+/// preserving canonical part path casing).
+pub fn PresentationState::with_part_override(
+  self : PresentationState,
+  part_path : String,
+  bytes : Bytes,
+) -> PresentationState {
+  let key = normalize_part_key_lower(part_path)
+  let canonical = match self.pending_part_overrides.get(key) {
+    Some((existing_path, _)) => existing_path
+    None => part_path
+  }
+  let next_rels = if key.has_suffix(".rels") {
+    self.pending_rels_overrides.insert(key, (canonical, bytes))
+  } else {
+    self.pending_rels_overrides
+  }
+  {
+    ..self,
+    pending_part_overrides: self.pending_part_overrides.insert(
+      key,
+      (canonical, bytes),
+    ),
+    pending_rels_overrides: next_rels,
+  }
+}
+
+///|
+/// Return a new `PresentationState` recording a media part for deletion on save.
+pub fn PresentationState::with_deleted_media(
+  self : PresentationState,
+  part_path : String,
+) -> PresentationState {
+  let key = normalize_part_key_lower(part_path)
+  if self.pending_deleted_media.contains(key) {
+    return self
+  }
+  {
+    ..self,
+    pending_deleted_media: self.pending_deleted_media.insert(key, true),
+  }
+}
+
+///|
 /// Return a new `PresentationState` recording a non-media part for deletion on save.
 pub fn PresentationState::with_deleted_part(
   self : PresentationState,
   part_path : String,
 ) -> PresentationState {
-  let key = part_path.to_lower()
+  let key = normalize_part_key_lower(part_path)
   if self.pending_deleted_parts.contains(key) {
     return self
   }
@@ -105,11 +209,16 @@ pub fn PresentationState::without_part_override(
   self : PresentationState,
   part_path : String,
 ) -> PresentationState {
-  let key = part_path.to_lower()
+  let key = normalize_part_key_lower(part_path)
   let next_ov = if self.pending_part_overrides.contains(key) {
     self.pending_part_overrides.remove(key)
   } else {
     self.pending_part_overrides
+  }
+  let next_rels = if self.pending_rels_overrides.contains(key) {
+    self.pending_rels_overrides.remove(key)
+  } else {
+    self.pending_rels_overrides
   }
   let next_ct = if self.pending_part_content_types.contains(key) {
     self.pending_part_content_types.remove(key)
@@ -119,6 +228,7 @@ pub fn PresentationState::without_part_override(
   {
     ..self,
     pending_part_overrides: next_ov,
+    pending_rels_overrides: next_rels,
     pending_part_content_types: next_ct,
   }
 }
@@ -129,7 +239,7 @@ pub fn PresentationState::without_deleted_media(
   self : PresentationState,
   part_path : String,
 ) -> PresentationState {
-  let key = part_path.to_lower()
+  let key = normalize_part_key_lower(part_path)
   if !self.pending_deleted_media.contains(key) {
     return self
   }
@@ -143,7 +253,7 @@ pub fn PresentationState::with_part_content_type(
   part_path : String,
   content_type : String,
 ) -> PresentationState {
-  let key = part_path.to_lower()
+  let key = normalize_part_key_lower(part_path)
   {
     ..self,
     pending_part_content_types: self.pending_part_content_types.insert(
@@ -180,6 +290,10 @@ pub fn PresentationState::insert_slide_slot(
     slot,
   )
   let next_slides = self.slides.insert_at(index, entry)
+  let next_part_map = self.slide_id_by_part.insert(
+    normalize_part_key_lower(slot.part_path),
+    slot.slide_id,
+  )
   let next_loaded = match slot.loaded {
     Some(_) => self.loaded_slide_ids.insert(slot.slide_id, true)
     None => self.loaded_slide_ids
@@ -193,6 +307,7 @@ pub fn PresentationState::insert_slide_slot(
     ..self,
     slides: next_slides,
     content_rev,
+    slide_id_by_part: next_part_map,
     loaded_slide_ids: next_loaded,
     dirty_slide_ids: next_dirty,
     presentation_dirty: true,
@@ -239,6 +354,13 @@ pub fn PresentationState::remove_slide_slot(
     raise @base.InvalidTarget(reason="slide not found: \{slide_id.value()}")
   }
   let (next_slides, removed) = self.slides.delete_at(idx)
+  let removed_part_key = normalize_part_key_lower(removed.payload.part_path)
+  let next_part_map = if self.slide_id_by_part.get(removed_part_key) ==
+    Some(slide_id) {
+    self.slide_id_by_part.remove(removed_part_key)
+  } else {
+    self.slide_id_by_part
+  }
   let next_loaded = if self.loaded_slide_ids.contains(slide_id) {
     self.loaded_slide_ids.remove(slide_id)
   } else {
@@ -249,12 +371,19 @@ pub fn PresentationState::remove_slide_slot(
   } else {
     self.dirty_slide_ids
   }
+  let next_rels_dirty = if self.rels_dirty_slide_ids.contains(slide_id) {
+    self.rels_dirty_slide_ids.remove(slide_id)
+  } else {
+    self.rels_dirty_slide_ids
+  }
   let next_state : PresentationState = {
     ..self,
     slides: next_slides,
     content_rev,
+    slide_id_by_part: next_part_map,
     loaded_slide_ids: next_loaded,
     dirty_slide_ids: next_dirty,
+    rels_dirty_slide_ids: next_rels_dirty,
     presentation_dirty: true,
     last_changed_slide_ids: ReadOnlyArray::from_array([slide_id]),
   }

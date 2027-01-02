@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/pdf"
 
 import {
@@ -6,6 +6,7 @@ import {
   "wasmoffice/core/transaction",
   "wasmoffice/pdf/edit",
   "wasmoffice/pdf/model",
+  "wasmoffice/pdf/reader",
   "wasmoffice/sdk/common",
 }
 
@@ -19,15 +20,17 @@ pub fn PdfSdkSession::abort_save(Self, UInt64) -> Bool
 pub fn PdfSdkSession::add_annotation(Self, @base.NodeId, @model.PdfAnnotSubtype, @model.PdfRect, String, color_rgb? : (Double, Double, Double)?, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> UInt32 raise @model.PdfError
 pub fn PdfSdkSession::annotations(Self, @base.NodeId) -> Array[@model.PdfAnnotation] raise @model.PdfError
 pub fn PdfSdkSession::apply_batch(Self, ReadOnlyArray[@edit.PdfOp], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
-pub fn PdfSdkSession::apply_redactions(Self, Array[@model.RedactionTarget], permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Result[@model.PdfRedactionReceipt, @model.PdfError]
+pub fn PdfSdkSession::apply_redactions(Self, Array[@model.RedactionTarget], permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Result[@model.PdfRedactionReceipt, @model.PdfError]
 pub fn PdfSdkSession::baseline_identity(Self) -> @transaction.StateIdentity raise @model.PdfError
 pub fn PdfSdkSession::baseline_state(Self) -> @model.PdfState raise @model.PdfError
 pub fn PdfSdkSession::begin_save(Self, target~ : @common.SaveTarget, current_source_version? : UInt64, suffix_only? : Bool, cancel? : @base.CancellationToken) -> @common.SaveRequest raise @model.PdfError
 pub fn PdfSdkSession::can_redo(Self) -> Bool
 pub fn PdfSdkSession::can_undo(Self) -> Bool
+pub fn PdfSdkSession::cancel_pending_redaction(Self, UInt64) -> Result[Unit, @model.PdfError]
 pub fn PdfSdkSession::close(Self) -> Unit
 pub fn PdfSdkSession::confirm_redaction_replacement(Self, UInt64, Bool, Bool) -> Result[Unit, @model.PdfError]
 pub fn PdfSdkSession::confirm_save(Self, @common.SaveReceipt) -> @common.AckResult raise @model.PdfError
+pub fn PdfSdkSession::container(Self) -> @reader.PdfContainer raise @model.PdfError
 pub fn PdfSdkSession::content_revision(Self) -> @base.ContentRevision raise @model.PdfError
 pub fn PdfSdkSession::decode_stream(Self, @model.PdfValue, max_bytes? : Int32, is_content? : Bool, is_image? : Bool, cancel? : @base.CancellationToken) -> Bytes raise @model.PdfError
 pub fn PdfSdkSession::delete_annotation(Self, @base.NodeId, UInt32, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
@@ -63,6 +66,7 @@ pub fn PdfSdkSession::security(Self) -> @model.PdfSecurityInfo
 pub fn PdfSdkSession::set_form_field(Self, String, String, permissions? : @base.PermissionSet, expected_source_version? : @base.VersionId, expected_state_identity? : @transaction.StateIdentity, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @base.VersionId raise @model.PdfError
 pub fn PdfSdkSession::source_id(Self) -> String
 pub fn PdfSdkSession::source_version(Self) -> @base.VersionId
+pub fn PdfSdkSession::state_identity(Self) -> @transaction.StateIdentity raise @model.PdfError
 pub fn PdfSdkSession::state_snapshot(Self) -> @transaction.DomainSnapshot[@model.PdfState] raise @model.PdfError
 pub fn PdfSdkSession::trailer(Self) -> @model.PdfTrailerMeta
 pub fn PdfSdkSession::undo(Self) -> Bool raise @model.PdfError

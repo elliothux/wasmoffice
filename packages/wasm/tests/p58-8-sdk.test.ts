@@ -3,7 +3,7 @@ import { openDocx } from "../../docx/src/index.js";
 import { openPdf } from "../../pdf/src/index.js";
 import { openPptx } from "../../pptx/src/index.js";
 import { openXlsx } from "../../xlsx/src/index.js";
-import { openOutputExporter } from "../src/index.js";
+import { WasmOfficeError, openOutputExporter } from "../src/index.js";
 import {
   dec,
   enc,
@@ -15,6 +15,10 @@ import {
   makeXlsxFixture,
   makeZip,
 } from "./fixtures.js";
+import {
+  runViewAuthorityChecks,
+  runViewSelectionGeometryChecks,
+} from "./view-authority.js";
 
 function makeDocxWithTableAndRevision(): Uint8Array {
   const xml = (s: string) => enc.encode(s);
@@ -453,5 +457,259 @@ describe("P58.8A-8E wired SDK capabilities", () => {
     expect(pdfPrint.pages[0]!.pdfRotationDeg).toBe(90);
     expectWasmError(() => pdfOut.exportVectorPdf(), "UnsupportedConstruct");
     pdfOut.close();
+  });
+
+  test("P0-03: all 4 view-*.wasm delegate to sdk/wire/* and enforce Read-only PermissionDenied (open & per-call)", async () => {
+    await runViewAuthorityChecks();
+  });
+
+  test("view-{docx,xlsx,pptx,pdf} selection_geometry uses real proportional/CJK shaping, sheet grid, shape bounds, and rotated PDF page", async () => {
+    await runViewSelectionGeometryChecks();
+  });
+
+  test("XLSX wire & SDK enforce default open budget and per-call budget (maxNodes=1, maxOps=0 -> ResourceLimit)", async () => {
+    const xml = (s: string) => enc.encode(s);
+    const threeRowXlsx = makeZip([
+      [
+        "[Content_Types].xml",
+        xml(
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        ),
+      ],
+      [
+        "_rels/.rels",
+        xml(
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        ),
+      ],
+      [
+        "xl/workbook.xml",
+        xml(
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        ),
+      ],
+      [
+        "xl/_rels/workbook.xml.rels",
+        xml(
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        ),
+      ],
+      [
+        "xl/worksheets/sheet1.xml",
+        xml(
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Alpha</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Beta</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Gamma</t></is></c></row></sheetData></worksheet>',
+        ),
+      ],
+    ]);
+    const wasm = loadWasm("xlsx.wasm");
+
+    // 1. Default session budget { maxOps: 0 } set at openXlsx rejects both copyRange and setCellString,
+    //    including when per-call budget is {}, partial { maxBytes }, or attempts to loosen { maxOps: 99 }.
+    const sZero = await openXlsx(threeRowXlsx, {
+      wasm,
+      budget: { maxOps: 0 },
+    });
+    for (const budgetOpt of [
+      undefined,
+      {},
+      { maxBytes: 10000 },
+      { maxOps: 99 },
+    ]) {
+      expectWasmError(
+        () =>
+          sZero.copyRange(
+            "Sheet1",
+            "A1:A3",
+            "Sheet1",
+            "E1",
+            budgetOpt ? { budget: budgetOpt } : undefined,
+          ),
+        "ResourceLimit",
+      );
+      expectWasmError(
+        () =>
+          sZero.setCellString(
+            "Sheet1",
+            "A1",
+            "Blocked",
+            budgetOpt ? { budget: budgetOpt } : undefined,
+          ),
+        "ResourceLimit",
+      );
+    }
+    expect(sZero.getCell("Sheet1", "A1").value).toEqual({
+      kind: "string",
+      value: "Alpha",
+    });
+    expect(sZero.getCell("Sheet1", "E1").value).toEqual({ kind: "empty" });
+    expect(sZero.isDirty).toBe(false);
+    sZero.close();
+
+    // 2. Tight open budget { maxNodes: 1 } rejects at XML parse open with ResourceLimit.
+    let openErr: unknown;
+    try {
+      await openXlsx(threeRowXlsx, { wasm, budget: { maxNodes: 1 } });
+    } catch (err) {
+      openErr = err;
+    }
+    expect(openErr).toBeInstanceOf(WasmOfficeError);
+    if (openErr instanceof WasmOfficeError) {
+      expect(openErr.code).toBe("ResourceLimit");
+    }
+
+    // 3. Per-call budgets on copyRange ({ maxNodes: 1 }, { maxOps: 0 }) and setCellString ({ maxOps: 0 }).
+    const s = await openXlsx(threeRowXlsx, { wasm });
+    expectWasmError(
+      () =>
+        s.copyRange("Sheet1", "A1:A3", "Sheet1", "E1", {
+          budget: { maxNodes: 1 },
+        }),
+      "ResourceLimit",
+    );
+    expectWasmError(
+      () =>
+        s.copyRange("Sheet1", "A1:A3", "Sheet1", "E1", {
+          budget: { maxOps: 0 },
+        }),
+      "ResourceLimit",
+    );
+    expectWasmError(
+      () =>
+        s.setCellString("Sheet1", "B1", "Blocked", {
+          budget: { maxOps: 0 },
+        }),
+      "ResourceLimit",
+    );
+    expect(s.getCell("Sheet1", "E1").value).toEqual({ kind: "empty" });
+    expect(s.isDirty).toBe(false);
+
+    // Exact-fit budget succeeds cleanly.
+    s.copyRange("Sheet1", "A1:A3", "Sheet1", "E1", {
+      budget: { maxOps: 1, maxNodes: 3, maxBytes: 28 },
+    });
+    expect(s.getCell("Sheet1", "E1").value).toEqual({
+      kind: "string",
+      value: "Alpha",
+    });
+    expect(s.getCell("Sheet1", "E2").value).toEqual({
+      kind: "string",
+      value: "Beta",
+    });
+    expect(s.getCell("Sheet1", "E3").value).toEqual({
+      kind: "string",
+      value: "Gamma",
+    });
+    s.close();
+  });
+
+  test("P1-05: DOCX, PPTX, and PDF enforce session budget inheritance across omitted, {}, partial, and tightening budgets", async () => {
+    const budgetCases = [
+      undefined,
+      {},
+      { maxBytes: 10000 },
+      { maxOps: 99 },
+    ] as const;
+
+    // DOCX
+    const d0 = await openDocx(makeDocxFixture(), {
+      wasm: loadWasm("docx.wasm"),
+      budget: { maxOps: 0 },
+    });
+    const d0Pid = d0.paragraphIds()[0]!;
+    for (const budget of budgetCases) {
+      expectWasmError(
+        () =>
+          d0.replaceParagraphText(
+            d0Pid,
+            "Blocked",
+            budget ? { budget } : undefined,
+          ),
+        "ResourceLimit",
+      );
+    }
+    d0.close();
+    const d10 = await openDocx(makeDocxFixture(), {
+      wasm: loadWasm("docx.wasm"),
+      budget: { maxOps: 10 },
+    });
+    const d10Pid = d10.paragraphIds()[0]!;
+    expectWasmError(
+      () =>
+        d10.replaceParagraphText(d10Pid, "Blocked", { budget: { maxOps: 0 } }),
+      "ResourceLimit",
+    );
+    d10.replaceParagraphText(d10Pid, "Allowed", { budget: {} });
+    d10.close();
+
+    // PPTX
+    const p0 = await openPptx(makePptxFixture(), {
+      wasm: loadWasm("pptx.wasm"),
+      budget: { maxOps: 0 },
+    });
+    const p0Sid = p0.slideShapes(0).slideId!;
+    for (const budget of budgetCases) {
+      expectWasmError(
+        () =>
+          p0.setShapeText(
+            p0Sid,
+            2,
+            ["Blocked"],
+            budget ? { budget } : undefined,
+          ),
+        "ResourceLimit",
+      );
+    }
+    p0.close();
+    const p10 = await openPptx(makePptxFixture(), {
+      wasm: loadWasm("pptx.wasm"),
+      budget: { maxOps: 10 },
+    });
+    const p10Sid = p10.slideShapes(0).slideId!;
+    expectWasmError(
+      () => p10.setShapeText(p10Sid, 2, ["Blocked"], { budget: { maxOps: 0 } }),
+      "ResourceLimit",
+    );
+    p10.setShapeText(p10Sid, 2, ["Allowed"], { budget: {} });
+    p10.close();
+
+    // PDF (including applyRedactions)
+    const pdfBytes = makeTwoPagePdfWithFormAndSecret();
+    const f0 = await openPdf(pdfBytes, {
+      wasm: loadWasm("pdf.wasm"),
+      budget: { maxOps: 0 },
+    });
+    const f0Pid = f0.pageMeta(0).pageId;
+    for (const budget of budgetCases) {
+      expectWasmError(
+        () => f0.rotatePage(f0Pid, 90, budget ? { budget } : undefined),
+        "ResourceLimit",
+      );
+      expectWasmError(
+        () =>
+          f0.applyRedactions(
+            [
+              {
+                kind: "textMarker",
+                pageIndex: 0,
+                secretText: "TOP_SECRET_TOKEN",
+              },
+            ],
+            budget ? { budget } : undefined,
+          ),
+        "ResourceLimit",
+      );
+    }
+    f0.close();
+    const f10 = await openPdf(pdfBytes, {
+      wasm: loadWasm("pdf.wasm"),
+      budget: { maxOps: 10 },
+    });
+    const f10Pid = f10.pageMeta(0).pageId;
+    expectWasmError(
+      () => f10.rotatePage(f10Pid, 90, { budget: { maxOps: 0 } }),
+      "ResourceLimit",
+    );
+    f10.rotatePage(f10Pid, 90, { budget: {} });
+    f10.close();
   });
 });

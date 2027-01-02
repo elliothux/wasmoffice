@@ -7,207 +7,6 @@
 /// - Table (`<a:tbl>`) parsing, cell text surgical edit, and formatting preservation
 
 ///|
-const T8C_P_NS : String = "http://schemas.openxmlformats.org/presentationml/2006/main"
-
-///|
-const T8C_A_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/main"
-
-///|
-const T8C_R_NS : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-
-///|
-const T8C_C_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/chart"
-
-///|
-fn t8c_hdr() -> String {
-  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
-}
-
-///|
-fn t8c_build_multimaster_pptx() -> Bytes raise @base.CoreError {
-  let img_bytes = Bytes::from_array([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01,
-  ])
-  let xlsx_bytes = Bytes::from_array([0x50, 0x4b, 0x03, 0x04, 0x11, 0x22])
-  let ct = t8c_hdr() +
-    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
-    "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
-    "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-    "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
-    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>" +
-    "<Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/>" +
-    "<Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>" +
-    "<Override PartName=\"/ppt/theme/theme2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>" +
-    "<Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/>" +
-    "<Override PartName=\"/ppt/slideMasters/slideMaster2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/>" +
-    "<Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/>" +
-    "<Override PartName=\"/ppt/slideLayouts/slideLayout2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/>" +
-    "<Override PartName=\"/ppt/slides/slide1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>" +
-    "<Override PartName=\"/ppt/slides/slide2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>" +
-    "<Override PartName=\"/ppt/notesSlides/notesSlide1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml\"/>" +
-    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>" +
-    "<Override PartName=\"/ppt/charts/style1.xml\" ContentType=\"application/vnd.ms-office.chartstyle+xml\"/>" +
-    "<Override PartName=\"/ppt/charts/colors1.xml\" ContentType=\"application/vnd.ms-office.chartcolorstyle+xml\"/>" +
-    "</Types>"
-  let root_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"ppt/presentation.xml\"/>" +
-    "</Relationships>"
-  let pres = t8c_hdr() +
-    "<p:presentation xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\">" +
-    "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rIdM1\"/><p:sldMasterId id=\"2147483649\" r:id=\"rIdM2\"/></p:sldMasterIdLst>" +
-    "<p:sldIdLst><p:sldId id=\"256\" r:id=\"rIdS1\"/><p:sldId id=\"257\" r:id=\"rIdS2\"/></p:sldIdLst>" +
-    "<p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>"
-  let pres_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdM1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>" +
-    "<Relationship Id=\"rIdM2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster2.xml\"/>" +
-    "<Relationship Id=\"rIdT1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>" +
-    "<Relationship Id=\"rIdT2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme2.xml\"/>" +
-    "<Relationship Id=\"rIdS1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide1.xml\"/>" +
-    "<Relationship Id=\"rIdS2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide2.xml\"/>" +
-    "</Relationships>"
-  let theme1 = t8c_hdr() +
-    "<a:theme xmlns:a=\"\{T8C_A_NS}\" name=\"Theme1\"><a:themeElements>" +
-    "<a:clrScheme name=\"T1\"><a:accent1><a:srgbClr val=\"112233\"/></a:accent1></a:clrScheme>" +
-    "<a:fontScheme name=\"T1\"><a:majorFont><a:latin typeface=\"Calibri\"/></a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/></a:minorFont></a:fontScheme>" +
-    "</a:themeElements></a:theme>"
-  let theme2 = t8c_hdr() +
-    "<a:theme xmlns:a=\"\{T8C_A_NS}\" name=\"Theme2\"><a:themeElements>" +
-    "<a:clrScheme name=\"T2\"><a:accent1><a:srgbClr val=\"CC3300\"/></a:accent1></a:clrScheme>" +
-    "<a:fontScheme name=\"T2\"><a:majorFont><a:latin typeface=\"Arial\"/></a:majorFont><a:minorFont><a:latin typeface=\"Arial\"/></a:minorFont></a:fontScheme>" +
-    "</a:themeElements></a:theme>"
-  let master1 = t8c_hdr() +
-    "<p:sldMaster xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree/></p:cSld></p:sldMaster>"
-  let master1_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdL1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>" +
-    "<Relationship Id=\"rIdT1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/>" +
-    "</Relationships>"
-  let master2_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdL2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout2.xml\"/>" +
-    "<Relationship Id=\"rIdT2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme2.xml\"/>" +
-    "</Relationships>"
-  let layout_xml = t8c_hdr() +
-    "<p:sldLayout xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree/></p:cSld></p:sldLayout>"
-  let layout1_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdM\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"../slideMasters/slideMaster1.xml\"/>" +
-    "</Relationships>"
-  let layout2_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdM\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"../slideMasters/slideMaster2.xml\"/>" +
-    "</Relationships>"
-  let slide1 = t8c_hdr() +
-    "<p:sld xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree>" +
-    "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-    "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
-    "<p:spPr><a:xfrm rot=\"5400000\"><a:off x=\"100000\" y=\"200000\"/><a:ext cx=\"3000000\" cy=\"600000\"/></a:xfrm></p:spPr>" +
-    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Master1 Slide</a:t></a:r></a:p></p:txBody></p:sp>" +
-    "<p:pic><p:nvPicPr><p:cNvPr id=\"3\" name=\"Logo\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>" +
-    "<p:blipFill><a:blip r:embed=\"rIdImg\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>" +
-    "<p:spPr><a:xfrm><a:off x=\"500000\" y=\"900000\"/><a:ext cx=\"1200000\" cy=\"800000\"/></a:xfrm></p:spPr></p:pic>" +
-    "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
-    "<p:xfrm><a:off x=\"2000000\" y=\"900000\"/><a:ext cx=\"3000000\" cy=\"2000000\"/></p:xfrm>" +
-    "<a:graphic><a:graphicData uri=\"\{T8C_C_NS}\"><c:chart xmlns:c=\"\{T8C_C_NS}\" r:id=\"rIdCh\"/></a:graphicData></a:graphic></p:graphicFrame>" +
-    "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"5\" name=\"Table\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
-    "<p:xfrm><a:off x=\"100000\" y=\"3200000\"/><a:ext cx=\"4000000\" cy=\"1500000\"/></p:xfrm>" +
-    "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
-    "<a:tbl><a:tblPr bandRow=\"1\"/><a:tblGrid><a:gridCol w=\"2000000\"/><a:gridCol w=\"2000000\"/></a:tblGrid>" +
-    "<a:tr h=\"750000\">" +
-    "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>H1</a:t></a:r></a:p></a:txBody><a:tcPr><a:solidFill><a:srgbClr val=\"DDEEFF\"/></a:solidFill></a:tcPr></a:tc>" +
-    "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>H2</a:t></a:r></a:p></a:txBody><a:tcPr><a:lnL w=\"12700\"/></a:tcPr></a:tc>" +
-    "</a:tr>" +
-    "<a:tr h=\"750000\">" +
-    "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>R1C1</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>" +
-    "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>R1C2</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>" +
-    "</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>" +
-    "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"10\" name=\"Grp\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
-    "<p:grpSpPr><a:xfrm><a:off x=\"100000\" y=\"5000000\"/><a:ext cx=\"2000000\" cy=\"1000000\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"1000000\" cy=\"500000\"/></a:xfrm></p:grpSpPr>" +
-    "<p:sp><p:nvSpPr><p:cNvPr id=\"11\" name=\"Grouped\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
-    "<p:spPr><a:xfrm><a:off x=\"100000\" y=\"50000\"/><a:ext cx=\"200000\" cy=\"100000\"/></a:xfrm></p:spPr>" +
-    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Child</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>" +
-    "</p:spTree></p:cSld></p:sld>"
-  let slide1_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdL\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>" +
-    "<Relationship Id=\"rIdImg\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image1.png\"/>" +
-    "<Relationship Id=\"rIdCh\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart\" Target=\"../charts/chart1.xml\"/>" +
-    "<Relationship Id=\"rIdN\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide\" Target=\"../notesSlides/notesSlide1.xml\"/>" +
-    "</Relationships>"
-  let notes1 = t8c_hdr() +
-    "<p:notes xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree/></p:cSld></p:notes>"
-  let notes1_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdSl\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"../slides/slide1.xml\"/>" +
-    "</Relationships>"
-  let slide2 = t8c_hdr() +
-    "<p:sld xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree>" +
-    "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-    "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
-    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000000\" cy=\"500000\"/></a:xfrm></p:spPr>" +
-    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Master2 Slide</a:t></a:r></a:p></p:txBody></p:sp>" +
-    "</p:spTree></p:cSld></p:sld>"
-  let slide2_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdL\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout2.xml\"/>" +
-    "</Relationships>"
-  let chart1 = t8c_hdr() +
-    "<c:chartSpace xmlns:c=\"\{T8C_C_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\">" +
-    "<c:chart><c:plotArea><c:barChart><c:ser><c:tx><c:v>S1</c:v></c:tx>" +
-    "<c:cat><c:strRef><c:strCache><c:pt idx=\"0\"><c:v>A</c:v></c:pt></c:strCache></c:strRef></c:cat>" +
-    "<c:val><c:numRef><c:f>Sheet1!$A$1:$A$1</c:f><c:numCache><c:pt idx=\"0\"><c:v>10</c:v></c:pt></c:numCache></c:numRef></c:val>" +
-    "</c:ser></c:barChart></c:plotArea></c:chart><c:externalData r:id=\"rIdX\"/></c:chartSpace>"
-  let chart1_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdSt\" Type=\"http://schemas.microsoft.com/office/2011/relationships/chartStyle\" Target=\"style1.xml\"/>" +
-    "<Relationship Id=\"rIdCo\" Type=\"http://schemas.microsoft.com/office/2011/relationships/chartColorStyle\" Target=\"colors1.xml\"/>" +
-    "<Relationship Id=\"rIdX\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/package\" Target=\"../embeddings/book1.xlsx\"/>" +
-    "</Relationships>"
-  @archive.create_zip([
-    ("[Content_Types].xml", @utf8.encode(ct)),
-    ("_rels/.rels", @utf8.encode(root_rels)),
-    ("ppt/presentation.xml", @utf8.encode(pres)),
-    ("ppt/_rels/presentation.xml.rels", @utf8.encode(pres_rels)),
-    ("ppt/theme/theme1.xml", @utf8.encode(theme1)),
-    ("ppt/theme/theme2.xml", @utf8.encode(theme2)),
-    ("ppt/slideMasters/slideMaster1.xml", @utf8.encode(master1)),
-    ("ppt/slideMasters/slideMaster2.xml", @utf8.encode(master1)),
-    ("ppt/slideMasters/_rels/slideMaster1.xml.rels", @utf8.encode(master1_rels)),
-    ("ppt/slideMasters/_rels/slideMaster2.xml.rels", @utf8.encode(master2_rels)),
-    ("ppt/slideLayouts/slideLayout1.xml", @utf8.encode(layout_xml)),
-    ("ppt/slideLayouts/slideLayout2.xml", @utf8.encode(layout_xml)),
-    ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", @utf8.encode(layout1_rels)),
-    ("ppt/slideLayouts/_rels/slideLayout2.xml.rels", @utf8.encode(layout2_rels)),
-    ("ppt/slides/slide1.xml", @utf8.encode(slide1)),
-    ("ppt/slides/_rels/slide1.xml.rels", @utf8.encode(slide1_rels)),
-    ("ppt/slides/slide2.xml", @utf8.encode(slide2)),
-    ("ppt/slides/_rels/slide2.xml.rels", @utf8.encode(slide2_rels)),
-    ("ppt/notesSlides/notesSlide1.xml", @utf8.encode(notes1)),
-    ("ppt/notesSlides/_rels/notesSlide1.xml.rels", @utf8.encode(notes1_rels)),
-    ("ppt/charts/chart1.xml", @utf8.encode(chart1)),
-    ("ppt/charts/_rels/chart1.xml.rels", @utf8.encode(chart1_rels)),
-    (
-      "ppt/charts/style1.xml",
-      @utf8.encode(
-        t8c_hdr() +
-        "<cs:chartStyle xmlns:cs=\"http://schemas.microsoft.com/office/drawing/2012/chartStyle\"/>",
-      ),
-    ),
-    (
-      "ppt/charts/colors1.xml",
-      @utf8.encode(
-        t8c_hdr() +
-        "<cs:colorStyle xmlns:cs=\"http://schemas.microsoft.com/office/drawing/2012/chartStyle\"/>",
-      ),
-    ),
-    ("ppt/embeddings/book1.xlsx", xlsx_bytes),
-    ("ppt/media/image1.png", img_bytes),
-  ])
-}
-
-///|
 test "P58.8C codec: multi-master add/duplicate/move/delete isolates charts, preserves shared media & chart styles" {
   let raw = t8c_build_multimaster_pptx()
   let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
@@ -418,78 +217,6 @@ test "P58.8C codec: bounds (sp/pic/table/grpSp), picture crop/opacity, and table
 }
 
 ///|
-fn t8c_build_unloaded_exclusive_media_pptx() -> Bytes raise @base.CoreError {
-  let shared_png = Bytes::from_array([0x89, 0x50, 0x4e, 0x47, 0x01, 0x01])
-  let exclusive_png = Bytes::from_array([0x89, 0x50, 0x4e, 0x47, 0x02, 0x02])
-  let ct = t8c_hdr() +
-    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
-    "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
-    "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-    "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
-    "<Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/>" +
-    "<Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/>" +
-    "<Override PartName=\"/ppt/slides/slide1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>" +
-    "<Override PartName=\"/ppt/slides/slide2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>" +
-    "</Types>"
-  let root_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"ppt/presentation.xml\"/>" +
-    "</Relationships>"
-  let pres = t8c_hdr() +
-    "<p:presentation xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\">" +
-    "<p:sldIdLst><p:sldId id=\"256\" r:id=\"rIdS1\"/><p:sldId id=\"257\" r:id=\"rIdS2\"/></p:sldIdLst>" +
-    "<p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>"
-  let pres_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdS1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide1.xml\"/>" +
-    "<Relationship Id=\"rIdS2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide2.xml\"/>" +
-    "</Relationships>"
-  let layout_xml = t8c_hdr() +
-    "<p:sldLayout xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree/></p:cSld></p:sldLayout>"
-  let slide1 = t8c_hdr() +
-    "<p:sld xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree>" +
-    "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-    "<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"Shared\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>" +
-    "<p:blipFill><a:blip r:embed=\"rIdShared\"/></p:blipFill>" +
-    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000\" cy=\"1000\"/></a:xfrm></p:spPr></p:pic>" +
-    "</p:spTree></p:cSld></p:sld>"
-  let slide1_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdL\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>" +
-    "<Relationship Id=\"rIdShared\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/shared.png\"/>" +
-    "</Relationships>"
-  let slide2 = t8c_hdr() +
-    "<p:sld xmlns:p=\"\{T8C_P_NS}\" xmlns:a=\"\{T8C_A_NS}\" xmlns:r=\"\{T8C_R_NS}\"><p:cSld><p:spTree>" +
-    "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-    "<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"Shared\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>" +
-    "<p:blipFill><a:blip r:embed=\"rIdShared\"/></p:blipFill>" +
-    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000\" cy=\"1000\"/></a:xfrm></p:spPr></p:pic>" +
-    "<p:pic><p:nvPicPr><p:cNvPr id=\"3\" name=\"Exclusive\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>" +
-    "<p:blipFill><a:blip r:embed=\"rIdExcl\"/></p:blipFill>" +
-    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000\" cy=\"1000\"/></a:xfrm></p:spPr></p:pic>" +
-    "</p:spTree></p:cSld></p:sld>"
-  let slide2_rels = t8c_hdr() +
-    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-    "<Relationship Id=\"rIdL\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>" +
-    "<Relationship Id=\"rIdShared\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/shared.png\"/>" +
-    "<Relationship Id=\"rIdExcl\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image2.png\"/>" +
-    "</Relationships>"
-  @archive.create_zip([
-    ("[Content_Types].xml", @utf8.encode(ct)),
-    ("_rels/.rels", @utf8.encode(root_rels)),
-    ("ppt/presentation.xml", @utf8.encode(pres)),
-    ("ppt/_rels/presentation.xml.rels", @utf8.encode(pres_rels)),
-    ("ppt/slideLayouts/slideLayout1.xml", @utf8.encode(layout_xml)),
-    ("ppt/slides/slide1.xml", @utf8.encode(slide1)),
-    ("ppt/slides/_rels/slide1.xml.rels", @utf8.encode(slide1_rels)),
-    ("ppt/slides/slide2.xml", @utf8.encode(slide2)),
-    ("ppt/slides/_rels/slide2.xml.rels", @utf8.encode(slide2_rels)),
-    ("ppt/media/shared.png", shared_png),
-    ("ppt/media/image2.png", exclusive_png),
-  ])
-}
-
-///|
 test "P58.8C codec: deleting unloaded slide removes exclusive media and preserves shared media" {
   let raw = t8c_build_unloaded_exclusive_media_pptx()
   let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
@@ -522,4 +249,741 @@ test "P58.8C codec: slide IDs and part paths stay monotonic across undo" {
   inspect(a.new_slot.slide_id != b.new_slot.slide_id, content="true")
   inspect(a.new_slot.part_path != b.new_slot.part_path, content="true")
   inspect(a.new_slot.rel_id != b.new_slot.rel_id, content="true")
+}
+
+///|
+test "P0-05 codec: deleting linked slide strips hlinkClick/hlinkMouseOver, preserves formatting, and undo restores both" {
+  let slide1_body = "<p:sp>" +
+    "<p:nvSpPr><p:cNvPr id=\"2\" name=\"JumpBtn\"><a:hlinkClick r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+    "<p:spPr><a:xfrm><a:off x=\"100\" y=\"200\"/><a:ext cx=\"3000\" cy=\"1000\"/></a:xfrm></p:spPr>" +
+    "<p:txBody><a:bodyPr/><a:lstStyle/>" +
+    "<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" b=\"1\">" +
+    "<a:hlinkClick r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/>" +
+    "<a:hlinkMouseOver r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/>" +
+    "</a:rPr><a:t>Jump to Slide B</a:t></a:r></a:p></p:txBody></p:sp>" +
+    "<p:sp>" +
+    "<p:nvSpPr><p:cNvPr id=\"3\" name=\"WebLink\"><a:hlinkClick r:id=\"rIdWeb\"/></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+    "<p:spPr><a:xfrm><a:off x=\"100\" y=\"1500\"/><a:ext cx=\"3000\" cy=\"1000\"/></a:xfrm></p:spPr>" +
+    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>External Link</a:t></a:r></a:p></p:txBody></p:sp>"
+  let raw = t8c_build_slide_link_pptx(slide1_body, [
+    (
+      "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+      "slide2.xml", false,
+    ),
+    (
+      "rIdWeb", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+      "https://example.com", true,
+    ),
+  ])
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  let s1_id = ed.state().slide_at(0).unwrap().slide_id
+  let s2_id = ed.state().slide_at(1).unwrap().slide_id
+  let (s1_data, s1_layout) = c.load_slide(ed.state(), 0)
+  ed.hydrate_slide(s1_id, s1_data, layout_part=s1_layout)
+  let prep = c.prepare_delete_slide(ed.state(), s2_id)
+  let st_del = ed.delete_slide(
+    s2_id,
+    prep.deleted_parts,
+    prep.media_external_refs,
+    part_overrides=prep.part_overrides,
+    removed_slide_rels=prep.removed_slide_rels,
+  )
+  // Loaded Slide A rels must immediately reflect rId2 removal while preserving rIdWeb.
+  let loaded_s1_rels = st_del.slide_by_id(s1_id).unwrap().loaded.unwrap().rels
+  inspect(loaded_s1_rels.iter().any(r => r.id == "rId2"), content="false")
+  inspect(loaded_s1_rels.iter().any(r => r.id == "rIdWeb"), content="true")
+  // Save must succeed with ZERO dangling relationships.
+  let (saved, _) = c.save(st_del)
+  let opc = @opc.OpcPackage::open_bytes(saved)
+  inspect(opc.has_part("ppt/slides/slide2.xml"), content="false")
+  let saved_s1_xml = @utf8.decode(opc.read_part("ppt/slides/slide1.xml"))
+  inspect(saved_s1_xml.contains("rId2"), content="false")
+  inspect(saved_s1_xml.contains("hlinksldjump"), content="false")
+  inspect(saved_s1_xml.contains("Jump to Slide B"), content="true")
+  inspect(saved_s1_xml.contains("algn=\"ctr\""), content="true")
+  inspect(saved_s1_xml.contains("b=\"1\""), content="true")
+  inspect(saved_s1_xml.contains("rIdWeb"), content="true")
+  let saved_s1_rels = @utf8.decode(
+    opc.read_part("ppt/slides/_rels/slide1.xml.rels"),
+  )
+  inspect(saved_s1_rels.contains("Id=\"rId2\""), content="false")
+  inspect(saved_s1_rels.contains("Id=\"rIdWeb\""), content="true")
+  // Reopen saved bytes succeeds cleanly.
+  let (c2, ed2) = @pptx.PptxContainer::open_bytes(saved)
+  inspect(ed2.state().slide_count(), content="1")
+  let (re_s1, _) = c2.load_slide(ed2.state(), 0)
+  assert_eq(
+    re_s1.shape_by_id(2U).unwrap().paragraphs,
+    ReadOnlyArray::from_array(["Jump to Slide B"]),
+  )
+  // Undo atomically restores BOTH Slide B AND Slide A's rId2 jump link!
+  let st_undo = ed.undo().unwrap()
+  inspect(st_undo.slide_count(), content="2")
+  let (saved_undo, _) = c.save(st_undo)
+  let opc_undo = @opc.OpcPackage::open_bytes(saved_undo)
+  inspect(opc_undo.has_part("ppt/slides/slide2.xml"), content="true")
+  let undo_s1_xml = @utf8.decode(opc_undo.read_part("ppt/slides/slide1.xml"))
+  inspect(undo_s1_xml.contains("r:id=\"rId2\""), content="true")
+  let undo_s1_rels = @utf8.decode(
+    opc_undo.read_part("ppt/slides/_rels/slide1.xml.rels"),
+  )
+  inspect(undo_s1_rels.contains("Id=\"rId2\""), content="true")
+}
+
+///|
+test "P0-05 codec: pre-edited Slide A keeps BOTH edited text and dead-link removal on delete_slide(slideB)" {
+  let slide1_body = "<p:sp>" +
+    "<p:nvSpPr><p:cNvPr id=\"2\" name=\"JumpBtn\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+    "<p:spPr><a:xfrm><a:off x=\"100\" y=\"200\"/><a:ext cx=\"3000\" cy=\"1000\"/></a:xfrm></p:spPr>" +
+    "<p:txBody><a:bodyPr/><a:lstStyle/>" +
+    "<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" b=\"1\">" +
+    "<a:hlinkClick r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/>" +
+    "</a:rPr><a:t>Original Link</a:t></a:r></a:p></p:txBody></p:sp>"
+  let raw = t8c_build_slide_link_pptx(slide1_body, [
+    (
+      "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+      "slide2.xml", false,
+    ),
+  ])
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  let s1_id = ed.state().slide_at(0).unwrap().slide_id
+  let s2_id = ed.state().slide_at(1).unwrap().slide_id
+  let (s1_data, s1_layout) = c.load_slide(ed.state(), 0)
+  ed.hydrate_slide(s1_id, s1_data, layout_part=s1_layout)
+  // Edit Slide A text BEFORE deleting Slide B.
+  let st_edited = ed.set_shape_text(
+    s1_id,
+    2U,
+    ReadOnlyArray::from_array(["Edited Title", "Second Line"]),
+  )
+  let prep = c.prepare_delete_slide(st_edited, s2_id)
+  let st_del = ed.delete_slide(
+    s2_id,
+    prep.deleted_parts,
+    prep.media_external_refs,
+    part_overrides=prep.part_overrides,
+    removed_slide_rels=prep.removed_slide_rels,
+  )
+  let (saved, _) = c.save(st_del)
+  let opc = @opc.OpcPackage::open_bytes(saved)
+  let xml = @utf8.decode(opc.read_part("ppt/slides/slide1.xml"))
+  inspect(xml.contains("hlinkClick"), content="false")
+  inspect(xml.contains("rId2"), content="false")
+  inspect(xml.contains("Edited Title"), content="true")
+  inspect(xml.contains("Second Line"), content="true")
+  inspect(xml.contains("b=\"1\""), content="true")
+  let (c2, ed2) = @pptx.PptxContainer::open_bytes(saved)
+  let (re_s1, _) = c2.load_slide(ed2.state(), 0)
+  assert_eq(
+    re_s1.shape_by_id(2U).unwrap().paragraphs,
+    ReadOnlyArray::from_array(["Edited Title", "Second Line"]),
+  )
+}
+
+///|
+test "P0-05 codec: unsupported inbound reference (non-hyperlink element or non-slide part) fails closed" {
+  // Case 1: non-hyperlink XML element (<p:custData r:id="rId2"/>) on Slide A referencing Slide B.
+  let bad_slide_body = make_sp_xml(2U, "Box", "Hello") +
+    "<p:custDataLst><p:custData r:id=\"rId2\"/></p:custDataLst>"
+  let raw_el = t8c_build_slide_link_pptx(bad_slide_body, [
+    (
+      "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+      "slide2.xml", false,
+    ),
+  ])
+  let (c1, ed1) = @pptx.PptxContainer::open_bytes(raw_el)
+  let s2_id1 = ed1.state().slide_at(1).unwrap().slide_id
+  let err1 = try {
+    ignore(c1.prepare_delete_slide(ed1.state(), s2_id1))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err1 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for non-hyperlink slide ref")
+  }
+  // Case 2: non-slide part (slideMaster1.xml) referencing Slide B.
+  let master_rels = t8c_hdr() +
+    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    "<Relationship Id=\"rIdBad\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"../slides/slide2.xml\"/>" +
+    "</Relationships>"
+  let raw_non_slide = t8c_build_slide_link_pptx(
+    make_sp_xml(2U, "Box", "Clean"),
+    [],
+    extra_parts=[
+      (
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+        @utf8.encode(master_rels),
+      ),
+    ],
+  )
+  let (c2, ed2) = @pptx.PptxContainer::open_bytes(raw_non_slide)
+  let s2_id2 = ed2.state().slide_at(1).unwrap().slide_id
+  let err2 = try {
+    ignore(c2.prepare_delete_slide(ed2.state(), s2_id2))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err2 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for non-slide inbound ref")
+  }
+}
+
+///|
+test "P1-02 codec: bidirectional inbound index builds once and repeated delete_slide stays O(delta)" {
+  let shared_png = Bytes::from_array([0x89, 0x50, 0x4e, 0x47, 0x55, 0x66])
+  let slides : Array[(String, Array[(String, String, String, Bool)])] = []
+  for i in 0..<40 {
+    let n = i + 1
+    slides.push(
+      (
+        wrap_slide_xml(
+          make_sp_xml(2U, "Title", "Slide \{n}") +
+          make_pic_xml(3U, "Logo", "rIdLogo"),
+        ),
+        [
+          (
+            "rIdLogo", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
+            "../media/logo.png", false,
+          ),
+        ],
+      ),
+    )
+  }
+  let raw = build_test_pptx_bytes(slides, extra_parts=[
+    ("ppt/media/logo.png", shared_png),
+  ])
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  inspect(c.rel_index_builds(), content="0")
+  inspect(c.open_metrics().decoded_slide_parts, content="0")
+  // Delete slide 10 -> builds index ONCE, touches O(1) owners (deleted slide + pres + 1 shared media ref).
+  let id10 = ed.state().slide_at(9).unwrap().slide_id
+  ignore(t8c_delete_slide_checked(c, ed, id10))
+  inspect(c.rel_index_builds(), content="1")
+  inspect(c.pres_ref_index_builds(), content="1")
+  inspect(c.open_metrics().decoded_slide_parts, content="0")
+  inspect(c.last_delete_inspected_owners() <= 4, content="true")
+  let parsed_after_first = c.opc().parsed_parts().length()
+  // Delete slides 20 and 30 -> ZERO index rebuilds, ZERO new OPC .rels parses, ZERO slide XML decodes, O(1) owners!
+  let id20 = ed.state().slide_at(18).unwrap().slide_id
+  ignore(t8c_delete_slide_checked(c, ed, id20))
+  let id30 = ed.state().slide_at(27).unwrap().slide_id
+  let st3 = t8c_delete_slide_checked(c, ed, id30)
+  inspect(c.rel_index_builds(), content="1")
+  inspect(c.pres_ref_index_builds(), content="1")
+  inspect(c.opc().parsed_parts().length() == parsed_after_first, content="true")
+  inspect(c.open_metrics().decoded_slide_parts, content="0")
+  inspect(c.last_delete_inspected_owners() <= 4, content="true")
+  let (saved, _) = c.save(st3)
+  let opc = @opc.OpcPackage::open_bytes(saved)
+  inspect(opc.has_part("ppt/media/logo.png"), content="true")
+  let (_, ed_re) = @pptx.PptxContainer::open_bytes(saved)
+  inspect(ed_re.state().slide_count(), content="37")
+}
+
+///|
+test "P0-10 codec: custShowLst and p14:sectionLst prune deleted slide, keep empty sldLst valid, and undo restores both" {
+  let tail = "<p:custShowLst>" +
+    "<p:custShow name=\"Review\" id=\"1\"><p:sldLst><p:sld r:id=\"rId7\"/><p:sld r:id=\"rId8\"/></p:sldLst></p:custShow>" +
+    "<p:custShow name=\"OnlyTwo\" id=\"2\"><p:sldLst><p:sld r:id=\"rId8\"/></p:sldLst></p:custShow>" +
+    "</p:custShowLst>" +
+    "<p:extLst><p:ext uri=\"{521415D9-36F7-43E2-AB2F-B90AF26B5E84}\">" +
+    "<p14:sectionLst xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\">" +
+    "<p14:section name=\"Main\" id=\"{1}\"><p14:sldIdLst>" +
+    "<p14:sldId id=\"256\"/><p14:sldId id=\"257\"/><p14:sldId id=\"258\"/>" +
+    "</p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst>"
+  let raw = t8c_build_custshow_pptx(tail)
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  let s2_id = ed.state().slide_at(1).unwrap().slide_id
+  let prep = c.prepare_delete_slide(ed.state(), s2_id)
+  let st_del = ed.delete_slide(
+    s2_id,
+    prep.deleted_parts,
+    prep.media_external_refs,
+    part_overrides=prep.part_overrides,
+    removed_slide_rels=prep.removed_slide_rels,
+  )
+  let (saved, _) = c.save(st_del)
+  let opc = @opc.OpcPackage::open_bytes(saved)
+  let pres_xml = @utf8.decode(opc.read_part("ppt/presentation.xml"))
+  let pres_rels = @utf8.decode(opc.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_xml.contains("rId8"), content="false")
+  inspect(pres_rels.contains("rId8"), content="false")
+  inspect(pres_xml.contains("<p:sld r:id=\"rId7\"/>"), content="true")
+  inspect(
+    pres_xml.contains(
+      "<p:custShow name=\"OnlyTwo\" id=\"2\"><p:sldLst></p:sldLst></p:custShow>",
+    ),
+    content="true",
+  )
+  inspect(pres_xml.contains("<p14:sldId id=\"257\"/>"), content="false")
+  inspect(pres_xml.contains("<p14:sldId id=\"256\"/>"), content="true")
+  inspect(pres_xml.contains("<p14:sldId id=\"258\"/>"), content="true")
+  // Reopen saved deck succeeds cleanly.
+  let (_, ed2) = @pptx.PptxContainer::open_bytes(saved)
+  inspect(ed2.state().slide_count(), content="2")
+  // Undo restores rId8 in both custShow entries and 257 in p14:sectionLst!
+  let st_undo = ed.undo().unwrap()
+  let (saved_undo, _) = c.save(st_undo)
+  let opc_u = @opc.OpcPackage::open_bytes(saved_undo)
+  let pres_u = @utf8.decode(opc_u.read_part("ppt/presentation.xml"))
+  let rels_u = @utf8.decode(opc_u.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_u.contains("<p:sld r:id=\"rId8\"/>"), content="true")
+  inspect(rels_u.contains("Id=\"rId8\""), content="true")
+  inspect(pres_u.contains("<p14:sldId id=\"257\"/>"), content="true")
+  let (_, ed3) = @pptx.PptxContainer::open_bytes(saved_undo)
+  inspect(ed3.state().slide_count(), content="3")
+}
+
+///|
+test "P0-10 codec: unknown presentation.xml r:id ref rejects pre-commit and save fails closed on dangling r:id" {
+  // 1. Unknown <p:extLst> element referencing deleted slide rId8 rejects pre-commit.
+  let bad_ext = "<p:extLst><p:ext uri=\"{DEADBEEF}\">" +
+    "<custom:slideRef xmlns:custom=\"http://example.com/custom\" r:id=\"rId8\"/>" +
+    "</p:ext></p:extLst>"
+  let raw_bad = t8c_build_custshow_pptx(bad_ext)
+  let (c1, ed1) = @pptx.PptxContainer::open_bytes(raw_bad)
+  let s2_id = ed1.state().slide_at(1).unwrap().slide_id
+  let err1 = try {
+    ignore(c1.prepare_delete_slide(ed1.state(), s2_id))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err1 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for unknown presentation.xml r:id")
+  }
+  inspect(ed1.state().slide_count(), content="3")
+  // 2. Save-time integrity verification fails closed if a modified XML references a missing r:id.
+  let raw_ok = t8c_build_custshow_pptx("")
+  let (c2, ed2) = @pptx.PptxContainer::open_bytes(raw_ok)
+  let broken_slide = wrap_slide_xml(make_pic_xml(9U, "Broken", "rIdMissing"))
+  let broken_state = ed2
+    .state()
+    .with_part_override("ppt/slides/slide1.xml", @utf8.encode(broken_slide))
+  let err2 = try {
+    ignore(c2.save(broken_state))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err2 {
+    Some(@base.InvalidTarget(reason~)) =>
+      inspect(reason.contains("dangling_relationship_id"), content="true")
+    _ => fail("expected save-time InvalidTarget for dangling r:id")
+  }
+}
+
+///|
+test "P0-12 codec: alias rId70 in custShowLst survives moveSlide, deleteSlide(slide2), and undo restores both" {
+  let alias_rels = "<Relationship Id=\"rId70\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"./slides/slide1.xml\"/>" +
+    "<Relationship Id=\"rIdExt\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"https://example.com/ext-slide.xml\" TargetMode=\"External\"/>"
+  let tail = "<p:custShowLst>" +
+    "<p:custShow name=\"AliasShow\" id=\"1\"><p:sldLst><p:sld r:id=\"rId70\"/><p:sld r:id=\"rId8\"/></p:sldLst></p:custShow>" +
+    "</p:custShowLst>"
+  let raw = t8c_build_custshow_pptx(tail, extra_pres_rels=alias_rels)
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  let s1_id = ed.state().slide_at(0).unwrap().slide_id
+  let s2_id = ed.state().slide_at(1).unwrap().slide_id
+  let s3_id = ed.state().slide_at(2).unwrap().slide_id
+  // 1. Pure moveSlide(slide2, 0): rId70, rId8, and external rIdExt are ALL preserved!
+  let st_moved = ed.move_slide(s2_id, 0)
+  let (saved_move, _) = c.save(st_moved)
+  let opc_m = @opc.OpcPackage::open_bytes(saved_move)
+  let pres_m = @utf8.decode(opc_m.read_part("ppt/presentation.xml"))
+  let rels_m = @utf8.decode(opc_m.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_m.contains("<p:sld r:id=\"rId70\"/>"), content="true")
+  inspect(pres_m.contains("<p:sld r:id=\"rId8\"/>"), content="true")
+  inspect(rels_m.contains("Id=\"rId70\""), content="true")
+  inspect(rels_m.contains("Id=\"rId8\""), content="true")
+  inspect(rels_m.contains("Id=\"rIdExt\""), content="true")
+  let (_, ed_m) = @pptx.PptxContainer::open_bytes(saved_move)
+  assert_eq(
+    ed_m.state().slide_ids(),
+    ReadOnlyArray::from_array([s2_id, s1_id, s3_id]),
+  )
+  // 2. deleteSlide(slide2): rId70 and rIdExt preserved; rId8 pruned from XML & .rels!
+  let prep_del = c.prepare_delete_slide(ed.state(), s2_id)
+  let st_del = ed.delete_slide(
+    s2_id,
+    prep_del.deleted_parts,
+    prep_del.media_external_refs,
+    part_overrides=prep_del.part_overrides,
+    removed_slide_rels=prep_del.removed_slide_rels,
+  )
+  let (saved_del, _) = c.save(st_del)
+  let opc_d = @opc.OpcPackage::open_bytes(saved_del)
+  let pres_d = @utf8.decode(opc_d.read_part("ppt/presentation.xml"))
+  let rels_d = @utf8.decode(opc_d.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_d.contains("<p:sld r:id=\"rId70\"/>"), content="true")
+  inspect(rels_d.contains("Id=\"rId70\""), content="true")
+  inspect(rels_d.contains("Id=\"rIdExt\""), content="true")
+  inspect(pres_d.contains("rId8"), content="false")
+  inspect(rels_d.contains("Id=\"rId8\""), content="false")
+  let (_, ed_d) = @pptx.PptxContainer::open_bytes(saved_del)
+  assert_eq(ed_d.state().slide_ids(), ReadOnlyArray::from_array([s1_id, s3_id]))
+  // 3. undo() while presentation is STILL dirty (moveSlide active) restores rId70 AND rId8 via surgical serializer!
+  let st_undo = ed.undo().unwrap()
+  inspect(st_undo.is_presentation_dirty(), content="true")
+  let (saved_u, _) = c.save(st_undo)
+  let opc_u = @opc.OpcPackage::open_bytes(saved_u)
+  let pres_u = @utf8.decode(opc_u.read_part("ppt/presentation.xml"))
+  let rels_u = @utf8.decode(opc_u.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_u.contains("<p:sld r:id=\"rId70\"/>"), content="true")
+  inspect(pres_u.contains("<p:sld r:id=\"rId8\"/>"), content="true")
+  inspect(rels_u.contains("Id=\"rId70\""), content="true")
+  inspect(rels_u.contains("Id=\"rId8\""), content="true")
+  let (_, ed_u) = @pptx.PptxContainer::open_bytes(saved_u)
+  assert_eq(
+    ed_u.state().slide_ids(),
+    ReadOnlyArray::from_array([s2_id, s1_id, s3_id]),
+  )
+}
+
+///|
+test "P0-12 codec: dual aliases rId8+rId80 to deleted slide2 prune cleanly and undo restores both" {
+  let alias_rels = "<Relationship Id=\"rId70\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"/ppt/slides/slide1.xml\"/>" +
+    "<Relationship Id=\"rId80\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide2.xml\"/>"
+  let tail = "<p:custShowLst>" +
+    "<p:custShow name=\"DualAlias\" id=\"1\"><p:sldLst><p:sld r:id=\"rId70\"/><p:sld r:id=\"rId8\"/><p:sld r:id=\"rId80\"/></p:sldLst></p:custShow>" +
+    "</p:custShowLst>"
+  let raw = t8c_build_custshow_pptx(tail, extra_pres_rels=alias_rels)
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  let s2_id = ed.state().slide_at(1).unwrap().slide_id
+  // moveSlide preserves all aliases.
+  let (saved_move, _) = c.save(ed.move_slide(s2_id, 0))
+  let opc_m = @opc.OpcPackage::open_bytes(saved_move)
+  let pres_m = @utf8.decode(opc_m.read_part("ppt/presentation.xml"))
+  let rels_m = @utf8.decode(opc_m.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_m.contains("<p:sld r:id=\"rId70\"/>"), content="true")
+  inspect(pres_m.contains("<p:sld r:id=\"rId8\"/>"), content="true")
+  inspect(pres_m.contains("<p:sld r:id=\"rId80\"/>"), content="true")
+  inspect(rels_m.contains("Id=\"rId70\""), content="true")
+  inspect(rels_m.contains("Id=\"rId8\""), content="true")
+  inspect(rels_m.contains("Id=\"rId80\""), content="true")
+  // deleteSlide(slide2) prunes BOTH rId8 and rId80 cleanly, preserving rId70.
+  let prep = c.prepare_delete_slide(ed.state(), s2_id)
+  let st_del = ed.delete_slide(
+    s2_id,
+    prep.deleted_parts,
+    prep.media_external_refs,
+    part_overrides=prep.part_overrides,
+    removed_slide_rels=prep.removed_slide_rels,
+  )
+  let (saved_del, _) = c.save(st_del)
+  let opc_d = @opc.OpcPackage::open_bytes(saved_del)
+  let pres_d = @utf8.decode(opc_d.read_part("ppt/presentation.xml"))
+  let rels_d = @utf8.decode(opc_d.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_d.contains("<p:sld r:id=\"rId70\"/>"), content="true")
+  inspect(rels_d.contains("Id=\"rId70\""), content="true")
+  inspect(pres_d.contains("rId8"), content="false")
+  inspect(pres_d.contains("rId80"), content="false")
+  inspect(rels_d.contains("Id=\"rId8\""), content="false")
+  inspect(rels_d.contains("Id=\"rId80\""), content="false")
+  let (_, ed_d) = @pptx.PptxContainer::open_bytes(saved_del)
+  inspect(ed_d.state().slide_count(), content="2")
+  // undo() restores BOTH rId8 and rId80 in presentation.xml AND presentation.xml.rels!
+  let (saved_u, _) = c.save(ed.undo().unwrap())
+  let opc_u = @opc.OpcPackage::open_bytes(saved_u)
+  let pres_u = @utf8.decode(opc_u.read_part("ppt/presentation.xml"))
+  let rels_u = @utf8.decode(opc_u.read_part("ppt/_rels/presentation.xml.rels"))
+  inspect(pres_u.contains("<p:sld r:id=\"rId70\"/>"), content="true")
+  inspect(pres_u.contains("<p:sld r:id=\"rId8\"/>"), content="true")
+  inspect(pres_u.contains("<p:sld r:id=\"rId80\"/>"), content="true")
+  inspect(rels_u.contains("Id=\"rId8\""), content="true")
+  inspect(rels_u.contains("Id=\"rId80\""), content="true")
+  let (_, ed_u) = @pptx.PptxContainer::open_bytes(saved_u)
+  inspect(ed_u.state().slide_count(), content="3")
+}
+
+///|
+test "P0-12 codec: unsupported alias ref to deleted slide or unresolvable r:id in presentation.xml rejects pre-commit" {
+  // 1. Alias rId80 -> slides/slide2.xml in <p:extLst> rejects deleteSlide(slide2) pre-commit.
+  let raw_alias_ext = t8c_build_custshow_pptx(
+    "<p:extLst><p:ext uri=\"{DEADBEEF}\"><custom:slideRef xmlns:custom=\"http://example.com/custom\" r:id=\"rId80\"/></p:ext></p:extLst>",
+    extra_pres_rels="<Relationship Id=\"rId80\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide2.xml\"/>",
+  )
+  let (c1, ed1) = @pptx.PptxContainer::open_bytes(raw_alias_ext)
+  let s2_id1 = ed1.state().slide_at(1).unwrap().slide_id
+  let err1 = try {
+    ignore(c1.prepare_delete_slide(ed1.state(), s2_id1))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err1 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for alias rId80 in extLst")
+  }
+  // 2. Alias rId70 -> slides/slide1.xml in <p:extLst>: deleting slide2 succeeds & keeps rId70; deleting slide1 rejects pre-commit!
+  let raw_live_ext = t8c_build_custshow_pptx(
+    "<p:extLst><p:ext uri=\"{CAFEBABE}\"><custom:slideRef xmlns:custom=\"http://example.com/custom\" r:id=\"rId70\"/></p:ext></p:extLst>",
+    extra_pres_rels="<Relationship Id=\"rId70\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide1.xml\"/>",
+  )
+  let (c2, ed2) = @pptx.PptxContainer::open_bytes(raw_live_ext)
+  let s1_id2 = ed2.state().slide_at(0).unwrap().slide_id
+  let s2_id2 = ed2.state().slide_at(1).unwrap().slide_id
+  let prep2 = c2.prepare_delete_slide(ed2.state(), s2_id2)
+  let st2 = ed2.delete_slide(
+    s2_id2,
+    prep2.deleted_parts,
+    prep2.media_external_refs,
+    part_overrides=prep2.part_overrides,
+    removed_slide_rels=prep2.removed_slide_rels,
+  )
+  let (saved2, _) = c2.save(st2)
+  let rels2 = @utf8.decode(
+    @opc.OpcPackage::open_bytes(saved2).read_part(
+      "ppt/_rels/presentation.xml.rels",
+    ),
+  )
+  inspect(rels2.contains("Id=\"rId70\""), content="true")
+  let err2 = try {
+    ignore(c2.prepare_delete_slide(ed2.state(), s1_id2))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err2 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct when deleting slide1 with rId70")
+  }
+  // 3. Unresolvable r:id in presentation.xml <p:extLst> rejects deleteSlide pre-commit.
+  let raw_missing = t8c_build_custshow_pptx(
+    "<p:extLst><p:ext uri=\"{BADC0DE}\"><custom:slideRef xmlns:custom=\"http://example.com/custom\" r:id=\"rIdMissing\"/></p:ext></p:extLst>",
+  )
+  let (c3, ed3) = @pptx.PptxContainer::open_bytes(raw_missing)
+  let s2_id3 = ed3.state().slide_at(1).unwrap().slide_id
+  let err3 = try {
+    ignore(c3.prepare_delete_slide(ed3.state(), s2_id3))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err3 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ =>
+      fail("expected UnsupportedConstruct for unresolvable presentation r:id")
+  }
+}
+
+///|
+test "P0-12 codec: custShowLst rejects unresolvable or non-slide r:id and addSlide->deleteSlide checks presentation.xml" {
+  // 1. Unresolvable r:id inside <p:custShowLst> rejects deleteSlide pre-commit.
+  let raw_cust_missing = t8c_build_custshow_pptx(
+    "<p:custShowLst><p:custShow name=\"BadMissing\" id=\"1\"><p:sldLst><p:sld r:id=\"rIdMissing\"/></p:sldLst></p:custShow></p:custShowLst>",
+  )
+  let (c1, ed1) = @pptx.PptxContainer::open_bytes(raw_cust_missing)
+  let s2_id1 = ed1.state().slide_at(1).unwrap().slide_id
+  let err1 = try {
+    ignore(c1.prepare_delete_slide(ed1.state(), s2_id1))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err1 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for missing r:id in custShowLst")
+  }
+  // 2. Non-slide relationship (slideMaster rIdMaster1) inside <p:custShowLst> rejects deleteSlide pre-commit.
+  let raw_cust_master = t8c_build_custshow_pptx(
+    "<p:custShowLst><p:custShow name=\"BadMaster\" id=\"1\"><p:sldLst><p:sld r:id=\"rIdMaster1\"/></p:sldLst></p:custShow></p:custShowLst>",
+    extra_pres_rels="<Relationship Id=\"rIdMaster1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>",
+  )
+  let (c2, ed2) = @pptx.PptxContainer::open_bytes(raw_cust_master)
+  let s2_id2 = ed2.state().slide_at(1).unwrap().slide_id
+  let err2 = try {
+    ignore(c2.prepare_delete_slide(ed2.state(), s2_id2))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err2 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ =>
+      fail(
+        "expected UnsupportedConstruct for non-slide rIdMaster1 in custShowLst",
+      )
+  }
+  // 3. In-session addSlide() -> deleteSlide(added) still checks presentation.xml and rejects unresolvable <p:extLst> r:id pre-commit.
+  let raw_ext_missing = t8c_build_custshow_pptx(
+    "<p:extLst><p:ext uri=\"{BADC0DE}\"><custom:slideRef xmlns:custom=\"http://example.com/custom\" r:id=\"rIdMissing\"/></p:ext></p:extLst>",
+  )
+  let (c3, ed3) = @pptx.PptxContainer::open_bytes(raw_ext_missing)
+  let prep_add = c3.prepare_add_slide(ed3.state())
+  let added_id = prep_add.new_slot.slide_id
+  let st_added = ed3.add_slide(
+    prep_add.insert_at,
+    prep_add.new_slot,
+    prep_add.part_overrides,
+    prep_add.content_types,
+  )
+  let err3 = try {
+    ignore(c3.prepare_delete_slide(st_added, added_id))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err3 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ =>
+      fail(
+        "expected UnsupportedConstruct when deleting in-session added slide with dangling extLst r:id",
+      )
+  }
+  inspect(ed3.state().slide_count(), content="4")
+  // 4. Sequential in-session deletes with custShowLst referencing both deleted slides succeed and save cleanly.
+  let raw_seq = t8c_build_custshow_pptx(
+    "<p:custShowLst><p:custShow name=\"Seq\" id=\"1\"><p:sldLst><p:sld r:id=\"rId7\"/><p:sld r:id=\"rId8\"/><p:sld r:id=\"rId9\"/></p:sldLst></p:custShow></p:custShowLst>",
+  )
+  let (c4, ed4) = @pptx.PptxContainer::open_bytes(raw_seq)
+  let s2_id4 = ed4.state().slide_at(1).unwrap().slide_id
+  let s3_id4 = ed4.state().slide_at(2).unwrap().slide_id
+  ignore(t8c_delete_slide_checked(c4, ed4, s2_id4))
+  let st4b = t8c_delete_slide_checked(c4, ed4, s3_id4)
+  let (saved4, _) = c4.save(st4b)
+  let (_, ed4_re) = @pptx.PptxContainer::open_bytes(saved4)
+  inspect(ed4_re.state().slide_count(), content="1")
+}
+
+///|
+test "P0-12 codec: opening deck with duplicate sldIdLst target slide part fails closed with CorruptFormat" {
+  let raw = t8c_build_dup_sldid_pptx()
+  let err = try {
+    ignore(@pptx.PptxContainer::open_bytes(raw))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err {
+    Some(@base.CorruptFormat(part~, reason~)) => {
+      inspect(part, content="ppt/presentation.xml")
+      inspect(
+        reason.contains(
+          "duplicate slide target part in presentation.xml sldIdLst",
+        ),
+        content="true",
+      )
+    }
+    _ => fail("expected CorruptFormat for duplicate sldIdLst target slide part")
+  }
+}
+
+///|
+test "P1-06 codec: lazy PresRefIndex builds once and repeated prepare_delete_slide stays O(delta)" {
+  let raw = t8c_build_many_slides_with_ext_pptx(60)
+  let (c, ed) = @pptx.PptxContainer::open_bytes(raw)
+  inspect(c.pres_ref_index_builds(), content="0")
+  inspect(c.rel_index_builds(), content="0")
+  inspect(c.open_metrics().decoded_slide_parts, content="0")
+  // Delete -> undo -> re-delete + sequential deletes build PresRefIndex & RelIndex ONCE in O(1).
+  let last_id = ed.state().slide_at(59).unwrap().slide_id
+  ignore(t8c_delete_slide_checked(c, ed, last_id))
+  inspect(c.pres_ref_index_builds(), content="1")
+  inspect(c.rel_index_builds(), content="1")
+  inspect(ed.undo() is Some(_), content="true")
+  for step in 0..<5 {
+    let idx = ed.state().slide_count() - 1 - step
+    let sid = ed.state().slide_at(idx).unwrap().slide_id
+    ignore(t8c_delete_slide_checked(c, ed, sid))
+    inspect(c.pres_ref_index_builds(), content="1")
+    inspect(c.rel_index_builds(), content="1")
+    inspect(c.last_delete_inspected_owners() <= 3, content="true")
+  }
+  inspect(c.open_metrics().decoded_slide_parts, content="0")
+  // Deleting slide 1 (pinned by <p:extLst> rIdAlias1) still rejects pre-commit in O(1).
+  let s1_id = ed.state().slide_at(0).unwrap().slide_id
+  let err = try {
+    ignore(c.prepare_delete_slide(ed.state(), s1_id))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for extLst-pinned slide1")
+  }
+  inspect(c.pres_ref_index_builds(), content="1")
+  let (saved, _) = c.save(ed.state())
+  let (_, ed_re) = @pptx.PptxContainer::open_bytes(saved)
+  inspect(ed_re.state().slide_count(), content="55")
+  // Orphan SLIDE_REL in custShowLst or extLst still rejects pre-commit.
+  for
+    tail in [
+      "<p:custShowLst><p:custShow name=\"Orphan\" id=\"1\"><p:sldLst><p:sld r:id=\"rIdOrphan\"/></p:sldLst></p:custShow></p:custShowLst>",
+      "<p:extLst><p:ext uri=\"{BADC0DE}\"><custom:pin xmlns:custom=\"http://example.com/custom\" r:id=\"rIdOrphan\"/></p:ext></p:extLst>",
+    ] {
+    let raw_or = t8c_build_custshow_pptx(
+      tail,
+      extra_pres_rels="<Relationship Id=\"rIdOrphan\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide999.xml\"/>",
+    )
+    let (c_or, ed_or) = @pptx.PptxContainer::open_bytes(raw_or)
+    let err_or = try {
+      ignore(
+        c_or.prepare_delete_slide(
+          ed_or.state(),
+          ed_or.state().slide_at(1).unwrap().slide_id,
+        ),
+      )
+      None
+    } catch {
+      e => Some(e)
+    }
+    inspect(err_or is Some(@base.UnsupportedConstruct(..)), content="true")
+  }
+}
+
+///|
+test "P0-14 codec: delete unloaded slide -> undo -> hydrate across all 6 pre-read combos, strict rejection, and cold link undo" {
+  for del_idx in [0, 1] {
+    for pre in ["none", "other", "target"] {
+      t8c_verify_delete_undo_hydrate_combo(del_idx, pre)
+    }
+  }
+  t8c_verify_hydrate_rejects_deleted_or_missing()
+  t8c_verify_cold_link_delete_hydrate_undo()
 }

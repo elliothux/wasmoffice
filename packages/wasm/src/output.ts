@@ -77,7 +77,9 @@ export interface VectorPdfOptionsInput {
   readonly producer?: string;
   readonly compressStreams?: boolean;
   readonly requireExplicitFontLicense?: boolean;
+  /** Embed supplied SFNT/TrueType font programs as Type0 CIDFontType2 (defaults to true). */
   readonly embedFontRequested?: boolean;
+  readonly lossyFallback?: boolean;
   readonly fontLicenses?: readonly OutputFontLicenseInput[];
 }
 
@@ -122,6 +124,8 @@ export interface VectorPdfMetrics {
   readonly extGstateCount: number;
   readonly shadingCount: number;
   readonly fullPageRasterFallbacks: number;
+  readonly substitutedGlyphCount: number;
+  readonly missingCodepoints: readonly number[];
 }
 
 export interface VectorPdfExportResult {
@@ -253,6 +257,9 @@ function serializeVectorOptions(
   if (options.embedFontRequested !== undefined) {
     out["embedFontRequested"] = options.embedFontRequested;
   }
+  if (options.lossyFallback !== undefined) {
+    out["lossyFallback"] = options.lossyFallback;
+  }
   if (options.fontLicenses !== undefined) {
     out["fontLicenses"] = serializeLicenses(options.fontLicenses);
   }
@@ -267,6 +274,27 @@ function parseRect(raw: unknown, label: string): OutputRect {
     w: expectNumber(obj, "w"),
     h: expectNumber(obj, "h"),
   };
+}
+
+function expectNumberArray(
+  obj: Record<string, unknown>,
+  key: string,
+): number[] {
+  const raw = obj[key];
+  if (!Array.isArray(raw)) {
+    throw new WasmOfficeError("Corruption", `Expected array field '${key}'`);
+  }
+  const out: number[] = [];
+  for (const item of raw) {
+    if (typeof item !== "number" || !Number.isFinite(item)) {
+      throw new WasmOfficeError(
+        "Corruption",
+        `Expected finite number elements in '${key}'`,
+      );
+    }
+    out.push(item);
+  }
+  return out;
 }
 
 export class OutputExporter {
@@ -468,6 +496,8 @@ export class OutputExporter {
             value,
             "fullPageRasterFallbacks",
           ),
+          substitutedGlyphCount: expectNumber(value, "substitutedGlyphCount"),
+          missingCodepoints: expectNumberArray(value, "missingCodepoints"),
         },
       };
     } finally {

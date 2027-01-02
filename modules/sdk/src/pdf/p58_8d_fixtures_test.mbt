@@ -256,3 +256,61 @@ fn p8d_build_redaction_pdf() -> Bytes {
   )
   Bytes::from_array(buf[:])
 }
+
+///|
+fn p8d_assert_frozen(
+  action : () -> Unit raise @model.PdfError,
+  label : String,
+) -> Unit raise {
+  let res : Result[Unit, @model.PdfError] = try {
+    action()
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  guard res is Err(@model.InvalidTarget(reason~)) &&
+    reason.contains("pending_redaction_active") else {
+    fail("expected pending_redaction_active for \{label}")
+  }
+}
+
+///|
+fn p8d_assert_cleanup_frozen(
+  action : () -> Unit raise @model.PdfError,
+  label : String,
+) -> Unit raise {
+  let res : Result[Unit, @model.PdfError] = try {
+    action()
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  guard res is Err(@model.IoError(reason="redaction_host_cleanup_failed")) else {
+    fail("expected redaction_host_cleanup_failed for \{label}")
+  }
+}
+
+///|
+fn p8d_budget(ops : Int32, nodes : Int32, bytes : Int32) -> @base.Budget {
+  @base.Budget::new(
+    max_ops=ops,
+    max_nodes=nodes,
+    max_bytes=bytes,
+    max_resources=100,
+  ) catch {
+    e => abort("budget init failed: \{Repr(e)}")
+  }
+}
+
+///|
+fn p8d_confirm_receipt(req : @common.SaveRequest) -> @common.SaveReceipt {
+  @common.SaveReceipt::new(
+    request_seq=req.request_seq(),
+    doc_id=req.doc_id(),
+    source_id=req.source_id(),
+    target=req.target(),
+    version_id=req.version_id(),
+    content_hash=req.content_hash(),
+    outcome=@common.SaveOutcome::Confirmed,
+  )
+}

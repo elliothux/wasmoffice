@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/document/edit"
 
 import {
@@ -81,6 +81,7 @@ pub fn DocumentSession::export_tx_log(Self) -> @transaction.DomainTxLog[Document
 pub fn DocumentSession::from_texts(doc_id~ : @base.DocumentId, origin_digest~ : String, texts~ : Array[String], protection? : @model.ProtectionState) -> Self raise @base.CoreError
 pub fn DocumentSession::is_closed(Self) -> Bool
 pub fn DocumentSession::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn DocumentSession::last_layout_change(Self) -> LayoutChangeKind
 pub fn DocumentSession::new(doc_id~ : @base.DocumentId, origin_digest~ : String, paragraphs~ : Array[@model.Paragraph], resources? : ReadOnlyArray[@base.LogicalResourceRef], protection? : @model.ProtectionState, extensions? : @model.ExtensionSummary, layout_snapshot? : @model.DocLayoutSnapshot?, tables? : ReadOnlyArray[@model.TableModel], revisions? : ReadOnlyArray[@model.RevisionModel], next_comment_seq? : UInt64, next_bookmark_seq? : UInt64) -> Self raise @base.CoreError
 pub fn DocumentSession::replay_and_verify(@model.DocumentState, @transaction.StateIdentity, @transaction.DomainTxLog[DocumentChange], expected_head_id? : @transaction.StateIdentity, budget? : @base.Budget) -> (@model.DocumentState, @transaction.StateIdentity) raise @base.CoreError
 pub fn DocumentSession::snapshot(Self) -> @transaction.DomainSnapshot[@model.DocumentState] raise @base.CoreError
@@ -104,6 +105,13 @@ pub(all) enum DocxBatchOp {
   AddBookmark(paragraph_id~ : @base.NodeId, start_offset~ : Int32, end_offset~ : Int32, name~ : String, id_floor~ : UInt64)
   AcceptRevision(rev_id~ : String)
   RejectRevision(rev_id~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LayoutChangeKind {
+  None
+  PlainParagraphText(ReadOnlyArray[@base.NodeId])
+  FullResync
 }
 
 // Type aliases

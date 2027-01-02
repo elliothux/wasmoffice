@@ -814,7 +814,16 @@ pub fn PptxContainer::save(
     }
   }
   if state.is_presentation_dirty() {
-    let pres_bytes = serialize_presentation_xml_surgical(self.pres_xml, state)
+    let live_slide_rids = collect_live_slide_rids(
+      self.opc,
+      self.main_part,
+      state,
+    )
+    let pres_bytes = serialize_presentation_xml_surgical(
+      self.pres_xml,
+      state,
+      extra_live_rids=live_slide_rids,
+    )
     stage(self.main_part, pres_bytes, None)
     let (pres_rels_path, pres_rels_bytes) = serialize_presentation_rels_surgical(
       self.opc,
@@ -851,6 +860,12 @@ pub fn PptxContainer::save(
       updates.push(@opc.DeletePart(name=media_path))
     }
   }
+  verify_staged_xml_rels_integrity(
+    self.opc,
+    staged,
+    staged_order,
+    emitted_deletes,
+  )
   let (out, metrics) = self.opc.save_with_updates(updates, cancel~)
   (
     out,

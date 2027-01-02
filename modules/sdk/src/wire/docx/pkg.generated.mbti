@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/wire/docx"
 
 import {
@@ -22,8 +22,13 @@ pub struct DocxSlot {
 }
 pub fn DocxSlot::clear_outputs(Self) -> Unit
 pub fn DocxSlot::close(Self) -> Unit
+pub fn DocxSlot::default_budget(Self) -> @base.Budget?
+pub fn DocxSlot::default_permissions(Self) -> @base.PermissionSet
 pub fn DocxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn DocxSlot::is_closed(Self) -> Bool
 pub fn DocxSlot::new(copy_target_id? : String) -> Self
+pub fn DocxSlot::push_output(Self, Bytes) -> Int32
+pub fn DocxSlot::session(Self) -> @wasmoffice/sdk/docx.DocxSession?
 pub fn DocxSlot::take_latest_output(Self) -> Bytes?
 pub fn DocxSlot::take_output(Self, Int32) -> Bytes
 

@@ -316,9 +316,8 @@ fn dispatch_embedded_pptx(
       Ok(p) => p
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
     }
-    let budget = match @wire_common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => slot.budget
+    let budget = match @wire_common.effective_budget(slot.budget, obj) {
+      Ok(b) => b
       Err(msg) => return @wire_common.err_json(ResourceLimit, msg)
     }
     let cancel = match @wire_common.opt_cancel(cancels, obj) {
@@ -379,9 +378,8 @@ fn dispatch_embedded_pptx(
       Ok(p) => p
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
     }
-    let budget = match @wire_common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => slot.budget
+    let budget = match @wire_common.effective_budget(slot.budget, obj) {
+      Ok(b) => b
       Err(msg) => return @wire_common.err_json(ResourceLimit, msg)
     }
     let cancel = match @wire_common.opt_cancel(cancels, obj) {
@@ -442,9 +440,8 @@ fn dispatch_embedded_pptx(
       Ok(p) => p
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
     }
-    let budget = match @wire_common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => slot.budget
+    let budget = match @wire_common.effective_budget(slot.budget, obj) {
+      Ok(b) => b
       Err(msg) => return @wire_common.err_json(ResourceLimit, msg)
     }
     let cancel = match @wire_common.opt_cancel(cancels, obj) {

@@ -9,6 +9,7 @@ fn check_font_export_allowed(
   licenses_by_family : Map[String, @print.OutputFontLicense],
   font_env : @fonts.LayoutFontEnv?,
   options : VectorPdfOptions,
+  has_font_program : Bool,
 ) -> Unit raise @base.CoreError {
   match licenses.get(face_id) {
     Some(lic) =>
@@ -41,7 +42,8 @@ fn check_font_export_allowed(
           }
         None => ()
       }
-      if options.require_explicit_font_license || options.embed_font_requested {
+      if options.require_explicit_font_license ||
+        (options.embed_font_requested && has_font_program) {
         raise @base.PermissionDenied(
           permission=@base.Permission::ExportResources,
           detail="font_export_not_licensed: missing license metadata for face_id=\{face_id}",
@@ -59,6 +61,7 @@ fn validate_page_input(
   licenses_by_family : Map[String, @print.OutputFontLicense],
   font_env : @fonts.LayoutFontEnv?,
   options : VectorPdfOptions,
+  prog_by_face : Map[UInt64, VectorPdfFontProgram],
   referenced_faces : Map[UInt64, Bool],
 ) -> Unit raise @base.CoreError {
   if !@scene.is_finite_double(page.page_width_pt) ||
@@ -82,7 +85,12 @@ fn validate_page_input(
       Glyphs(face_id~, ..) => {
         referenced_faces[face_id] = true
         check_font_export_allowed(
-          face_id, licenses, licenses_by_family, font_env, options,
+          face_id,
+          licenses,
+          licenses_by_family,
+          font_env,
+          options,
+          prog_by_face.contains(face_id),
         )
       }
       _ => ()
@@ -104,6 +112,7 @@ fn validate_page_input(
       licenses_by_family,
       font_env,
       options,
+      prog_by_face.contains(run.face_id),
     )
   }
 }
@@ -189,6 +198,7 @@ pub fn export_vector_pdf(
       licenses_by_family,
       font_env,
       options,
+      prog_by_face,
       referenced_faces,
     )
   }
@@ -227,6 +237,7 @@ pub fn export_vector_pdf(
   let doc = PdfDocBuilder::new(
     options.compress_streams,
     options.embed_font_requested,
+    options.lossy_fallback,
     parsed_fonts,
   )
   let page_ids : Array[Int32] = Array(capacity=pages.length())
@@ -288,6 +299,8 @@ pub fn export_vector_pdf(
       ext_gstate_count: doc.ext_gstate_count,
       shading_count: doc.shading_count,
       full_page_raster_fallbacks: 0,
+      substituted_glyph_count: doc.substituted_glyph_count,
+      missing_codepoints: ReadOnlyArray::from_array(doc.missing_codepoints),
     },
   }
 }

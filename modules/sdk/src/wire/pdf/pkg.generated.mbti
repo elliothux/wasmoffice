@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/wire/pdf"
 
 import {
@@ -22,8 +22,13 @@ pub struct PdfSlot {
 }
 pub fn PdfSlot::clear_outputs(Self) -> Unit
 pub fn PdfSlot::close(Self) -> Unit
+pub fn PdfSlot::default_budget(Self) -> @base.Budget?
+pub fn PdfSlot::default_permissions(Self) -> @base.PermissionSet
 pub fn PdfSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn PdfSlot::is_closed(Self) -> Bool
 pub fn PdfSlot::new(copy_target_id? : String) -> Self
+pub fn PdfSlot::push_output(Self, Bytes) -> Int32
+pub fn PdfSlot::session(Self) -> @wasmoffice/sdk/pdf.PdfSdkSession?
 pub fn PdfSlot::take_latest_output(Self) -> Bytes?
 pub fn PdfSlot::take_output(Self, Int32) -> Bytes
 

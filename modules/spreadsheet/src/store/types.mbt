@@ -82,6 +82,8 @@ pub struct LoadedSheetBaseline {
   formulas : ReadOnlyArray[(CellCoord, FormulaCell)]
   merge_ranges : ReadOnlyArray[MergeRange]
   priv formula_index : SheetFormulaIndex
+  priv cell_count : Int32
+  priv mut range_index : SparseBaselineIndex?
 }
 
 ///|
@@ -119,6 +121,8 @@ pub fn LoadedSheetBaseline::new(
     formulas: resolved_formulas,
     merge_ranges,
     formula_index: SheetFormulaIndex::from_formulas(resolved_formulas),
+    cell_count: cells.length(),
+    range_index: None,
   }
 }
 
@@ -215,6 +219,7 @@ pub struct SheetState {
   priv cache_index : Int32
   priv locally_loaded : Bool
   edited_cells : @immut_hashmap.HashMap[CellCoord, CellRecord]
+  priv edited_cell_count : Int32
   priv formula_overrides : @immut_hashmap.HashMap[CellCoord, FormulaCell?]
   dirty_coords : @immut_hashmap.HashMap[CellCoord, Bool]
   dirty : Bool
@@ -241,6 +246,7 @@ fn bind_sheet_to_cache(
     cache_index: index,
     locally_loaded: sheet.locally_loaded,
     edited_cells: sheet.edited_cells,
+    edited_cell_count: sheet.edited_cell_count,
     formula_overrides: sheet.formula_overrides,
     dirty_coords: sheet.dirty_coords,
     dirty: sheet.dirty,
@@ -270,6 +276,7 @@ pub fn SheetState::unloaded(
     cache_index: -1,
     locally_loaded: false,
     edited_cells: @immut_hashmap.HashMap::empty(),
+    edited_cell_count: 0,
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: false,
@@ -539,6 +546,7 @@ pub fn SheetState::with_cell(
       cache_index: self.cache_index,
       locally_loaded: true,
       edited_cells: self.edited_cells,
+      edited_cell_count: self.edited_cell_count,
       formula_overrides: self.formula_overrides,
       dirty_coords: next_dirty_coords,
       dirty,
@@ -561,6 +569,11 @@ pub fn SheetState::with_cell(
   } else {
     self.dirty_coords
   }
+  let next_edited_count = if self.edited_cells.contains(record.coord) {
+    self.edited_cell_count
+  } else {
+    self.edited_cell_count + 1
+  }
   SheetState::{
     id: self.id,
     sheet_id: self.sheet_id,
@@ -571,6 +584,7 @@ pub fn SheetState::with_cell(
     cache_index: self.cache_index,
     locally_loaded: true,
     edited_cells: self.edited_cells.insert(record.coord, record),
+    edited_cell_count: next_edited_count,
     formula_overrides: next_formula_overrides,
     dirty_coords: next_dirty_coords,
     dirty,
@@ -607,6 +621,7 @@ pub fn SheetState::with_loaded(
     cache_index: -1,
     locally_loaded: true,
     edited_cells: @immut_hashmap.HashMap::empty(),
+    edited_cell_count: 0,
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: false,

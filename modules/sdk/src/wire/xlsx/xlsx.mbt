@@ -10,6 +10,7 @@ pub struct XlsxSlot {
   mut doc_id : @base.DocumentId
   mut source_id : String
   mut permissions : @base.PermissionSet
+  mut budget : @base.Budget?
   mut closed : Bool
 }
 
@@ -23,6 +24,7 @@ pub fn XlsxSlot::new(copy_target_id~ : String = "output") -> XlsxSlot {
     doc_id: @base.DocumentId::new(1UL),
     source_id: "memory",
     permissions: @base.PermissionSet::all(),
+    budget: None,
     closed: false,
   }
 }
@@ -51,6 +53,37 @@ pub fn XlsxSlot::take_latest_output(self : XlsxSlot) -> Bytes? {
 ///|
 pub fn XlsxSlot::clear_outputs(self : XlsxSlot) -> Unit {
   self.outputs.clear()
+}
+
+///|
+pub fn XlsxSlot::push_output(self : XlsxSlot, bytes : Bytes) -> Int32 {
+  self.outputs.push(bytes)
+}
+
+///|
+pub fn XlsxSlot::session(self : XlsxSlot) -> @sdk_xlsx.XlsxSession? {
+  match self.session {
+    Some(s) if !self.closed && !s.is_closed() => Some(s)
+    _ => None
+  }
+}
+
+///|
+pub fn XlsxSlot::is_closed(self : XlsxSlot) -> Bool {
+  match self.session {
+    Some(s) => self.closed || s.is_closed()
+    None => true
+  }
+}
+
+///|
+pub fn XlsxSlot::default_permissions(self : XlsxSlot) -> @base.PermissionSet {
+  self.permissions
+}
+
+///|
+pub fn XlsxSlot::default_budget(self : XlsxSlot) -> @base.Budget? {
+  self.budget
 }
 
 ///|
@@ -156,8 +189,12 @@ fn handle_xlsx_open(
   slot.doc_id = doc_id
   slot.source_id = source_id
   slot.permissions = permissions
+  slot.budget = budget
   slot.closed = false
   let ver = session.version_id() catch {
+    err => return @common.core_error_json(err)
+  }
+  let crev = session.content_revision() catch {
     err => return @common.core_error_json(err)
   }
   let names : Array[Json] = []
@@ -169,6 +206,7 @@ fn handle_xlsx_open(
       "sourceId": Json::string(source_id),
       "sourceVersion": @common.u64_json(source_version),
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(crev.value()),
       "sheetCount": @common.i32_json(session.sheet_count()),
       "sheetNames": Json::array(names),
     }),
@@ -180,9 +218,13 @@ fn mutation_state_json(session : @sdk_xlsx.XlsxSession) -> String {
   let ver = session.version_id() catch {
     err => return @common.core_error_json(err)
   }
+  let crev = session.content_revision() catch {
+    err => return @common.core_error_json(err)
+  }
   @common.ok_json(
     Json::object({
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(crev.value()),
       "isDirty": Json::boolean(session.is_dirty()),
       "canUndo": Json::boolean(session.can_undo()),
       "canRedo": Json::boolean(session.can_redo()),
@@ -255,15 +297,12 @@ pub fn XlsxSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    session.set_cell_number(sheet, coord, value, permissions~, cancel~) catch {
+    session.set_cell_number(sheet, coord, value, permissions~, budget?, cancel~) catch {
       err => return @common.core_error_json(err)
     }
     return mutation_state_json(session)
@@ -281,15 +320,12 @@ pub fn XlsxSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    session.set_cell_string(sheet, coord, value, permissions~, cancel~) catch {
+    session.set_cell_string(sheet, coord, value, permissions~, budget?, cancel~) catch {
       err => return @common.core_error_json(err)
     }
     return mutation_state_json(session)
@@ -307,20 +343,24 @@ pub fn XlsxSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
     if session.calc_mode() is None {
       session.enable_calculation(mode=@sp_formula.CalcMode::Automatic) catch {
         err => return @common.core_error_json(err)
       }
     }
-    session.set_cell_formula(sheet, coord, formula, permissions~, cancel~) catch {
+    session.set_cell_formula(
+      sheet,
+      coord,
+      formula,
+      permissions~,
+      budget?,
+      cancel~,
+    ) catch {
       err => return @common.core_error_json(err)
     }
     return mutation_state_json(session)
@@ -352,10 +392,14 @@ pub fn XlsxSlot::dispatch(
     let ver = session.version_id() catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),
@@ -369,10 +413,14 @@ pub fn XlsxSlot::dispatch(
     let ver = session.version_id() catch {
       err => return @common.core_error_json(err)
     }
+    let crev = session.content_revision() catch {
+      err => return @common.core_error_json(err)
+    }
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(crev.value()),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/wire/xlsx"
 
 import {
@@ -20,12 +20,18 @@ pub struct XlsxSlot {
   mut doc_id : @base.DocumentId
   mut source_id : String
   mut permissions : @base.PermissionSet
+  mut budget : @base.Budget?
   mut closed : Bool
 }
 pub fn XlsxSlot::clear_outputs(Self) -> Unit
 pub fn XlsxSlot::close(Self) -> Unit
+pub fn XlsxSlot::default_budget(Self) -> @base.Budget?
+pub fn XlsxSlot::default_permissions(Self) -> @base.PermissionSet
 pub fn XlsxSlot::dispatch(Self, String, Map[String, @json.Json], @common.InputList, @common.CancelRegistry) -> String
+pub fn XlsxSlot::is_closed(Self) -> Bool
 pub fn XlsxSlot::new(copy_target_id? : String) -> Self
+pub fn XlsxSlot::push_output(Self, Bytes) -> Int32
+pub fn XlsxSlot::session(Self) -> @wasmoffice/sdk/xlsx.XlsxSession?
 pub fn XlsxSlot::take_latest_output(Self) -> Bytes?
 pub fn XlsxSlot::take_output(Self, Int32) -> Bytes
 

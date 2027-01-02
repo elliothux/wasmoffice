@@ -293,6 +293,220 @@ pub fn parse_hit_test_point(
 }
 
 ///|
+pub fn parse_opt_viewport(
+  obj : Map[String, Json],
+) -> Result[@scene.ViewportSpec?, String] {
+  match obj.get("viewport") {
+    None | Some(Null) => Ok(None)
+    Some(_) =>
+      match parse_viewport(obj) {
+        Ok(vp) => Ok(Some(vp))
+        Err(msg) => Err(msg)
+      }
+  }
+}
+
+///|
+pub fn parse_opt_selection_range(
+  obj : Map[String, Json],
+) -> Result[(Int32, Int32), String] {
+  let start = match @wire_common.opt_int32(obj, "startUtf16") {
+    Err(msg) => return Err(msg)
+    Ok(Some(v)) => v
+    Ok(None) =>
+      match @wire_common.opt_int32(obj, "startOffset") {
+        Err(msg) => return Err(msg)
+        Ok(Some(v)) => v
+        Ok(None) => 0
+      }
+  }
+  let end = match @wire_common.opt_int32(obj, "endUtf16") {
+    Err(msg) => return Err(msg)
+    Ok(Some(v)) => v
+    Ok(None) =>
+      match @wire_common.opt_int32(obj, "endOffset") {
+        Err(msg) => return Err(msg)
+        Ok(Some(v)) => v
+        Ok(None) => start
+      }
+  }
+  Ok((start, end))
+}
+
+///|
+pub fn map_rect_opt(
+  rect : @scene.Rect,
+  viewport : @scene.ViewportSpec?,
+) -> @scene.Rect {
+  match viewport {
+    Some(vp) => vp.document_to_screen_rect(rect)
+    None => rect
+  }
+}
+
+///|
+pub fn rect_to_json(r : @scene.Rect) -> Json {
+  Json::object({
+    "x": Json::number(r.x),
+    "y": Json::number(r.y),
+    "w": Json::number(r.w),
+    "h": Json::number(r.h),
+  })
+}
+
+///|
+pub(all) struct PositionedShapedLine {
+  x : Double
+  y : Double
+  height : Double
+  line : @text.ShapedLine
+}
+
+///|
+pub fn compute_text_selection_geometry(
+  lines : Array[PositionedShapedLine],
+  start_utf16 : Int32,
+  end_utf16 : Int32,
+  fallback_x : Double,
+  fallback_y : Double,
+  fallback_height : Double,
+) -> (@scene.Rect, Array[@scene.Rect]) {
+  if lines.is_empty() {
+    return (
+      { x: fallback_x, y: fallback_y, w: 2.0, h: fallback_height.max(1.0), },
+      [],
+    )
+  }
+  let last_idx = lines.length() - 1
+  let max_end = lines[last_idx].line.end_utf16
+  let s = start_utf16.max(0).min(max_end)
+  let e = end_utf16.max(0).min(max_end)
+  let mut caret_line = lines[0]
+  let mut caret_affinity : @text.CursorAffinity = @text.Leading
+  if e < lines[0].line.start_utf16 {
+    caret_line = lines[0]
+    caret_affinity = @text.Leading
+  } else {
+    let mut matched = false
+    for i in 0..<lines.length() {
+      let pl = lines[i]
+      let is_last = i == last_idx
+      if e >= pl.line.start_utf16 && (e < pl.line.end_utf16 || is_last) {
+        caret_line = pl
+        caret_affinity = if e >= pl.line.end_utf16 && e > pl.line.start_utf16 {
+          @text.Trailing
+        } else {
+          @text.Leading
+        }
+        matched = true
+        break
+      }
+      if e >= pl.line.start_utf16 {
+        caret_line = pl
+        caret_affinity = @text.Trailing
+      }
+    }
+    if !matched {
+      caret_affinity = @text.Trailing
+    }
+  }
+  let caret_x = caret_line.x +
+    @text.cursor_x(caret_line.line, { offset: e, affinity: caret_affinity, })
+  let caret_rect : @scene.Rect = {
+    x: caret_x,
+    y: caret_line.y,
+    w: 2.0,
+    h: caret_line.height.max(1.0),
+  }
+  let highlights : Array[@scene.Rect] = []
+  let sel_lo = s.min(e)
+  let sel_hi = s.max(e)
+  if sel_lo < sel_hi {
+    for pl in lines {
+      let ov_lo = sel_lo.max(pl.line.start_utf16)
+      let ov_hi = sel_hi.min(pl.line.end_utf16)
+      if ov_lo >= ov_hi {
+        continue
+      }
+      let glyphs = pl.line.glyphs
+      let mut emitted_for_line = false
+      let mut run_active = false
+      let mut run_x0 = 0.0
+      let mut run_x1 = 0.0
+      for gi in 0..<glyphs.length() {
+        let g = glyphs[gi]
+        let glen = if gi < pl.line.glyph_utf16_lens.length() {
+          pl.line.glyph_utf16_lens[gi]
+        } else {
+          1
+        }
+        let g_end = g.cluster + glen
+        if g_end > ov_lo && g.cluster < ov_hi {
+          let gx0 = g.x
+          let gx1 = g.x + g.advance.max(0.0)
+          if !run_active {
+            run_active = true
+            run_x0 = gx0
+            run_x1 = gx1
+          } else {
+            if gx0 < run_x0 {
+              run_x0 = gx0
+            }
+            if gx1 > run_x1 {
+              run_x1 = gx1
+            }
+          }
+        } else if run_active {
+          highlights.push({
+            x: pl.x + run_x0,
+            y: pl.y,
+            w: (run_x1 - run_x0).max(1.0),
+            h: pl.height.max(1.0),
+          })
+          emitted_for_line = true
+          run_active = false
+        }
+      }
+      if run_active {
+        highlights.push({
+          x: pl.x + run_x0,
+          y: pl.y,
+          w: (run_x1 - run_x0).max(1.0),
+          h: pl.height.max(1.0),
+        })
+        emitted_for_line = true
+      }
+      if !emitted_for_line {
+        let x0 = @text.cursor_x(pl.line, {
+          offset: ov_lo,
+          affinity: @text.Leading,
+        })
+        let x1 = @text.cursor_x(pl.line, {
+          offset: ov_hi,
+          affinity: @text.Trailing,
+        })
+        let lo_x = x0.min(x1)
+        let hi_x = x0.max(x1)
+        highlights.push({
+          x: pl.x + lo_x,
+          y: pl.y,
+          w: (hi_x - lo_x).max(1.0),
+          h: pl.height.max(1.0),
+        })
+      }
+    }
+  }
+  (caret_rect, highlights)
+}
+
+///|
+pub fn encode_scene_frame_bytes(
+  frame : @scene.SceneFrame,
+) -> Result[Bytes, String] {
+  @scene.encode_scene_frame(frame)
+}
+
+///|
 pub fn encode_scene_output(
   outputs : @wire_common.OutputStore,
   frame : @scene.SceneFrame,

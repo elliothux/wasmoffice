@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/xlsx"
 
 import {
@@ -29,28 +29,29 @@ pub struct CellSnapshot {
 
 type XlsxSession
 pub fn XlsxSession::acknowledge_save(Self, @common.SaveReceipt) -> @common.AckResult raise @base.CoreError
-pub fn XlsxSession::add_sheet(Self, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::apply_atomic_batch(Self, String, ReadOnlyArray[(@store.CellCoord, @edit.XlsxBatchOp)], permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::add_sheet(Self, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::apply_atomic_batch(Self, String, ReadOnlyArray[(@store.CellCoord, @edit.XlsxBatchOp)], permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::calc_mode(Self) -> @formula.CalcMode?
 pub fn XlsxSession::can_redo(Self) -> Bool
 pub fn XlsxSession::can_undo(Self) -> Bool
 pub fn XlsxSession::cancel_save(Self, UInt64) -> Bool
 pub fn XlsxSession::chart_series_values(Self, String, Int32) -> ReadOnlyArray[@store.CellValue] raise @base.CoreError
-pub fn XlsxSession::clear_cell(Self, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::clear_cell(Self, String, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::close(Self) -> Unit
 pub fn XlsxSession::compact_storage(Self) -> @store.CompactionStats raise @base.CoreError
 pub fn XlsxSession::content_revision(Self) -> @base.ContentRevision raise @base.CoreError
-pub fn XlsxSession::copy_range(Self, String, String, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::copy_sheet(Self, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::delete_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::delete_rows(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::delete_sheet(Self, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::copy_range(Self, String, String, String, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::copy_sheet(Self, String, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::delete_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::delete_rows(Self, String, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::delete_sheet(Self, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::dirty_formula_coords(Self, String) -> Array[@store.CellCoord] raise @base.CoreError
 pub fn XlsxSession::effective_sheet_view(Self, String) -> @formula.EffectiveSheetView raise @base.CoreError
 pub fn XlsxSession::enable_calculation(Self, mode? : @formula.CalcMode) -> Unit raise @base.CoreError
 pub fn XlsxSession::get_cell(Self, String, String) -> CellSnapshot raise @base.CoreError
-pub fn XlsxSession::insert_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::insert_rows(Self, String, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::insert_cols(Self, String, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::insert_rows(Self, String, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::is_closed(Self) -> Bool
 pub fn XlsxSession::is_dirty(Self) -> Bool
 pub fn XlsxSession::is_sheet_loaded(Self, String) -> Bool raise @base.CoreError
 pub fn XlsxSession::is_sheet_protected(Self, String) -> Bool raise @base.CoreError
@@ -58,9 +59,9 @@ pub fn XlsxSession::last_confirmed_version(Self) -> @base.VersionId?
 pub fn XlsxSession::last_save_metrics(Self) -> @wasmoffice/spreadsheet/xlsx.XlsxSaveMetrics?
 pub fn XlsxSession::last_structural_metrics(Self) -> @formula.StructuralTransformMetrics?
 pub fn XlsxSession::last_structural_visited_formulas(Self) -> Int32
-pub fn XlsxSession::move_cols(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::move_rows(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::move_sheet(Self, Int32, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::move_cols(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::move_rows(Self, String, Int32, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::move_sheet(Self, Int32, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, primary_target_id? : String, doc_id? : @base.DocumentId, calc_mode? : @formula.CalcMode, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxSession::open_source(@archive.ByteSource, primary_target_id? : String, doc_id? : @base.DocumentId, calc_mode? : @formula.CalcMode, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
 pub fn XlsxSession::parsed_xml_parts(Self) -> Array[String]
@@ -69,16 +70,17 @@ pub fn XlsxSession::prepare_save(Self, target~ : @common.SaveTarget, current_sou
 pub fn XlsxSession::primary_target_id(Self) -> String
 pub fn XlsxSession::recalculate(Self) -> @formula.CalcStats raise @base.CoreError
 pub fn XlsxSession::redo(Self) -> Bool raise @base.CoreError
-pub fn XlsxSession::rename_sheet(Self, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::reorder_sheet(Self, String, Int32, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::rename_sheet(Self, String, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::reorder_sheet(Self, String, Int32, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::serialized_xml_parts(Self) -> Int32
 pub fn XlsxSession::set_calc_mode(Self, @formula.CalcMode) -> Unit raise @base.CoreError
-pub fn XlsxSession::set_cell_bool(Self, String, String, Bool, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::set_cell_formula(Self, String, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::set_cell_number(Self, String, String, Double, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
-pub fn XlsxSession::set_cell_string(Self, String, String, String, permissions? : @base.PermissionSet, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::set_cell_bool(Self, String, String, Bool, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::set_cell_formula(Self, String, String, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::set_cell_number(Self, String, String, Double, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
+pub fn XlsxSession::set_cell_string(Self, String, String, String, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Unit raise @base.CoreError
 pub fn XlsxSession::sheet_count(Self) -> Int32
 pub fn XlsxSession::sheet_names(Self) -> Array[String]
+pub fn XlsxSession::source_version(Self) -> UInt64
 pub fn XlsxSession::telemetry(Self) -> @common.ReadTelemetry raise @base.CoreError
 pub fn XlsxSession::undo(Self) -> Bool raise @base.CoreError
 pub fn XlsxSession::version_id(Self) -> @base.VersionId raise @base.CoreError

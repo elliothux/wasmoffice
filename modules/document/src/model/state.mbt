@@ -17,6 +17,7 @@ struct DocumentState {
   deleted_para_xml_ids : @immut_hashmap.HashMap[Int32, Bool]
   resolved_revisions : @immut_hashmap.HashMap[Int32, Bool]
   has_structural_edits : Bool
+  last_commit_is_plain_text : Bool
 }
 
 ///|
@@ -77,6 +78,7 @@ pub fn DocumentState::new(
     deleted_para_xml_ids: @immut_hashmap.HashMap::empty(),
     resolved_revisions: @immut_hashmap.HashMap::empty(),
     has_structural_edits: false,
+    last_commit_is_plain_text: false,
   }
 }
 
@@ -213,6 +215,24 @@ pub fn DocumentState::last_changed_paragraph_ids(
 }
 
 ///|
+/// Return whether the transaction that produced this state was strictly a
+/// plain-text single/batch body-paragraph text replacement (no structural,
+/// formatting, table, anchor, comment, or revision changes).
+pub fn DocumentState::last_commit_is_plain_text(self : DocumentState) -> Bool {
+  self.last_commit_is_plain_text
+}
+
+///|
+/// Return a new `DocumentState` with updated per-commit layout change metadata.
+pub fn DocumentState::with_commit_layout_meta(
+  self : DocumentState,
+  last_changed_paragraph_ids~ : ReadOnlyArray[@base.NodeId],
+  last_commit_is_plain_text~ : Bool,
+) -> DocumentState {
+  { ..self, last_changed_paragraph_ids, last_commit_is_plain_text, }
+}
+
+///|
 /// Return the optional semantic layout snapshot attached to this state.
 pub fn DocumentState::layout_snapshot(
   self : DocumentState,
@@ -237,6 +257,7 @@ pub fn DocumentState::replace_paragraph(
   self : DocumentState,
   updated : Paragraph,
   content_rev~ : @base.ContentRevision,
+  is_plain_text~ : Bool = false,
 ) -> DocumentState raise @base.CoreError {
   guard self.paragraphs.get_by_id(updated.id) is Some(existing) else {
     raise @base.InvalidTarget(
@@ -273,6 +294,7 @@ pub fn DocumentState::replace_paragraph(
     dirty_paragraphs: next_dirty_paragraphs,
     dirty_count: next_dirty_count,
     last_changed_paragraph_ids: ReadOnlyArray::from_array([updated.id]),
+    last_commit_is_plain_text: is_plain_text,
   }
 }
 
@@ -374,6 +396,7 @@ pub fn DocumentState::with_structural_transition(
   deleted_para_xml_ids~ : @immut_hashmap.HashMap[Int32, Bool] = self.deleted_para_xml_ids,
   resolved_revisions~ : @immut_hashmap.HashMap[Int32, Bool] = self.resolved_revisions,
   has_structural_edits~ : Bool = self.has_structural_edits,
+  last_commit_is_plain_text~ : Bool = false,
 ) -> DocumentState {
   {
     paragraphs,
@@ -392,6 +415,7 @@ pub fn DocumentState::with_structural_transition(
     deleted_para_xml_ids,
     resolved_revisions,
     has_structural_edits,
+    last_commit_is_plain_text,
   }
 }
 
@@ -415,7 +439,7 @@ pub fn DocumentState::with_tables(
   tables : ReadOnlyArray[TableModel],
   layout_snapshot : DocLayoutSnapshot?,
 ) -> DocumentState {
-  { ..self, tables, layout_snapshot, }
+  { ..self, tables, layout_snapshot, last_commit_is_plain_text: false, }
 }
 
 ///|

@@ -1,7 +1,8 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/docx"
 
 import {
+  "moonbitlang/core/debug",
   "wasmoffice/core/base",
   "wasmoffice/document/edit",
   "wasmoffice/document/model",
@@ -40,7 +41,9 @@ pub fn DocxSession::insert_table_row(Self, @base.NodeId, Int32, permissions? : @
 pub fn DocxSession::is_closed(Self) -> Bool
 pub fn DocxSession::is_dirty(Self) -> Bool
 pub fn DocxSession::is_protected(Self) -> Bool raise @base.CoreError
+pub fn DocxSession::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocxSession::last_confirmed_version(Self) -> @base.VersionId?
+pub fn DocxSession::last_layout_change(Self) -> LayoutChangeKind
 pub fn DocxSession::last_save_metrics(Self) -> @wasmoffice/document/docx.DocxSaveMetrics?
 pub fn DocxSession::main_part(Self) -> String
 pub fn DocxSession::open_bytes(Bytes, source_id? : String, source_version? : UInt64, doc_id? : @base.DocumentId, primary_target_id? : String, budget? : @base.Budget, cancel? : @base.CancellationToken) -> Self raise @base.CoreError
@@ -73,6 +76,13 @@ pub fn DocxSession::tables(Self) -> ReadOnlyArray[@model.TableModel] raise @base
 pub fn DocxSession::telemetry(Self) -> @common.ReadTelemetry raise @base.CoreError
 pub fn DocxSession::undo(Self) -> Bool raise @base.CoreError
 pub fn DocxSession::version_id(Self) -> @base.VersionId raise @base.CoreError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LayoutChangeKind {
+  None
+  PlainParagraphText(ReadOnlyArray[@base.NodeId])
+  FullResync
+}
 
 // Type aliases
 

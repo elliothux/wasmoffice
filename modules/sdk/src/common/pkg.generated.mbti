@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/common"
 
 import {
@@ -52,6 +52,7 @@ pub fn SaveCoordinator::on_document_changed(Self, version_id~ : @base.VersionId,
 pub fn SaveCoordinator::pending_request_count(Self) -> Int32
 pub fn SaveCoordinator::prepare_save(Self, target~ : SaveTarget, output_bytes~ : Bytes, current_source_version~ : UInt64, cancel~ : @base.CancellationToken) -> SaveRequest raise @base.CoreError
 pub fn SaveCoordinator::primary_target_id(Self) -> String
+pub fn SaveCoordinator::reset_for_replacement(Self, source_version~ : UInt64, version_id~ : @base.VersionId, content_revision~ : @base.ContentRevision, state_identity~ : @transaction.StateIdentity) -> Unit
 pub fn SaveCoordinator::source_id(Self) -> String
 pub fn SaveCoordinator::source_version(Self) -> UInt64
 

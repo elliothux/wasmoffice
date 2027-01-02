@@ -169,4 +169,97 @@ test "r06_fork_branch_after_undo_and_direct_clean_flag_toggle" {
   @edit.close(session)
   assert_eq(session.is_closed(), true)
   assert_eq(session.last_changed_paragraph_ids(), ReadOnlyArray::from_array([]))
+  assert_eq(session.last_layout_change(), @edit.None)
+}
+
+///|
+test "p1_04_per_transaction_layout_change_across_merge_plain_batch_undo_redo" {
+  let session = make_r06_session(4, 1040UL)
+  let pids = session.state().paragraph_ids()
+  let p0 = pids[0]
+  let p1 = pids[1]
+  let p2 = pids[2]
+  let p3 = pids[3]
+  assert_eq(session.last_layout_change(), @edit.None)
+  // 1. Structural cross-paragraph merge -> FullResync.
+  ignore(@edit.replace_cross_paragraph_text(session, p0, 2, p1, 2, " + "))
+  assert_eq(session.state().has_structural_edits(), true)
+  assert_eq(session.state().last_commit_is_plain_text(), false)
+  assert_eq(session.last_layout_change(), @edit.FullResync)
+  // 2. Subsequent plain-text single-paragraph edit -> PlainParagraphText([p2]), even with has_structural_edits()==true!
+  ignore(@edit.replace_paragraph_text(session, p2, "Edited after merge"))
+  assert_eq(session.state().has_structural_edits(), true)
+  assert_eq(session.state().last_commit_is_plain_text(), true)
+  assert_eq(
+    session.last_layout_change(),
+    @edit.PlainParagraphText(ReadOnlyArray::from_array([p2])),
+  )
+  // 3. Plain-text-only atomic batch -> PlainParagraphText([p0, p3]).
+  ignore(
+    session.apply_atomic_batch(
+      ReadOnlyArray::from_array([
+        @edit.ReplaceParagraphText(paragraph_id=p0, new_text="Batch P0"),
+        @edit.ReplaceText(
+          paragraph_id=p3,
+          start_utf16=0,
+          end_utf16=4,
+          new_text="Item",
+        ),
+      ]),
+    ),
+  )
+  assert_eq(session.state().last_commit_is_plain_text(), true)
+  assert_eq(
+    session.last_layout_change(),
+    @edit.PlainParagraphText(ReadOnlyArray::from_array([p0, p3])),
+  )
+  // 4. Undo plain-text batch -> PlainParagraphText([p0, p3]).
+  assert_true(@edit.undo(session) is Some(_))
+  assert_eq(
+    session.last_layout_change(),
+    @edit.PlainParagraphText(ReadOnlyArray::from_array([p0, p3])),
+  )
+  // 5. Undo plain-text edit -> PlainParagraphText([p2]).
+  assert_true(@edit.undo(session) is Some(_))
+  assert_eq(
+    session.last_layout_change(),
+    @edit.PlainParagraphText(ReadOnlyArray::from_array([p2])),
+  )
+  // 6. Undo structural merge -> FullResync.
+  assert_true(@edit.undo(session) is Some(_))
+  assert_eq(session.last_layout_change(), @edit.FullResync)
+  assert_eq(session.state().paragraph_count(), 4)
+  // 7. Undo at baseline (no-op) -> None.
+  assert_true(@edit.undo(session) is None)
+  assert_eq(session.last_layout_change(), @edit.None)
+  // 8. Redo structural merge -> FullResync.
+  assert_true(@edit.redo(session) is Some(_))
+  assert_eq(session.last_layout_change(), @edit.FullResync)
+  // 9. Redo plain-text edit -> PlainParagraphText([p2]).
+  assert_true(@edit.redo(session) is Some(_))
+  assert_eq(
+    session.last_layout_change(),
+    @edit.PlainParagraphText(ReadOnlyArray::from_array([p2])),
+  )
+  // 10. Redo plain-text batch -> PlainParagraphText([p0, p3]).
+  assert_true(@edit.redo(session) is Some(_))
+  assert_eq(
+    session.last_layout_change(),
+    @edit.PlainParagraphText(ReadOnlyArray::from_array([p0, p3])),
+  )
+  // 11. Mixed batch (style + plain text) -> FullResync on commit, undo, and redo.
+  ignore(
+    session.apply_atomic_batch(
+      ReadOnlyArray::from_array([
+        @edit.SetParagraphStyle(paragraph_id=p2, style_id=Some("Heading1")),
+        @edit.ReplaceParagraphText(paragraph_id=p3, new_text="After Style"),
+      ]),
+    ),
+  )
+  assert_eq(session.state().last_commit_is_plain_text(), false)
+  assert_eq(session.last_layout_change(), @edit.FullResync)
+  assert_true(@edit.undo(session) is Some(_))
+  assert_eq(session.last_layout_change(), @edit.FullResync)
+  assert_true(@edit.redo(session) is Some(_))
+  assert_eq(session.last_layout_change(), @edit.FullResync)
 }

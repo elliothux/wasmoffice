@@ -85,6 +85,15 @@ pub(all) enum DocumentChange {
 }
 
 ///|
+/// Per-transaction layout change classification for incremental view updates.
+#derive(Debug, Eq)
+pub(all) enum LayoutChangeKind {
+  None
+  PlainParagraphText(ReadOnlyArray[@base.NodeId])
+  FullResync
+}
+
+///|
 /// Monotonic non-undoable ID allocator held by `DocumentSession` (G01).
 priv struct IdAlloc {
   next_node_id : Ref[UInt64]
@@ -97,9 +106,24 @@ priv struct IdAlloc {
 struct DocumentSession {
   tx : @transaction.DomainSession[@model.DocumentState, DocumentChange]
   mut last_changed_ids : ReadOnlyArray[@base.NodeId]
+  mut last_layout_change : LayoutChangeKind
   mut next_node_id : UInt64
   mut next_comment_seq : UInt64
   mut next_bookmark_seq : UInt64
+}
+
+///|
+fn layout_change_from_state(state : @model.DocumentState) -> LayoutChangeKind {
+  if state.last_commit_is_plain_text() {
+    let ids = state.last_changed_paragraph_ids()
+    if ids.is_empty() {
+      FullResync
+    } else {
+      PlainParagraphText(ids)
+    }
+  } else {
+    FullResync
+  }
 }
 
 ///|
@@ -175,6 +199,7 @@ pub fn DocumentSession::new(
   {
     tx,
     last_changed_ids: ReadOnlyArray::from_array([]),
+    last_layout_change: None,
     next_node_id: compute_initial_next_node_id(paragraphs),
     next_comment_seq,
     next_bookmark_seq,
@@ -229,6 +254,14 @@ pub fn DocumentSession::last_changed_paragraph_ids(
   self : DocumentSession,
 ) -> ReadOnlyArray[@base.NodeId] {
   self.last_changed_ids
+}
+
+///|
+/// Return the layout invalidation classification of the most recent commit, undo, or redo.
+pub fn DocumentSession::last_layout_change(
+  self : DocumentSession,
+) -> LayoutChangeKind {
+  self.last_layout_change
 }
 
 ///|
@@ -323,6 +356,7 @@ pub fn replace_text(
   }
   if old_slice == normalized_text {
     session.last_changed_ids = ReadOnlyArray::from_array([])
+    session.last_layout_change = None
     return cur_state
   }
   let outcome = session.tx.commit(
@@ -353,8 +387,10 @@ pub fn replace_text(
       )
     },
   )
+  let next_state = outcome.snapshot().state()
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
-  outcome.snapshot().state()
+  session.last_layout_change = layout_change_from_state(next_state)
+  next_state
 }
 
 ///|
@@ -418,6 +454,7 @@ pub fn attach_anchor(
     },
   )
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 
@@ -427,15 +464,27 @@ pub fn attach_anchor(
 pub fn undo(
   session : DocumentSession,
 ) -> @model.DocumentState? raise @base.CoreError {
-  let reverted_ids = if session.can_undo() {
-    session.tx.state().last_changed_paragraph_ids()
+  let before_state = if session.can_undo() {
+    Some(session.tx.state())
   } else {
-    ReadOnlyArray::from_array([])
+    None
   }
   match session.tx.undo() {
-    None => None
+    None => {
+      session.last_layout_change = None
+      None
+    }
     Some(snap) => {
-      session.last_changed_ids = reverted_ids
+      match before_state {
+        Some(prev) => {
+          session.last_changed_ids = prev.last_changed_paragraph_ids()
+          session.last_layout_change = layout_change_from_state(prev)
+        }
+        None => {
+          session.last_changed_ids = ReadOnlyArray::from_array([])
+          session.last_layout_change = FullResync
+        }
+      }
       Some(snap.state())
     }
   }
@@ -447,10 +496,14 @@ pub fn redo(
   session : DocumentSession,
 ) -> @model.DocumentState? raise @base.CoreError {
   match session.tx.redo() {
-    None => None
+    None => {
+      session.last_layout_change = None
+      None
+    }
     Some(snap) => {
       let state = snap.state()
       session.last_changed_ids = state.last_changed_paragraph_ids()
+      session.last_layout_change = layout_change_from_state(state)
       Some(state)
     }
   }
@@ -460,5 +513,6 @@ pub fn redo(
 /// Close the editing session and release undo/redo state. Idempotent.
 pub fn close(session : DocumentSession) -> Unit {
   session.last_changed_ids = ReadOnlyArray::from_array([])
+  session.last_layout_change = None
   session.tx.close()
 }

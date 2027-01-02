@@ -6,11 +6,11 @@ import {
   "wasmoffice/ffi-wasm/common",
   "wasmoffice/ffi-wasm/view/common" @vcommon,
   "wasmoffice/sdk/wire/common" @wire_common,
-  "wasmoffice/core/base",
+  "wasmoffice/sdk/wire/pdf" @wire_pdf,
+  "wasmoffice/sdk/pdf" @sdk_pdf,
   "wasmoffice/pdf/model" @pdf_model,
-  "wasmoffice/pdf/edit" @pdf_edit,
-  "wasmoffice/pdf/reader" @pdf_reader,
   "wasmoffice/fonts",
+  "wasmoffice/layout/scene",
   "wasmoffice/view/pdf" @vpdf,
 }
 

@@ -342,6 +342,7 @@ pub fn set_paragraph_style(
     },
   )
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 
@@ -379,6 +380,7 @@ pub fn set_paragraph_list(
     },
   )
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 
@@ -402,6 +404,7 @@ pub fn set_run_format(
     italic is None &&
     color_hex is None {
     cancel.check()
+    session.last_layout_change = None
     return session.tx.state()
   }
   let outcome = session.tx.commit(
@@ -434,5 +437,6 @@ pub fn set_run_format(
     },
   )
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }

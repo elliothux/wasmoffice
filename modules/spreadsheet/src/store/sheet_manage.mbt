@@ -227,6 +227,7 @@ fn rewrite_target_sheet_on_sheet(
   let mut any_changed = false
   let mut next_dirty_coords = sheet.dirty_coords
   let mut next_edited = sheet.edited_cells
+  let mut next_edited_count = sheet.edited_cell_count
   let mut next_overrides = sheet.formula_overrides
   let mut next_grid_opt = sheet.structural_grid.map(b => b.grid)
   let updated_map : Map[CellCoord, FormulaCell] = Map([])
@@ -279,6 +280,9 @@ fn rewrite_target_sheet_on_sheet(
             next_grid_opt = Some(g2)
           }
           None => {
+            if !next_edited.contains(coord) {
+              next_edited_count += 1
+            }
             next_edited = next_edited.insert(coord, next_rec)
             next_overrides = next_overrides.insert(coord, Some(next_fc))
           }
@@ -302,6 +306,7 @@ fn rewrite_target_sheet_on_sheet(
   SheetState::{
     ..sheet,
     edited_cells: next_edited,
+    edited_cell_count: next_edited_count,
     formula_overrides: next_overrides,
     dirty_coords: next_dirty_coords,
     dirty: true,
@@ -360,6 +365,7 @@ pub fn SheetState::with_merge_ranges(
         cache_index: -1,
         locally_loaded: true,
         edited_cells: @immut_hashmap.HashMap::empty(),
+        edited_cell_count: 0,
         formula_overrides: @immut_hashmap.HashMap::empty(),
         dirty: true,
         local_formula_index: None,
@@ -393,6 +399,7 @@ pub fn SheetState::empty_loaded(
     cache_index: -1,
     locally_loaded: true,
     edited_cells: @immut_hashmap.HashMap::empty(),
+    edited_cell_count: 0,
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: true,
@@ -440,6 +447,7 @@ pub fn SheetState::clone_as(
     cache_index: -1,
     locally_loaded: true,
     edited_cells: @immut_hashmap.HashMap::empty(),
+    edited_cell_count: 0,
     formula_overrides: @immut_hashmap.HashMap::empty(),
     dirty_coords: @immut_hashmap.HashMap::empty(),
     dirty: true,

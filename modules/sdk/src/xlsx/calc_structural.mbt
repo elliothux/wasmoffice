@@ -10,6 +10,7 @@ fn XlsxSession::apply_structural_edit(
   axis_op : @store.SheetAxisOp,
   calc_op : @spxlsx.XlsxCalcStructuralOp,
   permissions : @base.PermissionSet,
+  budget : @base.Budget?,
   cancel : @base.CancellationToken?,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
@@ -20,6 +21,7 @@ fn XlsxSession::apply_structural_edit(
     @base.Permission::EditContent,
     detail="workbook structural edit requires EditContent permission",
   )
+  let eff_budget = self.effective_budget(budget)
   self.prepare_for_edit(sheet_name)
   let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -35,6 +37,7 @@ fn XlsxSession::apply_structural_edit(
             at,
             count,
             permissions~,
+            budget?=eff_budget,
             cancel?,
             allow_derived_edit=true,
           ),
@@ -46,6 +49,7 @@ fn XlsxSession::apply_structural_edit(
             at,
             count,
             permissions~,
+            budget?=eff_budget,
             cancel?,
             allow_derived_edit=true,
           ),
@@ -58,6 +62,7 @@ fn XlsxSession::apply_structural_edit(
             count,
             to,
             permissions~,
+            budget?=eff_budget,
             cancel?,
             allow_derived_edit=true,
           ),
@@ -69,6 +74,7 @@ fn XlsxSession::apply_structural_edit(
             at,
             count,
             permissions~,
+            budget?=eff_budget,
             cancel?,
             allow_derived_edit=true,
           ),
@@ -80,6 +86,7 @@ fn XlsxSession::apply_structural_edit(
             at,
             count,
             permissions~,
+            budget?=eff_budget,
             cancel?,
             allow_derived_edit=true,
           ),
@@ -94,23 +101,59 @@ fn XlsxSession::apply_structural_edit(
     match calc_op {
       InsertRows(at~, count~) =>
         ignore(
-          self.session.insert_rows(sname, at, count, permissions~, cancel?),
+          self.session.insert_rows(
+            sname,
+            at,
+            count,
+            permissions~,
+            budget?=eff_budget,
+            cancel?,
+          ),
         )
       DeleteRows(at~, count~) =>
         ignore(
-          self.session.delete_rows(sname, at, count, permissions~, cancel?),
+          self.session.delete_rows(
+            sname,
+            at,
+            count,
+            permissions~,
+            budget?=eff_budget,
+            cancel?,
+          ),
         )
       MoveRows(from~, count~, to~) =>
         ignore(
-          self.session.move_rows(sname, from, count, to, permissions~, cancel?),
+          self.session.move_rows(
+            sname,
+            from,
+            count,
+            to,
+            permissions~,
+            budget?=eff_budget,
+            cancel?,
+          ),
         )
       InsertCols(at~, count~) =>
         ignore(
-          self.session.insert_cols(sname, at, count, permissions~, cancel?),
+          self.session.insert_cols(
+            sname,
+            at,
+            count,
+            permissions~,
+            budget?=eff_budget,
+            cancel?,
+          ),
         )
       DeleteCols(at~, count~) =>
         ignore(
-          self.session.delete_cols(sname, at, count, permissions~, cancel?),
+          self.session.delete_cols(
+            sname,
+            at,
+            count,
+            permissions~,
+            budget?=eff_budget,
+            cancel?,
+          ),
         )
     }
   }
@@ -125,6 +168,7 @@ pub fn XlsxSession::insert_rows(
   at : Int32,
   count : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.apply_structural_edit(
@@ -132,6 +176,7 @@ pub fn XlsxSession::insert_rows(
     @store.SheetAxisOp::InsertRows(at~, count~),
     @spxlsx.XlsxCalcStructuralOp::InsertRows(at~, count~),
     permissions,
+    budget,
     cancel,
   )
 }
@@ -144,6 +189,7 @@ pub fn XlsxSession::delete_rows(
   at : Int32,
   count : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.apply_structural_edit(
@@ -151,6 +197,7 @@ pub fn XlsxSession::delete_rows(
     @store.SheetAxisOp::DeleteRows(at~, count~),
     @spxlsx.XlsxCalcStructuralOp::DeleteRows(at~, count~),
     permissions,
+    budget,
     cancel,
   )
 }
@@ -164,6 +211,7 @@ pub fn XlsxSession::move_rows(
   count : Int32,
   to : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.apply_structural_edit(
@@ -171,6 +219,7 @@ pub fn XlsxSession::move_rows(
     @store.SheetAxisOp::MoveRows(from~, count~, to~),
     @spxlsx.XlsxCalcStructuralOp::MoveRows(from~, count~, to~),
     permissions,
+    budget,
     cancel,
   )
 }
@@ -183,6 +232,7 @@ pub fn XlsxSession::insert_cols(
   at : Int32,
   count : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.apply_structural_edit(
@@ -190,6 +240,7 @@ pub fn XlsxSession::insert_cols(
     @store.SheetAxisOp::InsertCols(at~, count~),
     @spxlsx.XlsxCalcStructuralOp::InsertCols(at~, count~),
     permissions,
+    budget,
     cancel,
   )
 }
@@ -202,6 +253,7 @@ pub fn XlsxSession::delete_cols(
   at : Int32,
   count : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.apply_structural_edit(
@@ -209,6 +261,7 @@ pub fn XlsxSession::delete_cols(
     @store.SheetAxisOp::DeleteCols(at~, count~),
     @spxlsx.XlsxCalcStructuralOp::DeleteCols(at~, count~),
     permissions,
+    budget,
     cancel,
   )
 }
@@ -223,6 +276,7 @@ pub fn XlsxSession::move_cols(
   count : Int32,
   to : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
@@ -233,6 +287,7 @@ pub fn XlsxSession::move_cols(
     @base.Permission::EditContent,
     detail="workbook structural edit requires EditContent permission",
   )
+  let eff_budget = self.effective_budget(budget)
   self.prepare_for_edit(sheet_name)
   let (sheet_idx, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -246,6 +301,16 @@ pub fn XlsxSession::move_cols(
       reason="move_cols_calc_not_supported: calculation mode does not support move_cols on \{sname}",
     )
   }
-  ignore(self.session.move_cols(sname, from, count, to, permissions~, cancel?))
+  ignore(
+    self.session.move_cols(
+      sname,
+      from,
+      count,
+      to,
+      permissions~,
+      budget?=eff_budget,
+      cancel?,
+    ),
+  )
   self.sync_coordinator()
 }

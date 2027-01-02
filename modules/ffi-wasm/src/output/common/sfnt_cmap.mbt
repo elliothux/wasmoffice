@@ -56,16 +56,39 @@ fn cmap_u32_checked(
 }
 
 ///|
+fn is_compat_or_radical_cp(cp : UInt32) -> Bool {
+  cp == 0x00A0U ||
+  (cp >= 0x2100U && cp <= 0x214FU) ||
+  (cp >= 0x2E80U && cp <= 0x2FDFU) ||
+  (cp >= 0xF900U && cp <= 0xFAFFU) ||
+  (cp >= 0xFE00U && cp <= 0xFFEFU) ||
+  (cp >= 0x2F800U && cp <= 0x2FA1FU)
+}
+
+///|
+fn first_codepoint(s : String) -> UInt32 {
+  for ch in s {
+    return ch.to_int().reinterpret_as_uint()
+  }
+  0U
+}
+
+///|
 fn record_reverse_gid(
   out : Map[UInt32, String],
   gid : UInt32,
   cp : UInt32,
 ) -> Unit {
-  if gid == 0U ||
-    out.contains(gid) ||
-    cp > 0x10FFFFU ||
-    (cp >= 0xD800U && cp <= 0xDFFFU) {
+  if gid == 0U || cp > 0x10FFFFU || (cp >= 0xD800U && cp <= 0xDFFFU) {
     return
+  }
+  match out.get(gid) {
+    Some(existing) =>
+      if !(is_compat_or_radical_cp(first_codepoint(existing)) &&
+        !is_compat_or_radical_cp(cp)) {
+        return
+      }
+    None => ()
   }
   let sb = StringBuilder()
   sb.write_char(cp.reinterpret_as_int().unsafe_to_char())

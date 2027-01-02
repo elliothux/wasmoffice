@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/document/model"
 
 import {
@@ -100,6 +100,7 @@ pub fn DocumentState::has_dirty_paragraphs(Self) -> Bool
 pub fn DocumentState::has_structural_edits(Self) -> Bool
 pub fn DocumentState::is_paragraph_dirty(Self, @base.NodeId) -> Bool
 pub fn DocumentState::last_changed_paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
+pub fn DocumentState::last_commit_is_plain_text(Self) -> Bool
 pub fn DocumentState::layout_snapshot(Self) -> DocLayoutSnapshot?
 pub fn DocumentState::locate_paragraph(Self, @base.NodeId) -> Int32?
 pub fn DocumentState::mark_dirty_id(Self, @base.NodeId) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
@@ -110,7 +111,7 @@ pub fn DocumentState::paragraph_count(Self) -> Int32
 pub fn DocumentState::paragraph_ids(Self) -> ReadOnlyArray[@base.NodeId]
 pub fn DocumentState::paragraphs(Self) -> @sequence.PersistentSeq[Paragraph]
 pub fn DocumentState::protection(Self) -> ProtectionState
-pub fn DocumentState::replace_paragraph(Self, Paragraph, content_rev~ : @base.ContentRevision) -> Self raise @base.CoreError
+pub fn DocumentState::replace_paragraph(Self, Paragraph, content_rev~ : @base.ContentRevision, is_plain_text? : Bool) -> Self raise @base.CoreError
 pub fn DocumentState::resolved_revisions(Self) -> @hashmap.HashMap[Int32, Bool]
 pub fn DocumentState::resources(Self) -> ReadOnlyArray[@base.LogicalResourceRef]
 pub fn DocumentState::revision_by_id(Self, String) -> RevisionModel?
@@ -119,8 +120,9 @@ pub fn DocumentState::table_by_id(Self, @base.NodeId) -> TableModel?
 pub fn DocumentState::tables(Self) -> ReadOnlyArray[TableModel]
 pub fn DocumentState::to_array(Self) -> ReadOnlyArray[Paragraph]
 pub fn DocumentState::unmark_dirty_id(Self, @base.NodeId) -> (@hashmap.HashMap[@base.NodeId, Bool], Int32)
+pub fn DocumentState::with_commit_layout_meta(Self, last_changed_paragraph_ids~ : ReadOnlyArray[@base.NodeId], last_commit_is_plain_text~ : Bool) -> Self
 pub fn DocumentState::with_layout_snapshot(Self, DocLayoutSnapshot?) -> Self
-pub fn DocumentState::with_structural_transition(Self, paragraphs~ : @sequence.PersistentSeq[Paragraph], content_rev~ : @base.ContentRevision, last_changed_paragraph_ids~ : ReadOnlyArray[@base.NodeId], dirty_paragraphs? : @hashmap.HashMap[@base.NodeId, Bool], dirty_count? : Int32, layout_snapshot? : DocLayoutSnapshot?, tables? : ReadOnlyArray[TableModel], revisions? : ReadOnlyArray[RevisionModel], added_comments? : ReadOnlyArray[CommentModel], deleted_comment_ids? : ReadOnlyArray[String], deleted_para_xml_ids? : @hashmap.HashMap[Int32, Bool], resolved_revisions? : @hashmap.HashMap[Int32, Bool], has_structural_edits? : Bool) -> Self
+pub fn DocumentState::with_structural_transition(Self, paragraphs~ : @sequence.PersistentSeq[Paragraph], content_rev~ : @base.ContentRevision, last_changed_paragraph_ids~ : ReadOnlyArray[@base.NodeId], dirty_paragraphs? : @hashmap.HashMap[@base.NodeId, Bool], dirty_count? : Int32, layout_snapshot? : DocLayoutSnapshot?, tables? : ReadOnlyArray[TableModel], revisions? : ReadOnlyArray[RevisionModel], added_comments? : ReadOnlyArray[CommentModel], deleted_comment_ids? : ReadOnlyArray[String], deleted_para_xml_ids? : @hashmap.HashMap[Int32, Bool], resolved_revisions? : @hashmap.HashMap[Int32, Bool], has_structural_edits? : Bool, last_commit_is_plain_text? : Bool) -> Self
 pub fn DocumentState::with_tables(Self, ReadOnlyArray[TableModel], DocLayoutSnapshot?) -> Self
 
 #derive(Eq, @debug.Debug)

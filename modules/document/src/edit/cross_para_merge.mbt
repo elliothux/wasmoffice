@@ -557,9 +557,36 @@ fn apply_replace_cross_paragraph_to_state(
     end=end_para.text.length(),
   )
   let merged_text = prefix + normalized + suffix
+  let start_source_runs : ReadOnlyArray[@model.RunSlice] = if start_para.runs.is_empty() &&
+    !start_para.text.is_empty() {
+    ReadOnlyArray::from_array([
+      @model.RunSlice::new(
+        start=0,
+        end=start_para.text.length(),
+        text=start_para.text,
+        origin=@model.InsertedAt(offset=start_para.insert_end_offset),
+        modified=true,
+      ),
+    ])
+  } else {
+    start_para.runs
+  }
+  let end_source_runs : ReadOnlyArray[@model.RunSlice] = if end_para.runs.is_empty() &&
+    !end_para.text.is_empty() {
+    ReadOnlyArray::from_array([
+      @model.RunSlice::new(
+        start=0,
+        end=end_para.text.length(),
+        text=end_para.text,
+        origin=@model.InsertedAt(offset=end_para.insert_end_offset),
+        modified=true,
+      ),
+    ])
+  } else {
+    end_para.runs
+  }
   let merged_runs : Array[@model.RunSlice] = split_prefix_runs(
-    start_para.runs,
-    start_offset,
+    start_source_runs, start_offset,
   )
   if !normalized.is_empty() {
     merged_runs.push(
@@ -573,7 +600,7 @@ fn apply_replace_cross_paragraph_to_state(
     )
   }
   let shift = start_offset + normalized.length() - end_offset
-  for sr in split_suffix_runs(end_para.runs, end_offset, shift) {
+  for sr in split_suffix_runs(end_source_runs, end_offset, shift) {
     merged_runs.push(sr)
   }
   let removed_comment_ids : Map[String, Bool] = Map([])
@@ -711,8 +738,10 @@ pub fn replace_cross_paragraph_text(
       )
     },
   )
+  let next_state = outcome.snapshot().state()
   session.last_changed_ids = ReadOnlyArray::from_array([start_para_id])
-  outcome.snapshot().state()
+  session.last_layout_change = layout_change_from_state(next_state)
+  next_state
 }
 
 ///|

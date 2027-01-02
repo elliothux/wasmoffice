@@ -85,7 +85,10 @@ fn apply_delete_slide(
   slide_id : @base.NodeId,
   deleted_parts : ReadOnlyArray[String],
   media_external_refs : ReadOnlyArray[(String, Int32)],
+  part_overrides : ReadOnlyArray[(String, Bytes)],
+  removed_slide_rels : ReadOnlyArray[(@base.NodeId, ReadOnlyArray[String])],
   next_content_rev : @base.ContentRevision,
+  budget : @base.Budget,
 ) -> StepResult raise @base.CoreError {
   check_presentation_mutable(state)
   guard state.slide_count() > 1 else {
@@ -98,6 +101,7 @@ fn apply_delete_slide(
   let mut next_state = without_slide
     .without_part_override(removed_slot.part_path)
     .with_deleted_part(removed_slot.part_path)
+  let mut total_bytes = 0
   let h = DigestHasher::new()
   h.write_string("pptx-delete-slide-v1")
   h.write_u64(slide_id.value())
@@ -106,18 +110,74 @@ fn apply_delete_slide(
     next_state = next_state.without_part_override(part).with_deleted_part(part)
     h.write_string(part)
   }
+  h.write_int(part_overrides.length())
+  for pair in part_overrides {
+    total_bytes = checked_add_bytes(total_bytes, pair.1.length(), budget)
+    next_state = next_state.with_part_override(pair.0, pair.1)
+    h.write_string(pair.0)
+    h.write_bytes(pair.1)
+  }
+  let changed_ids : Array[@base.NodeId] = [slide_id]
+  let seen_changed : Map[UInt64, Bool] = Map([(slide_id.value(), true)])
+  for entry in removed_slide_rels {
+    if !seen_changed.contains(entry.0.value()) {
+      seen_changed[entry.0.value()] = true
+      changed_ids.push(entry.0)
+    }
+  }
+  let changed_ro = ReadOnlyArray::from_array(changed_ids)
+  h.write_int(removed_slide_rels.length())
+  for entry in removed_slide_rels {
+    let target_sid = entry.0
+    let removed_ids = entry.1
+    h.write_u64(target_sid.value())
+    h.write_int(removed_ids.length())
+    let drop_set : Map[String, Bool] = Map([])
+    for rid in removed_ids {
+      drop_set[rid] = true
+      h.write_string(rid)
+    }
+    if !removed_ids.is_empty() {
+      let (k_slot, k_data) = require_loaded_slide(next_state, target_sid)
+      let next_rels : Array[@model.SlideRelEntry] = []
+      for rel in k_data.rels {
+        if !drop_set.contains(rel.id) {
+          next_rels.push(rel)
+        }
+      }
+      let next_non_pic : Array[String] = []
+      for rid in k_data.non_pic_rel_ids {
+        if !drop_set.contains(rid) {
+          next_non_pic.push(rid)
+        }
+      }
+      let updated_data = k_data.with_updates(
+        shapes=k_data.shapes,
+        rels=ReadOnlyArray::from_array(next_rels),
+        non_pic_rel_ids=ReadOnlyArray::from_array(next_non_pic),
+      )
+      let updated_slot = k_slot.with_loaded(updated_data, dirty=k_slot.dirty)
+      next_state = next_state.replace_slide_slot(
+        updated_slot,
+        content_rev=next_content_rev,
+        last_changed_slide_ids=changed_ro,
+      )
+    }
+  }
   h.write_int(media_external_refs.length())
   for entry in media_external_refs {
     let media_part = entry.0
     let ext_refs = if entry.1 < 0 { 0 } else { entry.1 }
-    let target_key = media_part.to_lower()
-    let other_loaded_refs = count_loaded_other_slide_media_refs(
-      state, slide_id, target_key,
-    )
-    if other_loaded_refs + ext_refs == 0 {
-      next_state = next_state
-        .without_part_override(media_part)
-        .with_deleted_media(media_part)
+    if ext_refs == 0 {
+      let target_key = media_part.to_lower()
+      let other_loaded_refs = count_loaded_other_slide_media_refs(
+        state, slide_id, target_key,
+      )
+      if other_loaded_refs == 0 {
+        next_state = next_state
+          .without_part_override(media_part)
+          .with_deleted_media(media_part)
+      }
     }
     h.write_string(media_part)
     h.write_int(ext_refs)
@@ -125,8 +185,8 @@ fn apply_delete_slide(
   {
     next_state,
     delta_digest: h.finish(),
-    bytes_delta: 0,
-    changed_slide_ids: ReadOnlyArray::from_array([slide_id]),
+    bytes_delta: total_bytes,
+    changed_slide_ids: changed_ro,
     mutates_content: true,
   }
 }
@@ -440,15 +500,21 @@ pub fn PresentationSession::move_slide(
 
 ///|
 /// Atomically delete `slide_id`, rejecting deletion of the last remaining slide.
+/// Also stages any surviving-slide hyperlink rewrites (`part_overrides` and `removed_slide_rels`)
+/// inside the same transaction so `save()` and `undo()` remain strictly atomic.
 pub fn PresentationSession::delete_slide(
   self : PresentationSession,
   slide_id : @base.NodeId,
   deleted_parts : ReadOnlyArray[String],
   media_external_refs : ReadOnlyArray[(String, Int32)],
+  part_overrides~ : ReadOnlyArray[(String, Bytes)] = ReadOnlyArray::from_array([]),
+  removed_slide_rels~ : ReadOnlyArray[(@base.NodeId, ReadOnlyArray[String])] = ReadOnlyArray::from_array([],
+  ),
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
   budget~ : @base.Budget = default_budget(),
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @model.PresentationState raise @base.CoreError {
+  let mut changed = ReadOnlyArray::from_array([slide_id])
   let outcome = self.tx.commit(
     required_permission=@base.Permission::EditStructure,
     permissions~,
@@ -457,21 +523,29 @@ pub fn PresentationSession::delete_slide(
     (state, next_content_rev, _usage, inner_cancel) => {
       inner_cancel.check()
       let step = apply_delete_slide(
-        state, slide_id, deleted_parts, media_external_refs, next_content_rev,
+        state, slide_id, deleted_parts, media_external_refs, part_overrides, removed_slide_rels,
+        next_content_rev, budget,
       )
+      changed = step.changed_slide_ids
       @transaction.DomainDraft::new(
         next_state=step.next_state,
-        change=DeleteSlide(slide_id~, deleted_parts~, media_external_refs~),
+        change=DeleteSlide(
+          slide_id~,
+          deleted_parts~,
+          media_external_refs~,
+          part_overrides~,
+          removed_slide_rels~,
+        ),
         semantic_delta_digest=step.delta_digest,
         mutates_content=step.mutates_content,
         ops_used=1,
         nodes_delta=0,
-        bytes_delta=0,
-        resources_delta=0,
+        bytes_delta=step.bytes_delta,
+        resources_delta=part_overrides.length(),
       )
     },
   )
-  self.last_changed_slide_ids = ReadOnlyArray::from_array([slide_id])
+  self.last_changed_slide_ids = changed
   outcome.snapshot().state()
 }
 

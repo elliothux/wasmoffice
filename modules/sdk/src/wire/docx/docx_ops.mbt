@@ -85,9 +85,13 @@ fn docx_mutation_json(
   session : @sdk_docx.DocxSession,
   ver : @base.VersionId,
 ) -> String {
+  let crev = session.content_revision() catch {
+    err => return @common.core_error_json(err)
+  }
   @common.ok_json(
     Json::object({
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(crev.value()),
       "isDirty": Json::boolean(session.is_dirty()),
       "canUndo": Json::boolean(session.can_undo()),
       "canRedo": Json::boolean(session.can_redo()),
@@ -102,20 +106,19 @@ fn docx_edit_context(
   cancels : @common.CancelRegistry,
 ) -> Result[
   (@base.PermissionSet, @base.Budget?, @base.CancellationToken),
-  String,
+  (@common.ErrorCode, String),
 ] {
   let permissions = match @common.effective_perms(slot.permissions, obj) {
     Ok(p) => p
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
-  let budget = match @common.opt_budget(obj, "budget") {
-    Ok(Some(b)) => Some(b)
-    Ok(None) => slot.budget
-    Err(msg) => return Err(msg)
+  let budget = match @common.effective_budget(slot.budget, obj) {
+    Ok(b) => b
+    Err(msg) => return Err((ResourceLimit, msg))
   }
   let cancel = match @common.opt_cancel(cancels, obj) {
     Ok(c) => c
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
   Ok((permissions, budget, cancel))
 }
@@ -152,7 +155,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.replace_cross_paragraph_text(
       @base.NodeId::new(sp),
@@ -180,7 +183,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.set_paragraph_style(
       @base.NodeId::new(pid),
@@ -209,7 +212,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.set_paragraph_list(
       @base.NodeId::new(pid),
@@ -251,7 +254,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.set_run_format(
       @base.NodeId::new(pid),
@@ -290,7 +293,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.insert_table_row(
       @base.NodeId::new(tid),
@@ -315,7 +318,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.delete_table_row(
       @base.NodeId::new(tid),
@@ -345,7 +348,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.insert_table_col(
       @base.NodeId::new(tid),
@@ -371,7 +374,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.delete_table_col(
       @base.NodeId::new(tid),
@@ -423,7 +426,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let (cid, ver) = session.add_comment(
       @base.NodeId::new(pid),
@@ -458,7 +461,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.delete_comment(cid, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
@@ -485,7 +488,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let (bid, ver) = session.add_bookmark(
       @base.NodeId::new(pid),
@@ -530,7 +533,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.accept_revision(rev_id, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
@@ -545,7 +548,7 @@ fn dispatch_docx_ops(
     let (permissions, budget, cancel) = match
       docx_edit_context(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.reject_revision(rev_id, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))

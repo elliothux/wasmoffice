@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/sdk/output/vectorpdf"
 
 import {
@@ -34,6 +34,8 @@ pub(all) struct VectorPdfMetrics {
   ext_gstate_count : Int32
   shading_count : Int32
   full_page_raster_fallbacks : Int32
+  substituted_glyph_count : Int32
+  missing_codepoints : ReadOnlyArray[Int32]
 }
 
 #derive(Eq, @debug.Debug)
@@ -44,6 +46,7 @@ pub(all) struct VectorPdfOptions {
   font_licenses : ReadOnlyArray[@print.OutputFontLicense]
   require_explicit_font_license : Bool
   embed_font_requested : Bool
+  lossy_fallback : Bool
 }
 pub fn VectorPdfOptions::default() -> Self
 

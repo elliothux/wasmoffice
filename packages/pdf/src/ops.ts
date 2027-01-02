@@ -191,10 +191,13 @@ export interface PdfRedactionStatus {
   readonly pendingRedactionId: string | null;
   readonly redactionCleanupFailed: boolean;
   readonly lastRedactionError: string | null;
+  readonly sourceVersion: string;
 }
 
 export interface PdfConfirmRedactionResult extends PdfRedactionStatus {
   readonly confirmed: boolean;
+  readonly sourceVersion: string;
+  readonly savedVersion: string | null;
   readonly versionId: string;
   readonly isDirty: boolean;
   readonly canUndo: boolean;
@@ -297,6 +300,7 @@ export function parseRedactionStatus(
     pendingRedactionId: expectNullableString(obj, "pendingRedactionId"),
     redactionCleanupFailed: expectBoolean(obj, "redactionCleanupFailed"),
     lastRedactionError: expectNullableString(obj, "lastRedactionError"),
+    sourceVersion: expectString(obj, "sourceVersion"),
   };
 }
 
@@ -306,6 +310,8 @@ export function parseConfirmRedactionResult(
   const obj = expectRecord(raw, "pdf.confirm_redaction_replacement");
   return {
     confirmed: expectBoolean(obj, "confirmed"),
+    sourceVersion: expectString(obj, "sourceVersion"),
+    savedVersion: expectNullableString(obj, "savedVersion"),
     versionId: expectString(obj, "versionId"),
     isDirty: expectBoolean(obj, "isDirty"),
     canUndo: expectBoolean(obj, "canUndo"),

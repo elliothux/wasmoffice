@@ -5,3 +5,7 @@ import {
   "wasmoffice/sdk/pdf" @sdk_pdf,
   "wasmoffice/sdk/wire/common",
 }
+
+import {
+  "moonbitlang/core/json",
+} for "wbtest"

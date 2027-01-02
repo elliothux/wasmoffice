@@ -879,3 +879,105 @@ test "licensed TrueType font embedding emits Type0 Identity-H CIDFontType2 FontF
     _ => fail("expected bitmap-only SFNT binary to be rejected for embedding")
   }
 }
+
+///|
+test "WinAnsi without SFNT succeeds; non-WinAnsi fails closed by default, substitutes with lossy_fallback, and succeeds with covering SFNT" {
+  let syn_face = @fonts.FontFaceMetrics::new(
+    face_id=1UL,
+    version=1UL,
+    family="Helvetica",
+    default_advance_units=Some(500),
+    covers_unmapped=true,
+  )
+  let syn_env = @fonts.LayoutFontEnv::new(primary_family="Helvetica", faces=[
+    syn_face,
+  ])
+  // 1. Pure ASCII + WinAnsi ("Hello café — 100€") without SFNT succeeds cleanly.
+  let winansi_out = @vectorpdf.export_vector_pdf(
+    [
+      mk_glyph_page(
+        1UL,
+        make_synthetic_glyphs(syn_face, "Hello café — 100€"),
+      ),
+    ],
+    options={
+      ..@vectorpdf.VectorPdfOptions::default(),
+      compress_streams: false,
+    },
+    font_env=Some(syn_env),
+  )
+  assert_eq(winansi_out.metrics.substituted_glyph_count, 0)
+  assert_eq(winansi_out.metrics.missing_codepoints, [])
+  let winansi_raw = bytes_to_ascii(winansi_out.pdf_bytes)
+  assert_true(winansi_raw.contains("<E9> <00E9>"))
+  assert_true(winansi_raw.contains("<97> <2014>"))
+  assert_true(winansi_raw.contains("<80> <20AC>"))
+  // 2. Non-WinAnsi ("Hello 中文测试 café Ω") without SFNT and default lossy_fallback=false FAILS CLOSED.
+  let cjk_text = "Hello 中文测试 café Ω"
+  let cjk_page = mk_glyph_page(1UL, make_synthetic_glyphs(syn_face, cjk_text))
+  try
+    @vectorpdf.export_vector_pdf(
+      [cjk_page],
+      options=@vectorpdf.VectorPdfOptions::default(),
+      font_env=Some(syn_env),
+    )
+  catch {
+    @base.UnsupportedConstruct(reason~) => {
+      assert_true(reason.contains("missing_font_coverage_for_unicode"))
+      assert_true(reason.contains("U+4E2D"))
+      assert_true(reason.contains("U+03A9"))
+    }
+    other => fail("expected UnsupportedConstruct, got \{Repr(other)}")
+  } noraise {
+    _ => fail("expected non-WinAnsi without covering SFNT to fail closed")
+  }
+  // 3. Same non-WinAnsi with explicit lossy_fallback=true substitutes `?` and records metrics.
+  let lossy_out = @vectorpdf.export_vector_pdf(
+    [cjk_page],
+    options={
+      ..@vectorpdf.VectorPdfOptions::default(),
+      compress_streams: false,
+      lossy_fallback: true,
+    },
+    font_env=Some(syn_env),
+  )
+  assert_eq(lossy_out.metrics.substituted_glyph_count, 5)
+  assert_eq(lossy_out.metrics.missing_codepoints, [
+    0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x03A9,
+  ])
+  assert_true(bytes_to_ascii(lossy_out.pdf_bytes).contains("<E9> <00E9>"))
+  // 4. Covering SFNT embeds by default (Type0 + FontFile2) with 0 substitutions.
+  let uni_ttf = build_unicode_test_ttf(unique_codepoints(cjk_text))
+  let sfnt_face = @fonts.FontFaceMetrics::from_sfnt(
+    uni_ttf[:],
+    face_id=88UL,
+    version=1UL,
+    family_override="UniSans",
+  )
+  let sfnt_env = @fonts.LayoutFontEnv::new(primary_family="UniSans", faces=[
+    sfnt_face,
+  ])
+  let sfnt_page = mk_glyph_page(
+    88UL,
+    make_synthetic_glyphs(sfnt_face, cjk_text),
+  )
+  let sfnt_prog : ReadOnlyArray[@vectorpdf.VectorPdfFontProgram] = [
+    { face_id: 88UL, sfnt_bytes: uni_ttf, face_index: 0, },
+  ]
+  let out = @vectorpdf.export_vector_pdf(
+    [sfnt_page],
+    options={
+      ..@vectorpdf.VectorPdfOptions::default(),
+      compress_streams: false,
+    },
+    font_env=Some(sfnt_env),
+    font_programs=sfnt_prog,
+  )
+  assert_eq(out.metrics.substituted_glyph_count, 0)
+  assert_eq(out.metrics.missing_codepoints, [])
+  let raw = bytes_to_ascii(out.pdf_bytes)
+  for tok in ["<4E2D>", "<6587>", "<6D4B>", "<8BD5>", "<00E9>", "<03A9>"] {
+    assert_true(raw.contains(tok))
+  }
+  assert_true(raw.contains("/Subtype /Type0") && raw.contains("/FontFile2"))
+}

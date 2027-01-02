@@ -89,6 +89,60 @@ fn merge_overlaps(a : @store.MergeRange, b : @store.MergeRange) -> Bool {
 }
 
 ///|
+fn is_meaningful_cell_record(rec : @store.CellRecord) -> Bool {
+  !(rec.value is @store.CellValue::Empty) ||
+  rec.formula is Some(_) ||
+  rec.style_index is Some(_) ||
+  !rec.locked
+}
+
+///|
+fn copy_cell_bytes(
+  value : @store.CellValue,
+  shifted_formula : String?,
+  max_bytes : Int32,
+) -> Int32 raise @base.CoreError {
+  match shifted_formula {
+    Some(expr) =>
+      if expr.length() > MAX_UTF16_STRING_CHARS {
+        raise @base.BudgetExceeded(
+          kind="bytes",
+          actual=2147483647,
+          limit=max_bytes,
+        )
+      } else {
+        expr.length() * 2
+      }
+    None =>
+      match value {
+        Text(s) =>
+          if s.length() > MAX_UTF16_STRING_CHARS {
+            raise @base.BudgetExceeded(
+              kind="bytes",
+              actual=2147483647,
+              limit=max_bytes,
+            )
+          } else {
+            s.length() * 2
+          }
+        Error(e) =>
+          if e.length() > MAX_UTF16_STRING_CHARS {
+            raise @base.BudgetExceeded(
+              kind="bytes",
+              actual=2147483647,
+              limit=max_bytes,
+            )
+          } else {
+            e.length() * 2
+          }
+        Number(_) => 8
+        Bool(_) => 1
+        Empty => 0
+      }
+  }
+}
+
+///|
 fn apply_copy_range_detailed(
   state : @store.WorkbookState,
   src_sheet_name : String,
@@ -98,6 +152,7 @@ fn apply_copy_range_detailed(
   permissions : @base.PermissionSet,
   allow_derived_edit : Bool,
   metrics : @store.GuardLookupMetrics,
+  budget_usage : @base.BudgetUsage?,
 ) -> EditCommitDetail raise @base.CoreError {
   permissions.require(
     @base.Permission::EditContent,
@@ -108,6 +163,9 @@ fn apply_copy_range_detailed(
       permission=@base.Permission::EditContent,
       detail="signed workbook cannot be edited without breaking digital signatures",
     )
+  }
+  if budget_usage is Some(usage) {
+    usage.check_ops(1)
   }
   guard state.find_sheet(src_sheet_name) is Some((_, src_sheet)) else {
     raise @base.InvalidTarget(
@@ -157,26 +215,55 @@ fn apply_copy_range_detailed(
       col=dst_end_col_i64.to_int(),
     ),
   )
-  // Check protection, partial merge overlap, and formula guards atomically before mutation.
-  for r in dst_rect.start.row..<=dst_rect.end.row {
-    for c in dst_rect.start.col..<=dst_rect.end.col {
-      let dcoord = @store.CellCoord::new(row=r, col=c)
-      let existing = dst_sheet.cell(dcoord)
-      let prev_locked = match existing {
-        Some(rec) => rec.locked
-        None => true
-      }
-      if dst_sheet.is_protected() && prev_locked {
-        raise @base.PermissionDenied(
-          permission=@base.Permission::EditContent,
-          detail="protected sheet: cell \{dst_sheet.name}!\{dcoord.to_a1()} is locked",
-        )
-      }
-      if !allow_derived_edit {
-        check_formula_guards(state, dst_sheet, dcoord, existing, metrics)
-      }
+  let dst_area = (height.to_int64() + 1L) * (width.to_int64() + 1L)
+  // O(1) sparse protection fast-reject when the sheet cannot hold dst_area unlocked cells.
+  if dst_sheet.is_protected() {
+    if dst_sheet.populated_cell_upper_bound() is Some(upper) && upper < dst_area {
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="protected sheet: range \{dst_sheet.name}!\{dst_rect.to_ref()} contains locked cells",
+      )
     }
   }
+  // Collect ONLY populated destination records inside dst_rect sparsely.
+  let dst_records : Array[(@store.CellCoord, @store.CellRecord)] = []
+  let dst_by_coord : Map[@store.CellCoord, @store.CellRecord] = Map([])
+  let mut unlocked_in_dst : Int64 = 0L
+  let mut first_locked_dst : @store.CellCoord? = None
+  dst_sheet.for_each_range(
+    dst_rect.start.row,
+    dst_rect.start.col,
+    dst_rect.end.row,
+    dst_rect.end.col,
+    (coord, rec) => {
+      dst_records.push((coord, rec))
+      dst_by_coord[coord] = rec
+      if dst_sheet.is_protected() {
+        if rec.locked {
+          if first_locked_dst is None {
+            first_locked_dst = Some(coord)
+          }
+        } else {
+          unlocked_in_dst += 1L
+        }
+      }
+    },
+  )
+  if dst_sheet.is_protected() {
+    if first_locked_dst is Some(c) {
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="protected sheet: cell \{dst_sheet.name}!\{c.to_a1()} is locked",
+      )
+    }
+    if unlocked_in_dst < dst_area {
+      raise @base.PermissionDenied(
+        permission=@base.Permission::EditContent,
+        detail="protected sheet: range \{dst_sheet.name}!\{dst_rect.to_ref()} contains locked cells",
+      )
+    }
+  }
+  // Intersect ONLY merge_ranges (O(#merges)).
   for mr in dst_sheet.merge_ranges() {
     if merge_overlaps(mr, dst_rect) && !merge_contained_in(mr, dst_rect) {
       raise @base.UnsupportedConstruct(
@@ -191,13 +278,131 @@ fn apply_copy_range_detailed(
       )
     }
   }
-  // Snapshot source records & merges BEFORE mutating dst (safe for overlapping copy).
-  let snapped_cells : Array[(Int32, Int32, @store.CellRecord?)] = []
-  for r in src_range.start.row..<=src_range.end.row {
-    for c in src_range.start.col..<=src_range.end.col {
-      let scoord = @store.CellCoord::new(row=r, col=c)
-      snapped_cells.push((r + dr, c + dc, src_sheet.cell(scoord)))
+  // Collect ONLY populated source records from immutable pre-edit src_sheet (overlap-safe).
+  let populated_src : Array[(@store.CellCoord, @store.CellRecord)] = []
+  let written_dst_coords : Map[@store.CellCoord, Bool] = Map([])
+  src_sheet.for_each_range(
+    src_range.start.row,
+    src_range.start.col,
+    src_range.end.row,
+    src_range.end.col,
+    (scoord, srec) => {
+      if is_meaningful_cell_record(srec) {
+        let dcoord = @store.CellCoord::new(
+          row=scoord.row + dr,
+          col=scoord.col + dc,
+        ) catch {
+          _ => return
+        }
+        populated_src.push((dcoord, srec))
+        written_dst_coords[dcoord] = true
+      }
+    },
+  )
+  populated_src.sort_by((a, b) => Compare::compare(a.0, b.0))
+  let dst_to_clear : Array[(@store.CellCoord, @store.CellRecord)] = []
+  for pair in dst_records {
+    let (dcoord, drec) = pair
+    if !written_dst_coords.contains(dcoord) && is_meaningful_cell_record(drec) {
+      dst_to_clear.push((dcoord, drec))
     }
+  }
+  dst_to_clear.sort_by((a, b) => Compare::compare(a.0, b.0))
+  // Check formula/derived-cache guards ONLY on affected coordinates.
+  if !allow_derived_edit {
+    for pair in populated_src {
+      let dcoord = pair.0
+      check_formula_guards(
+        state,
+        dst_sheet,
+        dcoord,
+        dst_by_coord.get(dcoord),
+        metrics,
+      )
+    }
+    for pair in dst_to_clear {
+      let (dcoord, drec) = pair
+      check_formula_guards(state, dst_sheet, dcoord, Some(drec), metrics)
+    }
+  }
+  // Pre-mutation budget accounting & enforcement on exact touched cells and bytes.
+  let touched_cells_i64 = populated_src.length().to_int64() +
+    dst_to_clear.length().to_int64()
+  let touched_cells = if touched_cells_i64 > 2147483647L {
+    2147483647
+  } else {
+    touched_cells_i64.to_int()
+  }
+  let max_bytes = match budget_usage {
+    Some(usage) => {
+      usage.check_ops(1)
+      usage.check_nodes(touched_cells)
+      usage.budget().max_bytes()
+    }
+    None => DEFAULT_MAX_BYTES
+  }
+  let staged_records : Array[@store.CellRecord] = Array(
+    capacity=populated_src.length() + dst_to_clear.length(),
+  )
+  let mut estimated_bytes = 0
+  for pair in populated_src {
+    let (dcoord, srec) = pair
+    let (next_formula, shifted_expr_opt) : (@store.FormulaCell?, String?) = match
+      srec.formula {
+      Some(fc) => {
+        let (shifted_expr, _) = @store.shift_formula_relative(fc.expr, dr, dc)
+        (
+          Some(
+            @store.FormulaCell::from_xml(
+              expr=shifted_expr,
+              raw_f_xml="",
+              cached_value=srec.value,
+            ),
+          ),
+          Some(shifted_expr),
+        )
+      }
+      None => (None, None)
+    }
+    let next_value = if next_formula is Some(_) {
+      @store.CellValue::Empty
+    } else {
+      srec.value
+    }
+    let cell_bytes = copy_cell_bytes(next_value, shifted_expr_opt, max_bytes)
+    estimated_bytes = checked_add_i32_budget(
+      estimated_bytes, cell_bytes, max_bytes,
+    )
+    if budget_usage is Some(usage) {
+      usage.check_bytes(estimated_bytes)
+    }
+    staged_records.push(
+      @store.CellRecord::new(
+        coord=dcoord,
+        value=next_value,
+        raw_number_text=srec.raw_number_text,
+        formula=next_formula,
+        style_index=srec.style_index,
+        shared_string_index=None,
+        locked=srec.locked,
+        dirty=true,
+      ),
+    )
+  }
+  for pair in dst_to_clear {
+    staged_records.push(
+      @store.CellRecord::new(
+        coord=pair.0,
+        value=@store.CellValue::Empty,
+        style_index=None,
+        dirty=true,
+      ),
+    )
+  }
+  if budget_usage is Some(usage) {
+    usage.check_ops(1)
+    usage.check_nodes(touched_cells)
+    usage.check_bytes(estimated_bytes)
   }
   let next_merges : Array[@store.MergeRange] = []
   for mr in dst_sheet.merge_ranges() {
@@ -216,55 +421,8 @@ fn apply_copy_range_detailed(
     }
   }
   let mut next_dst = dst_sheet
-  for item in snapped_cells {
-    let dcoord = @store.CellCoord::new(row=item.0, col=item.1)
-    match item.2 {
-      Some(srec) => {
-        let next_formula : @store.FormulaCell? = match srec.formula {
-          Some(fc) => {
-            let (shifted_expr, _) = @store.shift_formula_relative(
-              fc.expr,
-              dr,
-              dc,
-            )
-            Some(
-              @store.FormulaCell::from_xml(
-                expr=shifted_expr,
-                raw_f_xml="",
-                cached_value=srec.value,
-              ),
-            )
-          }
-          None => None
-        }
-        let next_value = if next_formula is Some(_) {
-          @store.CellValue::Empty
-        } else {
-          srec.value
-        }
-        let drec = @store.CellRecord::new(
-          coord=dcoord,
-          value=next_value,
-          raw_number_text=srec.raw_number_text,
-          formula=next_formula,
-          style_index=srec.style_index,
-          shared_string_index=None,
-          locked=srec.locked,
-          dirty=true,
-        )
-        next_dst = next_dst.with_cell(drec, dirty=true)
-      }
-      None =>
-        if next_dst.cell(dcoord) is Some(_) {
-          let cleared = @store.CellRecord::new(
-            coord=dcoord,
-            value=@store.CellValue::Empty,
-            style_index=None,
-            dirty=true,
-          )
-          next_dst = next_dst.with_cell(cleared, dirty=true)
-        }
-    }
+  for drec in staged_records {
+    next_dst = next_dst.with_cell(drec, dirty=true)
   }
   let next_merges_ro = ReadOnlyArray::from_array(next_merges)
   if next_merges_ro != dst_sheet.merge_ranges() {
@@ -277,7 +435,8 @@ fn apply_copy_range_detailed(
     prev_style: None,
     prev_record: None,
     deleted_cells: ReadOnlyArray::from_array([]),
-    is_new_cell: false,
+    nodes_delta: touched_cells,
+    bytes_delta: estimated_bytes,
   }
 }
 
@@ -288,10 +447,14 @@ fn apply_sheet_or_range_detailed(
   permissions : @base.PermissionSet,
   allow_derived_edit : Bool,
   metrics : @store.GuardLookupMetrics,
+  budget_usage : @base.BudgetUsage?,
 ) -> EditCommitDetail raise @base.CoreError {
   match op {
     AddSheet(name~, sheet_id~, node_id~, part_path~) => {
       require_workbook_editable(state, permissions)
+      if budget_usage is Some(usage) {
+        usage.check_ops(1)
+      }
       let fresh = @store.SheetState::empty_loaded(
         id=node_id,
         sheet_id~,
@@ -306,11 +469,15 @@ fn apply_sheet_or_range_detailed(
         prev_style: None,
         prev_record: None,
         deleted_cells: ReadOnlyArray::from_array([]),
-        is_new_cell: false,
+        nodes_delta: 0,
+        bytes_delta: 0,
       }
     }
     RenameSheet(old_name~, new_name~) => {
       require_workbook_editable(state, permissions)
+      if budget_usage is Some(usage) {
+        usage.check_ops(1)
+      }
       guard state.find_sheet(old_name) is Some((idx, _)) else {
         raise @base.InvalidTarget(reason="worksheet not found: \{old_name}")
       }
@@ -322,11 +489,15 @@ fn apply_sheet_or_range_detailed(
         prev_style: None,
         prev_record: None,
         deleted_cells: ReadOnlyArray::from_array([]),
-        is_new_cell: false,
+        nodes_delta: 0,
+        bytes_delta: 0,
       }
     }
     CopySheet(src_name~, new_name~, sheet_id~, node_id~, part_path~) => {
       require_workbook_editable(state, permissions)
+      if budget_usage is Some(usage) {
+        usage.check_ops(1)
+      }
       guard state.find_sheet(src_name) is Some((_, src_sheet)) else {
         raise @base.InvalidTarget(reason="worksheet not found: \{src_name}")
       }
@@ -349,11 +520,15 @@ fn apply_sheet_or_range_detailed(
         prev_style: None,
         prev_record: None,
         deleted_cells: ReadOnlyArray::from_array([]),
-        is_new_cell: false,
+        nodes_delta: 0,
+        bytes_delta: 0,
       }
     }
     DeleteSheet(name~) => {
       require_workbook_editable(state, permissions)
+      if budget_usage is Some(usage) {
+        usage.check_ops(1)
+      }
       guard state.find_sheet(name) is Some((idx, _)) else {
         raise @base.InvalidTarget(reason="worksheet not found: \{name}")
       }
@@ -365,11 +540,15 @@ fn apply_sheet_or_range_detailed(
         prev_style: None,
         prev_record: None,
         deleted_cells: ReadOnlyArray::from_array([]),
-        is_new_cell: false,
+        nodes_delta: 0,
+        bytes_delta: 0,
       }
     }
     MoveSheet(from_index~, to_index~) => {
       require_workbook_editable(state, permissions)
+      if budget_usage is Some(usage) {
+        usage.check_ops(1)
+      }
       let next_state = state.with_sheet_moved(from_index, to_index)
       EditCommitDetail::{
         next_state,
@@ -378,13 +557,14 @@ fn apply_sheet_or_range_detailed(
         prev_style: None,
         prev_record: None,
         deleted_cells: ReadOnlyArray::from_array([]),
-        is_new_cell: false,
+        nodes_delta: 0,
+        bytes_delta: 0,
       }
     }
     CopyRange(src_sheet~, src_range~, dst_sheet~, dst_top_left~) =>
       apply_copy_range_detailed(
         state, src_sheet, src_range, dst_sheet, dst_top_left, permissions, allow_derived_edit,
-        metrics,
+        metrics, budget_usage,
       )
     _ => raise @base.InvalidTarget(reason="unexpected non-sheet operation")
   }

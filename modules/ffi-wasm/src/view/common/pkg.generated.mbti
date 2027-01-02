@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/ffi-wasm/view/common"
 
 import {
@@ -9,21 +9,39 @@ import {
 }
 
 // Values
+pub fn compute_text_selection_geometry(Array[PositionedShapedLine], Int32, Int32, Double, Double, Double) -> (@scene.Rect, Array[@scene.Rect])
+
 pub fn default_text_style(String) -> @text.TextStyle
 
+pub fn encode_scene_frame_bytes(@scene.SceneFrame) -> Result[Bytes, String]
+
 pub fn encode_scene_output(@wasmoffice/sdk/wire/common.OutputStore, @scene.SceneFrame) -> Result[(Int32, Int32), String]
+
+pub fn map_rect_opt(@scene.Rect, @scene.ViewportSpec?) -> @scene.Rect
 
 pub fn parse_font_env(Map[String, @json.Json], @wasmoffice/sdk/wire/common.InputList) -> Result[@fonts.LayoutFontEnv, String]
 
 pub fn parse_hit_test_point(Map[String, @json.Json]) -> Result[(Double, Double), String]
 
+pub fn parse_opt_selection_range(Map[String, @json.Json]) -> Result[(Int32, Int32), String]
+
+pub fn parse_opt_viewport(Map[String, @json.Json]) -> Result[@scene.ViewportSpec?, String]
+
 pub fn parse_overlays(Map[String, @json.Json]) -> Result[ReadOnlyArray[@scene.OverlayItem], String]
 
 pub fn parse_viewport(Map[String, @json.Json]) -> Result[@scene.ViewportSpec, String]
 
+pub fn rect_to_json(@scene.Rect) -> @json.Json
+
 // Errors
 
 // Types and methods
+pub(all) struct PositionedShapedLine {
+  x : Double
+  y : Double
+  height : Double
+  line : @text.ShapedLine
+}
 
 // Type aliases
 

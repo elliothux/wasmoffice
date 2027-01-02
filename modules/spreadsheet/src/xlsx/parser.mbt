@@ -8,6 +8,7 @@ priv struct WorkbookIndex {
   shared_strings_path : String?
   styles_path : String?
   workbook_protected : Bool
+  max_sheet_id : Int32
 }
 
 ///|
@@ -95,6 +96,7 @@ fn parse_workbook_index(
   let seen_names : Map[String, Bool] = Map([])
   let seen_ids : Map[Int32, Bool] = Map([])
   let mut next_node_id = 1UL
+  let mut max_sheet_id = 0
   for cid in @xml.effective_children(doc, sheets_id, supported) {
     let node = doc.node(cid).unwrap()
     if node.local_name != "sheet" ||
@@ -113,6 +115,9 @@ fn parse_workbook_index(
       raise @base.InvalidTarget(reason="missing sheetId for sheet '\{name}'")
     }
     let sheet_id = parse_non_negative_int(sid_raw, "sheetId")
+    if sheet_id > max_sheet_id {
+      max_sheet_id = sheet_id
+    }
     guard !seen_ids.contains(sheet_id) else {
       raise @base.InvalidTarget(reason="duplicate sheetId: \{sheet_id}")
     }
@@ -160,6 +165,7 @@ fn parse_workbook_index(
     shared_strings_path,
     styles_path,
     workbook_protected,
+    max_sheet_id,
   }
 }
 

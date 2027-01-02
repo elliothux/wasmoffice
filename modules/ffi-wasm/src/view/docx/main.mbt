@@ -1,22 +1,36 @@
 ///|
 /// Isolated on-demand DOCX WOSC projection WasmGC foreign library.
-/// Caches `PaginationOutput` across `project` calls so `DocxWindowProjector`'s
-/// O(1) overlay-only fast path hits, and supports in-place range edit, undo, redo,
-/// and layout-based hit testing.
+/// Delegates ALL document authority (open, permissions, budget, cancel, edits,
+/// undo/redo, save, close) to `wasmoffice/sdk/wire/docx`, while maintaining
+/// cached `PaginationOutput` for `DocxWindowProjector`'s O(1) overlay-only fast
+/// path, hit testing, and layout-derived `selection_geometry`.
 
 ///|
 priv struct ViewDocxSlot {
-  mut editor : @dedit.DocumentSession?
+  wire : @wire_docx.DocxSlot
   mut layout_doc : @vdocx.DocxLayoutDoc?
   block_index_by_id : Map[@base.NodeId, Int32]
-  undo_dirty : Array[ReadOnlyArray[@base.NodeId]]
-  redo_dirty : Array[ReadOnlyArray[@base.NodeId]]
+  pending_dirty_ids : Map[@base.NodeId, Bool]
+  mut needs_full_rebuild : Bool
+  mut full_rebuild_count : Int32
+  mut cold_paginate_count : Int32
+  mut synced_paragraph_count : Int32
   mut paginator : @vdocx.DocxPaginator?
   mut cached_output : @vdocx.PaginationOutput?
   mut projector : @vdocx.DocxWindowProjector?
   mut font_env : @fonts.LayoutFontEnv?
-  mut doc_version : UInt64
-  outputs : @wire_common.OutputStore
+  mut synced_version_id : UInt64
+  mut synced_content_rev : UInt64
+  mut observed_version_id : UInt64
+  mut observed_content_rev : UInt64
+}
+
+///|
+priv struct SyncWorkStats {
+  did_full_rebuild : Bool
+  did_cold_paginate : Bool
+  reshaped_paragraphs : Int32
+  relaid_out_pages : Int32
 }
 
 ///|
@@ -81,7 +95,7 @@ pub fn abi_push_bytes(
 #export_name("abi_take_output")
 pub fn abi_take_output(handle : Int32, slot : Int32) -> Bytes {
   match sessions.get(handle) {
-    Some(s) => s.outputs.take(slot)
+    Some(s) => s.wire.take_output(slot)
     None => Bytes::make(0, b'\x00')
   }
 }
@@ -90,7 +104,7 @@ pub fn abi_take_output(handle : Int32, slot : Int32) -> Bytes {
 #export_name("abi_clear_outputs")
 pub fn abi_clear_outputs(handle : Int32) -> Unit {
   match sessions.get(handle) {
-    Some(s) => s.outputs.clear()
+    Some(s) => s.wire.clear_outputs()
     None => ()
   }
 }
@@ -121,39 +135,46 @@ pub fn view_docx_new() -> Int32 {
     return -1
   }
   sessions[id] = {
-    editor: None,
+    wire: @wire_docx.DocxSlot::new(copy_target_id="view-docx-output"),
     layout_doc: None,
     block_index_by_id: Map([]),
-    undo_dirty: [],
-    redo_dirty: [],
+    pending_dirty_ids: Map([]),
+    needs_full_rebuild: false,
+    full_rebuild_count: 0,
+    cold_paginate_count: 0,
+    synced_paragraph_count: 0,
     paginator: None,
     cached_output: None,
     projector: None,
     font_env: None,
-    doc_version: 1UL,
-    outputs: @wire_common.OutputStore::new(),
+    synced_version_id: 0UL,
+    synced_content_rev: 0UL,
+    observed_version_id: 0UL,
+    observed_content_rev: 0UL,
   }
   id
 }
 
 ///|
-fn clear_slot(slot : ViewDocxSlot) -> Unit {
+fn reset_view_state(slot : ViewDocxSlot) -> Unit {
   if slot.projector is Some(p) {
     p.reset()
   }
-  if slot.editor is Some(e) {
-    @dedit.close(e)
-  }
-  slot.editor = None
   slot.layout_doc = None
   slot.block_index_by_id.clear()
-  slot.undo_dirty.clear()
-  slot.redo_dirty.clear()
+  slot.pending_dirty_ids.clear()
+  slot.needs_full_rebuild = false
+  slot.full_rebuild_count = 0
+  slot.cold_paginate_count = 0
+  slot.synced_paragraph_count = 0
   slot.paginator = None
   slot.cached_output = None
   slot.projector = None
   slot.font_env = None
-  slot.outputs.clear()
+  slot.synced_version_id = 0UL
+  slot.synced_content_rev = 0UL
+  slot.observed_version_id = 0UL
+  slot.observed_content_rev = 0UL
 }
 
 ///|
@@ -161,7 +182,8 @@ fn clear_slot(slot : ViewDocxSlot) -> Unit {
 pub fn view_docx_close(handle : Int32) -> Unit {
   match sessions.get(handle) {
     Some(slot) => {
-      clear_slot(slot)
+      reset_view_state(slot)
+      slot.wire.close()
       sessions.remove(handle)
     }
     None => ()
@@ -169,56 +191,292 @@ pub fn view_docx_close(handle : Int32) -> Unit {
 }
 
 ///|
-fn ensure_paginated(
+fn rebuild_layout_doc(
   slot : ViewDocxSlot,
-  layout_doc : @vdocx.DocxLayoutDoc,
-  paginator : @vdocx.DocxPaginator,
+  session : @sdk_docx.DocxSession,
   font_env : @fonts.LayoutFontEnv,
-) -> @vdocx.PaginationOutput raise @base.CoreError {
-  match slot.cached_output {
-    Some(existing) => existing
-    None => {
-      let output = paginator.paginate_cold(layout_doc, font_env)
-      slot.cached_output = Some(output)
-      output
+  reset_projector : Bool,
+) -> Unit raise @base.CoreError {
+  let state = session.document_state()
+  let snap = session.extract_layout_snapshot()
+  let default_style = @vcommon.default_text_style(font_env.primary_family)
+  let layout_doc = @vdocx.DocxLayoutDoc::from_layout_snapshot(
+    state,
+    snap,
+    default_style~,
+  )
+  slot.block_index_by_id.clear()
+  let count = layout_doc.block_count()
+  for i in 0..<count {
+    if layout_doc.block_at(i) is Some(blk) {
+      slot.block_index_by_id[blk.id()] = i
     }
+  }
+  slot.layout_doc = Some(layout_doc)
+  slot.paginator = Some(@vdocx.DocxPaginator::new())
+  slot.cached_output = None
+  if reset_projector || slot.projector is None {
+    slot.projector = Some(
+      @vdocx.DocxWindowProjector::new(
+        spec=@vdocx.DocxPageViewSpec::from_section(layout_doc.initial_section),
+      ),
+    )
+  }
+  let cur_ver = session.version_id().value()
+  let cur_rev = session.content_revision().value()
+  slot.synced_paragraph_count = state.paragraph_count()
+  slot.synced_version_id = cur_ver
+  slot.synced_content_rev = cur_rev
+  slot.observed_version_id = cur_ver
+  slot.observed_content_rev = cur_rev
+  slot.pending_dirty_ids.clear()
+  slot.needs_full_rebuild = false
+  slot.full_rebuild_count += 1
+}
+
+///|
+fn record_post_dispatch_mutation(slot : ViewDocxSlot) -> Unit {
+  guard slot.wire.session() is Some(session) else {
+    reset_view_state(slot)
+    return
+  }
+  let cur_ver = session.version_id() catch { _ => return }
+  let cur_rev = session.content_revision() catch { _ => return }
+  let v = cur_ver.value()
+  let r = cur_rev.value()
+  if v == slot.observed_version_id && r == slot.observed_content_rev {
+    return
+  }
+  slot.observed_version_id = v
+  slot.observed_content_rev = r
+  match session.last_layout_change() {
+    @sdk_docx.PlainParagraphText(ids) =>
+      if ids.is_empty() {
+        slot.needs_full_rebuild = true
+      } else {
+        for pid in ids {
+          if slot.block_index_by_id.contains(pid) {
+            slot.pending_dirty_ids[pid] = true
+          } else {
+            slot.needs_full_rebuild = true
+            return
+          }
+        }
+      }
+    @sdk_docx.FullResync => slot.needs_full_rebuild = true
+    @sdk_docx.None => slot.needs_full_rebuild = true
   }
 }
 
 ///|
-fn apply_dirty_layout_update(
+fn ensure_synced_and_paginated(
   slot : ViewDocxSlot,
-  editor : @dedit.DocumentSession,
-  layout_doc : @vdocx.DocxLayoutDoc,
-  paginator : @vdocx.DocxPaginator,
-  font_env : @fonts.LayoutFontEnv,
-  dirty_ids : ReadOnlyArray[@base.NodeId],
-) -> Unit raise @base.CoreError {
-  let state = editor.state()
-  let next_ver = state.content_rev().value()
-  let next_doc = layout_doc.apply_dirty_paragraphs(
-    state,
-    dirty_ids,
-    slot.block_index_by_id,
-    next_ver,
-  )
-  slot.layout_doc = Some(next_doc)
-  slot.doc_version = next_ver
-  match slot.cached_output {
-    Some(_) => {
-      let dirty_arr : Array[@base.NodeId] = []
-      for id in dirty_ids {
-        dirty_arr.push(id)
-      }
-      let next_out = paginator.paginate_incremental(next_doc, font_env, {
-        dirty_block_ids: dirty_arr,
-        env_changed: false,
-        structural_change_from: None,
-      })
-      slot.cached_output = Some(next_out)
-    }
-    None => ()
+  session : @sdk_docx.DocxSession,
+) -> (
+  @vdocx.PaginationOutput,
+  @vdocx.DocxWindowProjector,
+  UInt64,
+  SyncWorkStats,
+) raise @base.CoreError {
+  guard slot.font_env is Some(font_env) else {
+    raise @base.ClosedSession(reason="view-docx font environment missing")
   }
+  let cur_ver = session.version_id().value()
+  let cur_rev = session.content_revision().value()
+  let version_changed = cur_ver != slot.synced_version_id ||
+    cur_rev != slot.synced_content_rev
+  let mut did_full_rebuild = false
+  let mut did_cold_paginate = false
+  let mut reshaped_paragraphs = 0
+  let mut relaid_out_pages = 0
+  if slot.layout_doc is None || slot.paginator is None || slot.projector is None {
+    rebuild_layout_doc(slot, session, font_env, false)
+    did_full_rebuild = true
+  } else if version_changed {
+    if !slot.needs_full_rebuild &&
+      !slot.pending_dirty_ids.is_empty() &&
+      slot.layout_doc is Some(prev_doc) &&
+      slot.paginator is Some(paginator) {
+      let state = session.document_state()
+      if state.paragraph_count() == slot.synced_paragraph_count {
+        let dirty_arr : Array[@base.NodeId] = []
+        slot.pending_dirty_ids.each((pid, _) => dirty_arr.push(pid))
+        let next_doc = prev_doc.apply_dirty_paragraphs(
+          state,
+          ReadOnlyArray::from_array(dirty_arr),
+          slot.block_index_by_id,
+          cur_rev,
+        )
+        slot.layout_doc = Some(next_doc)
+        if slot.cached_output is Some(_) {
+          let next_out = paginator.paginate_incremental(next_doc, font_env, {
+            dirty_block_ids: dirty_arr,
+            env_changed: false,
+            structural_change_from: None,
+          })
+          reshaped_paragraphs = next_out.stats.reshaped_paragraphs
+          relaid_out_pages = next_out.stats.relayed_pages
+          slot.cached_output = Some(next_out)
+        }
+        slot.synced_version_id = cur_ver
+        slot.synced_content_rev = cur_rev
+        slot.observed_version_id = cur_ver
+        slot.observed_content_rev = cur_rev
+        slot.pending_dirty_ids.clear()
+      } else {
+        rebuild_layout_doc(slot, session, font_env, false)
+        did_full_rebuild = true
+      }
+    } else {
+      rebuild_layout_doc(slot, session, font_env, false)
+      did_full_rebuild = true
+    }
+  }
+  guard slot.layout_doc is Some(layout_doc) &&
+    slot.paginator is Some(paginator) &&
+    slot.projector is Some(projector) else {
+    raise @base.ClosedSession(reason="view-docx layout state unavailable")
+  }
+  let output = match slot.cached_output {
+    Some(existing) => existing
+    None => {
+      let fresh = paginator.paginate_cold(layout_doc, font_env)
+      slot.cold_paginate_count += 1
+      did_cold_paginate = true
+      reshaped_paragraphs = fresh.stats.reshaped_paragraphs
+      relaid_out_pages = fresh.stats.relayed_pages
+      slot.cached_output = Some(fresh)
+      fresh
+    }
+  }
+  (
+    output,
+    projector,
+    cur_rev,
+    {
+      did_full_rebuild,
+      did_cold_paginate,
+      reshaped_paragraphs,
+      relaid_out_pages,
+    },
+  )
+}
+
+///|
+fn handle_view_docx_selection_geometry(
+  slot : ViewDocxSlot,
+  session : @sdk_docx.DocxSession,
+  obj : Map[String, Json],
+) -> String {
+  let viewport = match @vcommon.parse_opt_viewport(obj) {
+    Ok(vp) => vp
+    Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
+  }
+  let (start_utf16, end_utf16) = match @vcommon.parse_opt_selection_range(obj) {
+    Ok(pair) => pair
+    Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
+  }
+  let pid = match @wire_common.opt_uint64(obj, "paragraphId") {
+    Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
+    Ok(Some(v)) => @base.NodeId::new(v)
+    Ok(None) => {
+      let pids = session.paragraph_ids() catch {
+        err => return @wire_common.core_error_json(err)
+      }
+      guard !pids.is_empty() else {
+        return @wire_common.err_json(
+          InvalidTarget,
+          "document has no paragraphs",
+        )
+      }
+      pids[0]
+    }
+  }
+  let (output, projector, _, _) = ensure_synced_and_paginated(slot, session) catch {
+    err => return @wire_common.core_error_json(err)
+  }
+  let stride = projector.spec.page_height + projector.spec.page_gap
+  let lines : Array[@vcommon.PositionedShapedLine] = []
+  let line_pages : Array[Int32] = []
+  let page_count = output.page_count()
+  if page_count > 0 && slot.block_index_by_id.get(pid) is Some(block_idx) {
+    // O(log P) lower-bound search for the first page advancing past (block_idx, 0).
+    let mut lo = 0
+    let mut hi = page_count
+    while lo < hi {
+      let mid = lo + (hi - lo) / 2
+      let page = output.page_at(mid) catch {
+        err => return @wire_common.core_error_json(err)
+      }
+      let before_block = page.exit_state.block_index < block_idx ||
+        (
+          page.exit_state.block_index == block_idx &&
+          page.exit_state.intra_offset == 0
+        )
+      if before_block {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    let mut pi = lo
+    while pi < page_count {
+      let page = output.page_at(pi) catch {
+        err => return @wire_common.core_error_json(err)
+      }
+      if page.block_start_idx > block_idx {
+        break
+      }
+      if page.block_end_idx >= block_idx {
+        let page_y = pi.to_double() * stride
+        for pl in page.body_lines {
+          if pl.block_id == pid {
+            lines.push({
+              x: pl.x,
+              y: page_y + pl.y,
+              height: pl.height,
+              line: pl.line,
+            })
+            line_pages.push(pi)
+          }
+        }
+      }
+      pi += 1
+    }
+  }
+  let default_x = match slot.layout_doc {
+    Some(doc) => doc.initial_section.margin_left(false)
+    None => 72.0
+  }
+  let default_y = match slot.layout_doc {
+    Some(doc) => doc.initial_section.margin_top
+    None => 72.0
+  }
+  let (raw_caret, raw_highlights) = @vcommon.compute_text_selection_geometry(
+    lines, start_utf16, end_utf16, default_x, default_y, 14.4,
+  )
+  let mut caret_page = 0
+  if !lines.is_empty() {
+    for i in 0..<lines.length() {
+      if lines[i].y == raw_caret.y {
+        caret_page = line_pages[i]
+        break
+      }
+    }
+  }
+  let mapped_caret = @vcommon.map_rect_opt(raw_caret, viewport)
+  let hl_json : Array[Json] = []
+  for r in raw_highlights {
+    hl_json.push(@vcommon.rect_to_json(@vcommon.map_rect_opt(r, viewport)))
+  }
+  @wire_common.ok_json(
+    Json::object({
+      "paragraphId": @wire_common.u64_json(pid.value()),
+      "pageIndex": @wire_common.i32_json(caret_page),
+      "caretRect": @vcommon.rect_to_json(mapped_caret),
+      "highlightRects": Json::array(hl_json),
+    }),
+  )
 }
 
 ///|
@@ -229,100 +487,38 @@ fn dispatch_view_docx(
   inputs : @wire_common.InputList,
 ) -> String {
   if cmd == @wire_common.CMD_VIEW_DOCX_OPEN {
-    let bytes = match @wire_common.opt_input_bytes(inputs, obj, "bytesSlot") {
-      Ok(b) => b
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let doc_id = match @wire_common.opt_uint64(obj, "docId") {
-      Ok(Some(v)) => v
-      Ok(None) => 1UL
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let source_version = match @wire_common.opt_uint64(obj, "sourceVersion") {
-      Ok(Some(v)) => v
-      Ok(None) => 1UL
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
     let font_env = match @vcommon.parse_font_env(obj, inputs) {
       Ok(env) => env
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
     }
-    let cancel = match @wire_common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
+    let res = slot.wire.dispatch(cmd, obj, inputs, cancels)
+    if !@wire_common.response_is_ok(res) {
+      return res
     }
-    let (container, editor) = @docx_codec.open_docx_bytes(
-      bytes,
-      source_version~,
-      doc_id=@base.DocumentId::new(doc_id),
-      cancel~,
-    ) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let state = editor.state() catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let snap = container.extract_full_layout_snapshot(state) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let default_style = @vcommon.default_text_style(font_env.primary_family)
-    let layout_doc = @vdocx.DocxLayoutDoc::from_layout_snapshot(
-      state,
-      snap,
-      default_style~,
-    ) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    clear_slot(slot)
-    let count = layout_doc.block_count()
-    for i in 0..<count {
-      if layout_doc.block_at(i) is Some(blk) {
-        slot.block_index_by_id[blk.id()] = i
-      }
-    }
-    slot.editor = Some(editor)
-    slot.layout_doc = Some(layout_doc)
-    slot.paginator = Some(@vdocx.DocxPaginator::new())
-    slot.cached_output = None
-    slot.projector = Some(
-      @vdocx.DocxWindowProjector::new(
-        spec=@vdocx.DocxPageViewSpec::from_section(layout_doc.initial_section),
-      ),
-    )
+    guard slot.wire.session() is Some(session) else { return res }
+    reset_view_state(slot)
     slot.font_env = Some(font_env)
-    slot.doc_version = state.content_rev().value()
-    let ids_json : Array[Json] = []
-    for id in state.paragraph_ids() {
-      ids_json.push(@wire_common.u64_json(id.value()))
+    rebuild_layout_doc(slot, session, font_env, true) catch {
+      err => return @wire_common.core_error_json(err)
     }
-    return @wire_common.ok_json(
-      Json::object({
-        "docVersion": @wire_common.u64_json(slot.doc_version),
-        "blockCount": @wire_common.i32_json(count),
-        "paragraphIds": Json::array(ids_json),
-      }),
-    )
+    return res
   }
   if cmd == @wire_common.CMD_VIEW_DOCX_CLOSE {
-    clear_slot(slot)
-    return @wire_common.ok_empty_json()
+    reset_view_state(slot)
+    return slot.wire.dispatch(cmd, obj, inputs, cancels)
   }
   if cmd == @wire_common.CMD_VIEW_DOCX_RESET {
     if slot.projector is Some(p) {
       p.reset()
     }
     slot.cached_output = None
-    slot.outputs.clear()
+    slot.wire.clear_outputs()
     return @wire_common.ok_empty_json()
   }
-  guard slot.editor is Some(editor) &&
-    slot.layout_doc is Some(layout_doc) &&
-    slot.paginator is Some(paginator) &&
-    slot.projector is Some(projector) &&
-    slot.font_env is Some(font_env) else {
-    return @wire_common.err_json(ClosedSession, "view-docx session is closed")
-  }
   if cmd == @wire_common.CMD_VIEW_DOCX_PROJECT {
+    guard slot.wire.session() is Some(session) else {
+      return @wire_common.err_json(ClosedSession, "view-docx session is closed")
+    }
     let viewport = match @vcommon.parse_viewport(obj) {
       Ok(vp) => vp
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
@@ -331,208 +527,51 @@ fn dispatch_view_docx(
       Ok(ov) => ov
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
     }
-    let output = ensure_paginated(slot, layout_doc, paginator, font_env) catch {
+    let (output, projector, doc_ver, work) = ensure_synced_and_paginated(
+      slot, session,
+    ) catch {
       err => return @wire_common.core_error_json(err)
     }
     let frame = match
-      projector.project_window(
-        output,
-        viewport,
-        doc_version=slot.doc_version,
-        overlays~,
-      ) {
+      projector.project_window(output, viewport, doc_version=doc_ver, overlays~) {
       Ok(f) => f
       Err(msg) => return @wire_common.err_json(UnsupportedConstruct, msg)
     }
-    let (out_slot, byte_len) = match
-      @vcommon.encode_scene_output(slot.outputs, frame) {
-      Ok(pair) => pair
+    let bytes = match @vcommon.encode_scene_frame_bytes(frame) {
+      Ok(b) => b
       Err(msg) => return @wire_common.err_json(UnsupportedConstruct, msg)
     }
+    let out_slot = slot.wire.push_output(bytes)
     let visited = projector.last_visited_pages()
     let built = projector.last_built_content_nodes()
     return @wire_common.ok_json(
       Json::object({
         "outputSlot": @wire_common.i32_json(out_slot),
-        "byteLength": @wire_common.i32_json(byte_len),
+        "byteLength": @wire_common.i32_json(bytes.length()),
         "generation": @wire_common.u64_json(frame.target_generation()),
         "docVersion": @wire_common.u64_json(frame.doc_version()),
         "visitedPages": @wire_common.i32_json(visited),
         "builtContentNodes": @wire_common.i32_json(built),
         "overlayOnly": Json::boolean(visited == 0 && built == 0),
         "isDelta": Json::boolean(frame is Delta(..)),
-      }),
-    )
-  }
-  if cmd == @wire_common.CMD_VIEW_DOCX_REPLACE_TEXT {
-    let pid_raw = match @wire_common.require_uint64(obj, "paragraphId") {
-      Ok(v) => v
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let start_utf16 = match @wire_common.require_int32(obj, "startUtf16") {
-      Ok(v) => v
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let end_utf16 = match @wire_common.require_int32(obj, "endUtf16") {
-      Ok(v) => v
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let new_text = match @wire_common.require_string(obj, "text") {
-      Ok(v) => v
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let cancel = match @wire_common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let pid = @base.NodeId::new(pid_raw)
-    ignore(
-      @dedit.replace_text(
-        editor,
-        pid,
-        start_utf16,
-        end_utf16,
-        new_text,
-        cancel~,
-      ) catch {
-        err => return @wire_common.core_error_json(err)
-      },
-    )
-    let dirty = editor.last_changed_paragraph_ids()
-    slot.undo_dirty.push(dirty)
-    slot.redo_dirty.clear()
-    apply_dirty_layout_update(
-      slot, editor, layout_doc, paginator, font_env, dirty,
-    ) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let snap = editor.snapshot() catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let p_text = match snap.state().paragraph_by_id(pid) {
-      Some(p) => p.text
-      None => ""
-    }
-    return @wire_common.ok_json(
-      Json::object({
-        "versionId": @wire_common.u64_json(snap.version_id().value()),
-        "docVersion": @wire_common.u64_json(slot.doc_version),
-        "text": Json::string(p_text),
-        "canUndo": Json::boolean(editor.can_undo()),
-        "canRedo": Json::boolean(editor.can_redo()),
-      }),
-    )
-  }
-  if cmd == @wire_common.CMD_VIEW_DOCX_REPLACE_PARAGRAPH_TEXT {
-    let pid_raw = match @wire_common.require_uint64(obj, "paragraphId") {
-      Ok(v) => v
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let new_text = match @wire_common.require_string(obj, "text") {
-      Ok(v) => v
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let cancel = match @wire_common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
-    }
-    let pid = @base.NodeId::new(pid_raw)
-    ignore(
-      @dedit.replace_paragraph_text(editor, pid, new_text, cancel~) catch {
-        err => return @wire_common.core_error_json(err)
-      },
-    )
-    let dirty = editor.last_changed_paragraph_ids()
-    slot.undo_dirty.push(dirty)
-    slot.redo_dirty.clear()
-    apply_dirty_layout_update(
-      slot, editor, layout_doc, paginator, font_env, dirty,
-    ) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let snap = editor.snapshot() catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    return @wire_common.ok_json(
-      Json::object({
-        "versionId": @wire_common.u64_json(snap.version_id().value()),
-        "docVersion": @wire_common.u64_json(slot.doc_version),
-        "text": Json::string(new_text),
-        "canUndo": Json::boolean(editor.can_undo()),
-        "canRedo": Json::boolean(editor.can_redo()),
-      }),
-    )
-  }
-  if cmd == @wire_common.CMD_VIEW_DOCX_UNDO {
-    let moved = @dedit.undo(editor) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let changed = moved is Some(_)
-    if changed {
-      let dirty = match slot.undo_dirty.pop() {
-        Some(ids) => {
-          slot.redo_dirty.push(ids)
-          ids
-        }
-        None => ReadOnlyArray::from_array([])
-      }
-      apply_dirty_layout_update(
-        slot, editor, layout_doc, paginator, font_env, dirty,
-      ) catch {
-        err => return @wire_common.core_error_json(err)
-      }
-    }
-    let snap = editor.snapshot() catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    return @wire_common.ok_json(
-      Json::object({
-        "changed": Json::boolean(changed),
-        "versionId": @wire_common.u64_json(snap.version_id().value()),
-        "docVersion": @wire_common.u64_json(slot.doc_version),
-        "canUndo": Json::boolean(editor.can_undo()),
-        "canRedo": Json::boolean(editor.can_redo()),
-      }),
-    )
-  }
-  if cmd == @wire_common.CMD_VIEW_DOCX_REDO {
-    let moved = @dedit.redo(editor) catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    let changed = moved is Some(_)
-    if changed {
-      let dirty = match slot.redo_dirty.pop() {
-        Some(ids) => {
-          slot.undo_dirty.push(ids)
-          ids
-        }
-        None => ReadOnlyArray::from_array([])
-      }
-      apply_dirty_layout_update(
-        slot, editor, layout_doc, paginator, font_env, dirty,
-      ) catch {
-        err => return @wire_common.core_error_json(err)
-      }
-    }
-    let snap = editor.snapshot() catch {
-      err => return @wire_common.core_error_json(err)
-    }
-    return @wire_common.ok_json(
-      Json::object({
-        "changed": Json::boolean(changed),
-        "versionId": @wire_common.u64_json(snap.version_id().value()),
-        "docVersion": @wire_common.u64_json(slot.doc_version),
-        "canUndo": Json::boolean(editor.can_undo()),
-        "canRedo": Json::boolean(editor.can_redo()),
+        "didFullRebuild": Json::boolean(work.did_full_rebuild),
+        "didColdPaginate": Json::boolean(work.did_cold_paginate),
+        "reshapedParagraphs": @wire_common.i32_json(work.reshaped_paragraphs),
+        "relaidOutPages": @wire_common.i32_json(work.relaid_out_pages),
+        "fullRebuildCount": @wire_common.i32_json(slot.full_rebuild_count),
+        "coldPaginateCount": @wire_common.i32_json(slot.cold_paginate_count),
       }),
     )
   }
   if cmd == @wire_common.CMD_VIEW_DOCX_HIT_TEST {
+    guard slot.wire.session() is Some(session) else {
+      return @wire_common.err_json(ClosedSession, "view-docx session is closed")
+    }
     let (doc_x, doc_y) = match @vcommon.parse_hit_test_point(obj) {
       Ok(pt) => pt
       Err(msg) => return @wire_common.err_json(InvalidTarget, msg)
     }
-    let output = ensure_paginated(slot, layout_doc, paginator, font_env) catch {
+    let (output, projector, _, _) = ensure_synced_and_paginated(slot, session) catch {
       err => return @wire_common.core_error_json(err)
     }
     let page_count = output.page_count()
@@ -585,7 +624,15 @@ fn dispatch_view_docx(
       }),
     )
   }
-  @wire_common.err_json(InvalidTarget, "unknown view-docx command: \{cmd}")
+  if cmd == @wire_common.CMD_VIEW_DOCX_SELECTION_GEOMETRY {
+    guard slot.wire.session() is Some(session) else {
+      return @wire_common.err_json(ClosedSession, "view-docx session is closed")
+    }
+    return handle_view_docx_selection_geometry(slot, session, obj)
+  }
+  let res = slot.wire.dispatch(cmd, obj, inputs, cancels)
+  record_post_dispatch_mutation(slot)
+  res
 }
 
 ///|

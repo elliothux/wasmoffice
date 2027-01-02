@@ -149,6 +149,11 @@
         "summary": "Return the UTF-16 text of one paragraph."
       },
       {
+        "name": "replace_text",
+        "mutates": true,
+        "summary": "Atomically replace a UTF-16 range inside one paragraph."
+      },
+      {
         "name": "replace_paragraph_text",
         "mutates": true,
         "summary": "Atomically replace the text of one paragraph."
@@ -600,6 +605,11 @@
         "summary": "Execute physical redaction rewrite with zero-residue verification."
       },
       {
+        "name": "cancel_pending_redaction",
+        "mutates": true,
+        "summary": "Cancel a pending unconfirmed redaction receipt and unfreeze editing without mutating history."
+      },
+      {
         "name": "confirm_redaction_replacement",
         "mutates": true,
         "summary": "Confirm host replacement and cleanup to finalize redaction and cut history."
@@ -682,6 +692,31 @@
         "summary": "Map document or viewport coordinates to a DOCX paragraph and UTF-16 caret offset."
       },
       {
+        "name": "selection_geometry",
+        "mutates": false,
+        "summary": "Compute layout-derived caret and selection highlight rectangles from cached pagination lines."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Delegate surgical DOCX save through the authoritative sdk/wire/docx session."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending DOCX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending DOCX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return DOCX dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
         "name": "reset",
         "mutates": true,
         "summary": "Reset projector state and drop cached frames."
@@ -734,6 +769,31 @@
         "summary": "Map sheet coordinates to a cell reference and geometry rectangle."
       },
       {
+        "name": "selection_geometry",
+        "mutates": false,
+        "summary": "Compute exact cell rectangle and shaped-text selection geometry from worksheet column widths and row heights."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Delegate surgical XLSX save through the authoritative sdk/wire/xlsx session."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending XLSX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending XLSX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return XLSX dirty state, last confirmed version, current version, and pending receipt count."
+      },
+      {
         "name": "reset",
         "mutates": true,
         "summary": "Reset projector state and drop cached frames."
@@ -774,6 +834,31 @@
         "name": "hit_test",
         "mutates": false,
         "summary": "Map slide coordinates to the topmost PPTX shape."
+      },
+      {
+        "name": "selection_geometry",
+        "mutates": false,
+        "summary": "Compute projected shape bounds and shaped-text caret and highlight rectangles."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Delegate surgical PPTX save through the authoritative sdk/wire/pptx session."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending PPTX save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending PPTX save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return PPTX dirty state, last confirmed version, current version, and pending receipt count."
       },
       {
         "name": "reset",
@@ -821,6 +906,31 @@
         "name": "hit_test",
         "mutates": false,
         "summary": "Map page coordinates to PDF page metadata and bounds."
+      },
+      {
+        "name": "selection_geometry",
+        "mutates": false,
+        "summary": "Compute the rotated PDF page viewport rectangle and caret geometry."
+      },
+      {
+        "name": "save",
+        "mutates": false,
+        "summary": "Delegate byte-preserving incremental PDF save through the authoritative sdk/wire/pdf session."
+      },
+      {
+        "name": "confirm_save",
+        "mutates": true,
+        "summary": "Reconcile an external host save receipt against a pending PDF save request."
+      },
+      {
+        "name": "cancel_save",
+        "mutates": true,
+        "summary": "Cancel and release a pending PDF save request."
+      },
+      {
+        "name": "save_status",
+        "mutates": false,
+        "summary": "Return PDF dirty state, last confirmed version, current version, and pending receipt count."
       },
       {
         "name": "reset",

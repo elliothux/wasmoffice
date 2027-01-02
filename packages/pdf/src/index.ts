@@ -86,7 +86,7 @@ export interface OpenPdfOptions {
 export class PdfSession {
   readonly docId: string;
   readonly sourceId: string;
-  readonly sourceVersion: string;
+  private currentSourceVersion: string;
   private version: string;
   private dirty = false;
   private confirmedVersion: string | null = null;
@@ -105,7 +105,7 @@ export class PdfSession {
     this.binding = binding;
     this.docId = meta.docId;
     this.sourceId = meta.sourceId;
-    this.sourceVersion = meta.sourceVersion;
+    this.currentSourceVersion = meta.sourceVersion;
     this.version = meta.versionId;
   }
 
@@ -153,6 +153,10 @@ export class PdfSession {
     } finally {
       scope.dispose();
     }
+  }
+
+  get sourceVersion(): string {
+    return this.currentSourceVersion;
   }
 
   get versionId(): string {
@@ -448,8 +452,16 @@ export class PdfSession {
         targets,
         cancelId: scope.cancelId,
       };
+      if (options?.expectedSourceVersion !== undefined) {
+        payload["expectedSourceVersion"] = toWireUint64(
+          options.expectedSourceVersion,
+        );
+      }
       if (options?.permissions !== undefined) {
         payload["permissions"] = options.permissions;
+      }
+      if (options?.budget !== undefined) {
+        payload["budget"] = options.budget;
       }
       const value = expectRecord(
         unwrapEnvelope(
@@ -470,31 +482,63 @@ export class PdfSession {
     }
   }
 
+  cancelPendingRedaction(redactionId: bigint | string | number): void {
+    unwrapEnvelope(
+      this.binding.call(
+        JSON.stringify({
+          command: "cancel_pending_redaction",
+          redactionId: toWireUint64(redactionId),
+        }),
+        this.emptyInputs(),
+      ),
+    );
+  }
+
   confirmRedactionReplacement(
     redactionId: bigint | string | number,
     hostReplacementOk: boolean,
     hostCleanupOk: boolean,
   ): PdfConfirmRedactionResult {
-    const result = parseConfirmRedactionResult(
-      unwrapEnvelope(
-        this.binding.call(
-          JSON.stringify({
-            command: "confirm_redaction_replacement",
-            redactionId: toWireUint64(redactionId),
-            hostReplacementOk,
-            hostCleanupOk,
-          }),
-          this.emptyInputs(),
+    const prevSourceVersion = this.currentSourceVersion;
+    try {
+      const result = parseConfirmRedactionResult(
+        unwrapEnvelope(
+          this.binding.call(
+            JSON.stringify({
+              command: "confirm_redaction_replacement",
+              redactionId: toWireUint64(redactionId),
+              hostReplacementOk,
+              hostCleanupOk,
+            }),
+            this.emptyInputs(),
+          ),
         ),
-      ),
-    );
-    this.version = result.versionId;
-    this.dirty = result.isDirty;
-    return result;
+      );
+      this.currentSourceVersion = result.sourceVersion;
+      this.confirmedVersion = result.savedVersion;
+      this.version = result.versionId;
+      this.dirty = result.isDirty;
+      return result;
+    } catch (err) {
+      if (hostReplacementOk) {
+        try {
+          const status = this.redactionStatus();
+          if (status.sourceVersion !== prevSourceVersion) {
+            this.currentSourceVersion = status.sourceVersion;
+            this.dirty = false;
+            this.confirmedVersion = null;
+            this.saveStatus();
+          }
+        } catch {
+          // Preserve the original confirm_redaction_replacement error.
+        }
+      }
+      throw err;
+    }
   }
 
   redactionStatus(): PdfRedactionStatus {
-    return parseRedactionStatus(
+    const status = parseRedactionStatus(
       unwrapEnvelope(
         this.binding.call(
           JSON.stringify({ command: "redaction_status" }),
@@ -503,6 +547,8 @@ export class PdfSession {
       ),
       "pdf.redaction_status",
     );
+    this.currentSourceVersion = status.sourceVersion;
+    return status;
   }
 
   undo(): PdfHistoryResult {

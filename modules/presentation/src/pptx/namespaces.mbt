@@ -23,6 +23,9 @@ const PIC_NS : String = "http://schemas.openxmlformats.org/drawingml/2006/pictur
 const XML_NS : String = "http://www.w3.org/XML/1998/namespace"
 
 ///|
+const P14_NS : String = "http://schemas.microsoft.com/office/powerpoint/2010/main"
+
+///|
 const OFFICE_DOC_REL : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 
 ///|
@@ -91,7 +94,7 @@ fn supported_pptx_namespaces() -> Array[String] {
     @xml.MCE_NAMESPACE_URI,
     XML_NS,
     "http://schemas.microsoft.com/office/drawing/2008/diagram",
-    "http://schemas.microsoft.com/office/powerpoint/2010/main",
+    P14_NS,
     "http://schemas.microsoft.com/office/drawing/2010/main",
   ]
 }
@@ -119,6 +122,11 @@ fn is_a(node : @xml.XmlNode, local_name : String) -> Bool {
 ///|
 fn is_c(node : @xml.XmlNode, local_name : String) -> Bool {
   is_ns(node, C_NS, local_name)
+}
+
+///|
+fn is_p14(node : @xml.XmlNode, local_name : String) -> Bool {
+  is_ns(node, P14_NS, local_name)
 }
 
 ///|
@@ -391,16 +399,4 @@ fn collect_subtree_text(doc : @xml.XmlDocument, node_id : Int32) -> String {
 fn is_xlsx_target(target : String) -> Bool {
   let lower = target.to_lower()
   lower.has_suffix(".xlsx") || lower.has_suffix(".xlsm")
-}
-
-///|
-fn is_media_rel(rel : @opc.Relationship) -> Bool {
-  !rel.external &&
-  (rel.canonical_kind == IMAGE_REL || rel.canonical_kind == MEDIA_REL)
-}
-
-///|
-fn is_media_or_media_path(rel : @opc.Relationship) -> Bool {
-  is_media_rel(rel) ||
-  (!rel.external && rel.target.to_lower().has_prefix("ppt/media/"))
 }

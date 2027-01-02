@@ -435,3 +435,38 @@ test "P0-03 DocxSession shadowed default namespace on empty and bookmarked parag
   assert_eq(reopened.paragraph_text(rpids[1]), "BookmarkShadowed")
   assert_eq(reopened.anchors(rpids[1]).length(), 1)
 }
+
+///|
+test "P1-04 DocxSession last_layout_change tracks per-transaction plain-text vs structural edits across undo/redo" {
+  let bytes = make_ascii_docx(
+    "<w:p><w:r><w:t>First</w:t></w:r></w:p>" +
+    "<w:p><w:r><w:t>Second</w:t></w:r></w:p>" +
+    "<w:p><w:r><w:t>Third</w:t></w:r></w:p>",
+  )
+  let session = @docx.DocxSession::open_bytes(bytes)
+  let pids = session.paragraph_ids()
+  assert_eq(session.last_layout_change(), @docx.None)
+  ignore(session.replace_cross_paragraph_text(pids[0], 2, pids[1], 2, " "))
+  assert_eq(session.last_layout_change(), @docx.FullResync)
+  ignore(session.replace_paragraph_text(pids[2], "Plain after merge"))
+  assert_eq(
+    session.last_layout_change(),
+    @docx.PlainParagraphText(ReadOnlyArray::from_array([pids[2]])),
+  )
+  assert_eq(session.undo(), true)
+  assert_eq(
+    session.last_layout_change(),
+    @docx.PlainParagraphText(ReadOnlyArray::from_array([pids[2]])),
+  )
+  assert_eq(session.undo(), true)
+  assert_eq(session.last_layout_change(), @docx.FullResync)
+  assert_eq(session.redo(), true)
+  assert_eq(session.last_layout_change(), @docx.FullResync)
+  assert_eq(session.redo(), true)
+  assert_eq(
+    session.last_layout_change(),
+    @docx.PlainParagraphText(ReadOnlyArray::from_array([pids[2]])),
+  )
+  session.close()
+  assert_eq(session.last_layout_change(), @docx.None)
+}

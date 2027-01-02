@@ -411,3 +411,233 @@ test "P58.8C SDK: deleting unloaded slide drops exclusive ppt/media/image2.png a
   inspect(opc.has_part("ppt/media/image2.png"), content="false")
   inspect(opc.has_part("ppt/media/shared.png"), content="true")
 }
+
+///|
+fn s8c_build_linked_slides_deck(
+  slide1_inner : String,
+  slide1_rels : Array[(String, String, String, Bool)],
+  extra_parts~ : Array[(String, Bytes)] = [],
+) -> Bytes raise @base.CoreError {
+  sdk_build_pptx(
+    [
+      (sdk_slide(slide1_inner), slide1_rels),
+      (sdk_slide(sdk_sp(2U, "Target", "Slide B")), []),
+    ],
+    extra_parts~,
+  )
+}
+
+///|
+test "P0-05 SDK: delete_slide strips Slide A hlinkClick jump, saves/reopens cleanly, and undo restores both" {
+  let s1_inner = "<p:sp>" +
+    "<p:nvSpPr><p:cNvPr id=\"2\" name=\"Jump\"><a:hlinkClick r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2000\" cy=\"500\"/></a:xfrm></p:spPr>" +
+    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" b=\"1\"><a:hlinkClick r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/></a:rPr><a:t>Go to B</a:t></a:r></a:p></p:txBody></p:sp>"
+  let raw = s8c_build_linked_slides_deck(s1_inner, [
+    (
+      "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+      "slide2.xml", false,
+    ),
+  ])
+  let session = @pptx.PptxSession::open_bytes(raw)
+  let s1 = session.slide_ids()[0]
+  let s2 = session.slide_ids()[1]
+  // Duplicate Slide A too -> verifies incremental overlay strips BOTH Slide A and its duplicate!
+  let s3 = session.duplicate_slide(s1)
+  ignore(session.delete_slide(s2))
+  inspect(session.slide_count(), content="2")
+  let saved = session.save_bytes()
+  let opc = @opc.OpcPackage::open_bytes(saved)
+  inspect(opc.has_part("ppt/slides/slide2.xml"), content="false")
+  let xml1 = @utf8.decode(opc.read_part("ppt/slides/slide1.xml"))
+  inspect(xml1.contains("hlinkClick"), content="false")
+  inspect(xml1.contains("rId2"), content="false")
+  inspect(xml1.contains("Go to B"), content="true")
+  inspect(xml1.contains("b=\"1\""), content="true")
+  let rels1 = @utf8.decode(opc.read_part("ppt/slides/_rels/slide1.xml.rels"))
+  inspect(rels1.contains("Id=\"rId2\""), content="false")
+  // Reopen succeeds cleanly and preserves Slide A & Slide C text.
+  let reopened = @pptx.PptxSession::open_bytes(saved)
+  inspect(reopened.slide_count(), content="2")
+  assert_eq(
+    reopened.shape_text(reopened.slide_ids()[0], 2U),
+    ReadOnlyArray::from_array(["Go to B"]),
+  )
+  assert_eq(
+    reopened.shape_text(reopened.slide_ids()[1], 2U),
+    ReadOnlyArray::from_array(["Go to B"]),
+  )
+  // Replay tx log verifies deterministically.
+  let log = session.export_tx_log()
+  let head_id = session.state_snapshot().state_identity()
+  let (_, replayed_id) = @edit.PresentationSession::replay_and_verify(
+    session.baseline_state(),
+    session.baseline_identity(),
+    log,
+    expected_head_id=head_id,
+  )
+  inspect(replayed_id == head_id, content="true")
+  // Undo atomically restores BOTH Slide B AND Slide A's rId2 jump link!
+  inspect(session.undo(), content="true")
+  inspect(session.slide_count(), content="3")
+  assert_eq(session.slide_ids(), ReadOnlyArray::from_array([s1, s3, s2]))
+  let saved_undo = session.save_bytes()
+  let opc_undo = @opc.OpcPackage::open_bytes(saved_undo)
+  inspect(opc_undo.has_part("ppt/slides/slide2.xml"), content="true")
+  let undo_xml1 = @utf8.decode(opc_undo.read_part("ppt/slides/slide1.xml"))
+  inspect(undo_xml1.contains("r:id=\"rId2\""), content="true")
+  let undo_rels1 = @utf8.decode(
+    opc_undo.read_part("ppt/slides/_rels/slide1.xml.rels"),
+  )
+  inspect(undo_rels1.contains("Id=\"rId2\""), content="true")
+}
+
+///|
+test "P0-05 SDK: pre-edited Slide A keeps BOTH edited shape text and dead-link removal on save_bytes" {
+  let s1_inner = "<p:sp>" +
+    "<p:nvSpPr><p:cNvPr id=\"2\" name=\"Jump\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2000\" cy=\"500\"/></a:xfrm></p:spPr>" +
+    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" b=\"1\"><a:hlinkClick r:id=\"rId2\" action=\"ppaction://hlinksldjump\"/></a:rPr><a:t>Before Edit</a:t></a:r></a:p></p:txBody></p:sp>"
+  let raw = s8c_build_linked_slides_deck(s1_inner, [
+    (
+      "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+      "slide2.xml", false,
+    ),
+  ])
+  let session = @pptx.PptxSession::open_bytes(raw)
+  let s1 = session.slide_ids()[0]
+  let s2 = session.slide_ids()[1]
+  // Edit Slide A BEFORE deleting Slide B.
+  ignore(
+    session.set_shape_text(
+      s1,
+      2U,
+      ReadOnlyArray::from_array(["Edited Before Delete"]),
+    ),
+  )
+  ignore(session.delete_slide(s2))
+  let saved = session.save_bytes()
+  let opc = @opc.OpcPackage::open_bytes(saved)
+  let xml1 = @utf8.decode(opc.read_part("ppt/slides/slide1.xml"))
+  inspect(xml1.contains("hlinkClick"), content="false")
+  inspect(xml1.contains("rId2"), content="false")
+  inspect(xml1.contains("Edited Before Delete"), content="true")
+  let reopened = @pptx.PptxSession::open_bytes(saved)
+  assert_eq(
+    reopened.shape_text(reopened.slide_ids()[0], 2U),
+    ReadOnlyArray::from_array(["Edited Before Delete"]),
+  )
+  // Undo delete_slide ONLY: Slide B + rId2 return AND Slide A's pre-delete text edit stays intact!
+  inspect(session.undo(), content="true")
+  let saved_undo = session.save_bytes()
+  let opc_undo = @opc.OpcPackage::open_bytes(saved_undo)
+  inspect(opc_undo.has_part("ppt/slides/slide2.xml"), content="true")
+  let xml1_undo = @utf8.decode(opc_undo.read_part("ppt/slides/slide1.xml"))
+  inspect(xml1_undo.contains("Edited Before Delete"), content="true")
+  inspect(xml1_undo.contains("r:id=\"rId2\""), content="true")
+}
+
+///|
+test "P0-05 SDK: unsupported inbound reference fails closed before commit with state unchanged" {
+  // Non-hyperlink element referencing slide2.xml on Slide A.
+  let bad_inner = sdk_sp(2U, "Box", "Keep") +
+    "<p:custDataLst><p:custData r:id=\"rId2\"/></p:custDataLst>"
+  let raw_bad_el = s8c_build_linked_slides_deck(bad_inner, [
+    (
+      "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+      "slide2.xml", false,
+    ),
+  ])
+  let sess1 = @pptx.PptxSession::open_bytes(raw_bad_el)
+  let v0 = sess1.version_id()
+  let s2 = sess1.slide_ids()[1]
+  let err1 = try {
+    ignore(sess1.delete_slide(s2))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err1 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct")
+  }
+  inspect(sess1.slide_count(), content="2")
+  inspect(sess1.version_id() == v0, content="true")
+  inspect(sess1.is_dirty(), content="false")
+  // Non-slide part (slideLayout1.xml) referencing slide2.xml.
+  let layout_xml = s8c_hdr() +
+    "<p:sldLayout xmlns:p=\"\{SDK_P_NS}\" xmlns:a=\"\{SDK_A_NS}\" xmlns:r=\"\{SDK_R_NS}\"><p:cSld><p:spTree/></p:cSld></p:sldLayout>"
+  let bad_layout_rels = s8c_hdr() +
+    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    "<Relationship Id=\"rIdBad\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"../slides/slide2.xml\"/>" +
+    "</Relationships>"
+  let raw_bad_part = s8c_build_linked_slides_deck(
+    sdk_sp(2U, "Box", "Clean"),
+    [],
+    extra_parts=[
+      ("ppt/slideLayouts/slideLayout1.xml", @utf8.encode(layout_xml)),
+      (
+        "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+        @utf8.encode(bad_layout_rels),
+      ),
+    ],
+  )
+  let sess2 = @pptx.PptxSession::open_bytes(raw_bad_part)
+  let v2 = sess2.version_id()
+  let err2 = try {
+    ignore(sess2.delete_slide(sess2.slide_ids()[1]))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match err2 {
+    Some(@base.UnsupportedConstruct(reason~)) =>
+      inspect(
+        reason.contains("slide_has_unsupported_inbound_reference"),
+        content="true",
+      )
+    _ => fail("expected UnsupportedConstruct for layout ref")
+  }
+  inspect(sess2.slide_count(), content="2")
+  inspect(sess2.version_id() == v2, content="true")
+  inspect(sess2.is_dirty(), content="false")
+}
+
+///|
+test "P1-02 SDK: multi-slide delete_slide does not rescan unrelated slides after initial index build" {
+  let shared_png = Bytes::from_array([0x89, 0x50, 0x4e, 0x47, 0x77, 0x88])
+  let slides : Array[(String, Array[(String, String, String, Bool)])] = []
+  for i in 0..<30 {
+    let n = i + 1
+    slides.push(
+      (
+        sdk_slide(sdk_sp(2U, "T", "S\{n}") + sdk_pic(3U, "Logo", "rIdLogo")),
+        [
+          (
+            "rIdLogo", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
+            "../media/logo.png", false,
+          ),
+        ],
+      ),
+    )
+  }
+  let raw = sdk_build_pptx(slides, extra_parts=[
+    ("ppt/media/logo.png", shared_png),
+  ])
+  let session = @pptx.PptxSession::open_bytes(raw)
+  inspect(session.open_metrics().decoded_slide_parts, content="0")
+  ignore(session.delete_slide(session.slide_ids()[5]))
+  inspect(session.open_metrics().decoded_slide_parts, content="0")
+  let parsed_after_1 = session.parsed_xml_parts().length()
+  ignore(session.delete_slide(session.slide_ids()[10]))
+  ignore(session.delete_slide(session.slide_ids()[15]))
+  inspect(session.open_metrics().decoded_slide_parts, content="0")
+  inspect(session.parsed_xml_parts().length() == parsed_after_1, content="true")
+  let saved = session.save_bytes()
+  let reopened = @pptx.PptxSession::open_bytes(saved)
+  inspect(reopened.slide_count(), content="27")
+}

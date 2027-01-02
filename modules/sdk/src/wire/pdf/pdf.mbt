@@ -50,6 +50,37 @@ pub fn PdfSlot::clear_outputs(self : PdfSlot) -> Unit {
 }
 
 ///|
+pub fn PdfSlot::push_output(self : PdfSlot, bytes : Bytes) -> Int32 {
+  self.outputs.push(bytes)
+}
+
+///|
+pub fn PdfSlot::session(self : PdfSlot) -> @sdk_pdf.PdfSdkSession? {
+  match self.session {
+    Some(s) if !s.is_closed() => Some(s)
+    _ => None
+  }
+}
+
+///|
+pub fn PdfSlot::is_closed(self : PdfSlot) -> Bool {
+  match self.session {
+    Some(s) => s.is_closed()
+    None => true
+  }
+}
+
+///|
+pub fn PdfSlot::default_permissions(self : PdfSlot) -> @base.PermissionSet {
+  self.permissions
+}
+
+///|
+pub fn PdfSlot::default_budget(self : PdfSlot) -> @base.Budget? {
+  self.budget
+}
+
+///|
 fn pdf_error_json(err : @pdf_model.PdfError) -> String {
   let code : @common.ErrorCode = match err {
     @pdf_model.InvalidHeader(..)
@@ -233,12 +264,17 @@ fn handle_pdf_open(
   slot.budget = budget
   let count = session.page_count() catch { err => return pdf_error_json(err) }
   let ver = session.version_id() catch { err => return pdf_error_json(err) }
+  let crev = session.content_revision() catch {
+    err => return pdf_error_json(err)
+  }
+  let doc_ver = session.source_version().value() + crev.value()
   @common.ok_json(
     Json::object({
       "docId": @common.u64_json(session.doc_id().value()),
       "sourceId": Json::string(session.source_id()),
       "sourceVersion": @common.u64_json(session.source_version().value()),
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(doc_ver),
       "pageCount": @common.i32_json(count),
       "security": security_json(session.security()),
     }),
@@ -295,23 +331,10 @@ pub fn PdfSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let expected = match @common.opt_uint64(obj, "expectedSourceVersion") {
-      Ok(Some(v)) => Some(@base.VersionId::new(v))
-      Ok(None) => None
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let budget = match @common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => self.budget
-      Err(msg) => return @common.err_json(ResourceLimit, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (expected, permissions, budget, cancel) = match
+      pdf_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
     let ver = session.rotate_page(
       @base.NodeId::new(page_id),
@@ -323,14 +346,7 @@ pub fn PdfSlot::dispatch(
     ) catch {
       err => return pdf_error_json(err)
     }
-    return @common.ok_json(
-      Json::object({
-        "versionId": @common.u64_json(ver.value()),
-        "isDirty": Json::boolean(session.is_dirty()),
-        "canUndo": Json::boolean(session.can_undo()),
-        "canRedo": Json::boolean(session.can_redo()),
-      }),
-    )
+    return pdf_mutation_json(session, ver)
   }
   if cmd == @common.CMD_PDF_ROTATE_PAGE_BY {
     let page_id = match @common.require_uint64(obj, "pageId") {
@@ -341,23 +357,10 @@ pub fn PdfSlot::dispatch(
       Ok(v) => v
       Err(msg) => return @common.err_json(InvalidTarget, msg)
     }
-    let expected = match @common.opt_uint64(obj, "expectedSourceVersion") {
-      Ok(Some(v)) => Some(@base.VersionId::new(v))
-      Ok(None) => None
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let permissions = match @common.effective_perms(self.permissions, obj) {
-      Ok(p) => p
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
-    }
-    let budget = match @common.opt_budget(obj, "budget") {
-      Ok(Some(b)) => Some(b)
-      Ok(None) => self.budget
-      Err(msg) => return @common.err_json(ResourceLimit, msg)
-    }
-    let cancel = match @common.opt_cancel(cancels, obj) {
-      Ok(c) => c
-      Err(msg) => return @common.err_json(InvalidTarget, msg)
+    let (expected, permissions, budget, cancel) = match
+      pdf_edit_ctx(self, obj, cancels) {
+      Ok(ctx) => ctx
+      Err((code, msg)) => return @common.err_json(code, msg)
     }
     let ver = session.rotate_page_by(
       @base.NodeId::new(page_id),
@@ -369,22 +372,20 @@ pub fn PdfSlot::dispatch(
     ) catch {
       err => return pdf_error_json(err)
     }
-    return @common.ok_json(
-      Json::object({
-        "versionId": @common.u64_json(ver.value()),
-        "isDirty": Json::boolean(session.is_dirty()),
-        "canUndo": Json::boolean(session.can_undo()),
-        "canRedo": Json::boolean(session.can_redo()),
-      }),
-    )
+    return pdf_mutation_json(session, ver)
   }
   if cmd == @common.CMD_PDF_UNDO {
     let changed = session.undo() catch { err => return pdf_error_json(err) }
     let ver = session.version_id() catch { err => return pdf_error_json(err) }
+    let crev = session.content_revision() catch {
+      err => return pdf_error_json(err)
+    }
+    let doc_ver = session.source_version().value() + crev.value()
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(doc_ver),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),
@@ -394,10 +395,15 @@ pub fn PdfSlot::dispatch(
   if cmd == @common.CMD_PDF_REDO {
     let changed = session.redo() catch { err => return pdf_error_json(err) }
     let ver = session.version_id() catch { err => return pdf_error_json(err) }
+    let crev = session.content_revision() catch {
+      err => return pdf_error_json(err)
+    }
+    let doc_ver = session.source_version().value() + crev.value()
     return @common.ok_json(
       Json::object({
         "changed": Json::boolean(changed),
         "versionId": @common.u64_json(ver.value()),
+        "docVersion": @common.u64_json(doc_ver),
         "isDirty": Json::boolean(session.is_dirty()),
         "canUndo": Json::boolean(session.can_undo()),
         "canRedo": Json::boolean(session.can_redo()),

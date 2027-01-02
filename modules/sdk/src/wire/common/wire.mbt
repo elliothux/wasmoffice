@@ -31,6 +31,15 @@ pub fn ok_empty_json() -> String {
 }
 
 ///|
+pub fn response_is_ok(raw : String) -> Bool {
+  let parsed = @json.parse(raw) catch { _ => return false }
+  match parsed {
+    Object(obj) => obj.get("ok") is Some(True)
+    _ => false
+  }
+}
+
+///|
 pub fn err_json(code : ErrorCode, message : String, details? : Json) -> String {
   let err_obj : Map[String, Json] = {
     "code": Json::string(code.wire_name()),
@@ -501,6 +510,42 @@ pub fn effective_perms(
             }
           }
           Ok(@base.PermissionSet::from_array(perms))
+        }
+      }
+  }
+}
+
+///|
+fn min_i32(a : Int32, b : Int32) -> Int32 {
+  if a < b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+pub fn effective_budget(
+  base : @base.Budget?,
+  obj : Map[String, Json],
+  key~ : String = "budget",
+) -> Result[@base.Budget?, String] {
+  match opt_budget(obj, key) {
+    Err(msg) => Err(msg)
+    Ok(None) => Ok(base)
+    Ok(Some(op)) =>
+      match base {
+        None => Ok(Some(op))
+        Some(b) => {
+          let merged = @base.Budget::new(
+            max_ops=min_i32(b.max_ops(), op.max_ops()),
+            max_nodes=min_i32(b.max_nodes(), op.max_nodes()),
+            max_bytes=min_i32(b.max_bytes(), op.max_bytes()),
+            max_resources=min_i32(b.max_resources(), op.max_resources()),
+          ) catch {
+            err => return Err(core_error_message(err))
+          }
+          Ok(Some(merged))
         }
       }
   }

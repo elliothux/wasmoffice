@@ -169,6 +169,7 @@ export const DOCX_COMMANDS = [
   "paragraph_count",
   "paragraph_ids",
   "paragraph_text",
+  "replace_text",
   "replace_paragraph_text",
   "replace_cross_paragraph_text",
   "set_paragraph_style",
@@ -273,6 +274,7 @@ export const PDF_COMMANDS = [
   "form_fields",
   "set_form_field",
   "apply_redactions",
+  "cancel_pending_redaction",
   "confirm_redaction_replacement",
   "redaction_status",
   "undo",
@@ -294,6 +296,11 @@ export const VIEW_DOCX_COMMANDS = [
   "undo",
   "redo",
   "hit_test",
+  "selection_geometry",
+  "save",
+  "confirm_save",
+  "cancel_save",
+  "save_status",
   "reset",
   "close",
 ] as const;
@@ -309,6 +316,11 @@ export const VIEW_XLSX_COMMANDS = [
   "undo",
   "redo",
   "hit_test",
+  "selection_geometry",
+  "save",
+  "confirm_save",
+  "cancel_save",
+  "save_status",
   "reset",
   "close",
 ] as const;
@@ -322,6 +334,11 @@ export const VIEW_PPTX_COMMANDS = [
   "undo",
   "redo",
   "hit_test",
+  "selection_geometry",
+  "save",
+  "confirm_save",
+  "cancel_save",
+  "save_status",
   "reset",
   "close",
 ] as const;
@@ -336,6 +353,11 @@ export const VIEW_PDF_COMMANDS = [
   "undo",
   "redo",
   "hit_test",
+  "selection_geometry",
+  "save",
+  "confirm_save",
+  "cancel_save",
+  "save_status",
   "reset",
   "close",
 ] as const;
@@ -490,4 +512,28 @@ export interface ProjectSceneResponse {
   readonly pageHeight?: number;
   readonly rotation?: number;
   readonly images?: readonly SceneImageSlot[];
+}
+
+export interface SelectionRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export interface SelectionGeometryResponse {
+  readonly caretRect: SelectionRect;
+  readonly highlightRects: readonly SelectionRect[];
+  readonly pageIndex?: number;
+  readonly paragraphId?: string;
+  readonly sheetName?: string;
+  readonly coord?: string;
+  readonly cellRect?: SelectionRect;
+  readonly slideIndex?: number;
+  readonly slideId?: string;
+  readonly shapeId?: number;
+  readonly shapeRect?: SelectionRect;
+  readonly pageId?: string;
+  readonly rotation?: number;
+  readonly pageRect?: SelectionRect;
 }

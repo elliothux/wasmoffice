@@ -392,7 +392,7 @@ pub fn XlsxCalcEngine::sync_move_sheet(
 }
 
 ///|
-/// Sync copying values and shifted formulas across a rectangular range from `state`.
+/// Sync copying values and shifted formulas sparsely across a rectangular range from `state`.
 pub fn XlsxCalcEngine::sync_copy_range(
   self : XlsxCalcEngine,
   src_sheet : String,
@@ -405,62 +405,88 @@ pub fn XlsxCalcEngine::sync_copy_range(
   self.prune_undo_from(undo_depth)
   let dr = dst_top_left.row - src_range.start.row
   let dc = dst_top_left.col - src_range.start.col
+  let dst_r1 = dst_top_left.row
+  let dst_c1 = dst_top_left.col
+  let dst_r2 = (src_range.end.row.to_int64() + dr.to_int64())
+    .min(@store.MAX_ROW.to_int64())
+    .to_int()
+  let dst_c2 = (src_range.end.col.to_int64() + dc.to_int64())
+    .min(@store.MAX_COL.to_int64())
+    .to_int()
   guard state.find_sheet(dst_sheet) is Some((_, dst_st)) else { return }
-  let undo_entries : Array[CalcCellUndoEntry] = []
-  let seen : Map[@store.CellCoord, Bool] = Map([])
-  let saved_mode = self.calc_mode()
   let calc_wb = self.hydrated.workbook
+  let seen : Map[@store.CellCoord, Bool] = Map([])
+  let affected_coords : Array[@store.CellCoord] = []
+  let add_coord = (coord : @store.CellCoord) => {
+    if !seen.contains(coord) {
+      seen[coord] = true
+      affected_coords.push(coord)
+    }
+  }
+  // Collect ONLY populated/dirty records in dst_st inside dst_rect (O(#populated_in_dst)).
+  dst_st.for_each_range(dst_r1, dst_c1, dst_r2, dst_c2, (coord, rec) => {
+    let meaningful = !(rec.value is @store.CellValue::Empty) ||
+      rec.formula is Some(_) ||
+      rec.style_index is Some(_) ||
+      !rec.locked ||
+      dst_st.dirty_coords.contains(coord)
+    if meaningful {
+      add_coord(coord)
+    }
+  })
+  // Collect ONLY previously populated cells in calc_wb inside dst_rect (O(#populated_in_calc_dst)).
+  if calc_wb.sheet_grid(dst_st.name) is Some(grid) {
+    @store.LiveSpanCursor::for_each_range(
+      grid,
+      dst_r1,
+      dst_c1,
+      dst_r2,
+      dst_c2,
+      cell => add_coord(cell.record.coord),
+    )
+  }
+  affected_coords.sort_by((a, b) => Compare::compare(a, b))
+  let undo_entries : Array[CalcCellUndoEntry] = Array(
+    capacity=affected_coords.length(),
+  )
+  let saved_mode = self.calc_mode()
   if saved_mode == @formula.CalcMode::Automatic {
     calc_wb.set_calc_mode(@formula.CalcMode::Manual)
   }
-  for r in src_range.start.row..<=src_range.end.row {
-    for c in src_range.start.col..<=src_range.end.col {
-      let dcoord = @store.CellCoord::new(row=r + dr, col=c + dc) catch {
-        _ => continue
-      }
-      if !seen.contains(dcoord) {
-        seen[dcoord] = true
-        undo_entries.push(self.capture_cell_undo_entry(dst_st.name, dcoord))
-      }
-      self.record_spill_footprint(dst_st.name, dcoord)
-      match dst_st.cell(dcoord) {
-        Some(rec) =>
-          match rec.formula {
-            Some(fc) => {
-              let norm = normalize_formula_expr_eq(fc.expr)
-              ignore(
-                calc_wb.apply_formula_delta(dst_st.name, dcoord, Some(norm)),
-              )
-              self.pending_values.remove((dst_st.name, dcoord))
-              self.pending_formulas[(dst_st.name, dcoord)] = Some(norm)
-              self.pending_extra_coords[(dst_st.name, dcoord)] = true
-            }
-            None => {
-              calc_wb.apply_value_delta(dst_st.name, dcoord, rec.value)
-              self.pending_values[(dst_st.name, dcoord)] = rec.value
-              if self.hydrated.initial_formulas.contains((dst_st.name, dcoord)) ||
-                self.pending_formulas.contains((dst_st.name, dcoord)) {
-                self.pending_formulas[(dst_st.name, dcoord)] = None
-              }
-              self.pending_extra_coords[(dst_st.name, dcoord)] = true
-            }
+  for dcoord in affected_coords {
+    undo_entries.push(self.capture_cell_undo_entry(dst_st.name, dcoord))
+    self.record_spill_footprint(dst_st.name, dcoord)
+    match dst_st.cell(dcoord) {
+      Some(rec) =>
+        match rec.formula {
+          Some(fc) => {
+            let norm = normalize_formula_expr_eq(fc.expr)
+            ignore(calc_wb.apply_formula_delta(dst_st.name, dcoord, Some(norm)))
+            self.pending_values.remove((dst_st.name, dcoord))
+            self.pending_formulas[(dst_st.name, dcoord)] = Some(norm)
+            self.pending_extra_coords[(dst_st.name, dcoord)] = true
           }
-        None => {
-          calc_wb.apply_value_delta(
-            dst_st.name,
-            dcoord,
-            @store.CellValue::Empty,
-          )
-          self.pending_values[(dst_st.name, dcoord)] = @store.CellValue::Empty
-          if self.hydrated.initial_formulas.contains((dst_st.name, dcoord)) ||
-            self.pending_formulas.contains((dst_st.name, dcoord)) {
-            self.pending_formulas[(dst_st.name, dcoord)] = None
+          None => {
+            calc_wb.apply_value_delta(dst_st.name, dcoord, rec.value)
+            self.pending_values[(dst_st.name, dcoord)] = rec.value
+            if self.hydrated.initial_formulas.contains((dst_st.name, dcoord)) ||
+              self.pending_formulas.contains((dst_st.name, dcoord)) {
+              self.pending_formulas[(dst_st.name, dcoord)] = None
+            }
+            self.pending_extra_coords[(dst_st.name, dcoord)] = true
           }
-          self.pending_extra_coords[(dst_st.name, dcoord)] = true
         }
+      None => {
+        calc_wb.apply_value_delta(dst_st.name, dcoord, @store.CellValue::Empty)
+        self.pending_values[(dst_st.name, dcoord)] = @store.CellValue::Empty
+        if self.hydrated.initial_formulas.contains((dst_st.name, dcoord)) ||
+          self.pending_formulas.contains((dst_st.name, dcoord)) {
+          self.pending_formulas[(dst_st.name, dcoord)] = None
+        }
+        self.pending_extra_coords[(dst_st.name, dcoord)] = true
       }
-      self.record_spill_footprint(dst_st.name, dcoord)
     }
+    self.record_spill_footprint(dst_st.name, dcoord)
   }
   ignore(src_sheet)
   self.cell_undo_deltas[undo_depth] = undo_entries

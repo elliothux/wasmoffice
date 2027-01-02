@@ -147,6 +147,7 @@ fn apply_replace_text_to_state(
   let next_state = state.replace_paragraph(
     updated_paragraph,
     content_rev=next_content_rev,
+    is_plain_text=true,
   )
   let synced_state = sync_table_cell_text_in_state(
     next_state, paragraph_id, next_content_rev,
@@ -262,6 +263,7 @@ fn apply_batch_to_state(
 ) -> (@model.DocumentState, String, Bool, Int32, ReadOnlyArray[@base.NodeId]) raise @base.CoreError {
   let mut cur_state = state
   let mut mutates_content = false
+  let mut all_plain_text = !ops.is_empty()
   let mut total_bytes = 0
   let changed_ids : Array[@base.NodeId] = []
   let seen_ids : Map[UInt64, Bool] = Map([])
@@ -290,6 +292,9 @@ fn apply_batch_to_state(
         h.write_u64(paragraph_id.value())
         h.write_string(s.delta_digest)
         record_changed_id(seen_ids, changed_ids, paragraph_id)
+        if !s.next_state.last_commit_is_plain_text() {
+          all_plain_text = false
+        }
         s
       }
       ReplaceText(paragraph_id~, start_utf16~, end_utf16~, new_text~) => {
@@ -301,9 +306,13 @@ fn apply_batch_to_state(
         h.write_u64(paragraph_id.value())
         h.write_string(s.delta_digest)
         record_changed_id(seen_ids, changed_ids, paragraph_id)
+        if !s.next_state.last_commit_is_plain_text() {
+          all_plain_text = false
+        }
         s
       }
       AttachAnchor(paragraph_id~, anchor~) => {
+        all_plain_text = false
         let s = apply_attach_anchor_to_state(
           cur_state, paragraph_id, anchor, budget,
         )
@@ -488,19 +497,21 @@ fn apply_batch_to_state(
         s
       }
     }
+    if !(op is ReplaceParagraphText(..)) && !(op is ReplaceText(..)) {
+      all_plain_text = false
+    }
     cur_state = step.next_state
     if step.mutates_content {
       mutates_content = true
     }
     total_bytes = checked_add_bytes(total_bytes, step.bytes_delta, budget)
   }
-  (
-    cur_state,
-    h.finish(),
-    mutates_content,
-    total_bytes,
-    ReadOnlyArray::from_array(changed_ids),
+  let ro_changed = ReadOnlyArray::from_array(changed_ids)
+  let final_state = cur_state.with_commit_layout_meta(
+    last_changed_paragraph_ids=ro_changed,
+    last_commit_is_plain_text=all_plain_text,
   )
+  (final_state, h.finish(), mutates_content, total_bytes, ro_changed)
 }
 
 ///|
@@ -722,6 +733,7 @@ pub fn DocumentSession::apply_candidate_paragraph_edit(
     },
   )
   self.last_changed_ids = ReadOnlyArray::from_array([target_para])
+  self.last_layout_change = layout_change_from_state(outcome.snapshot().state())
   (outcome.target_state_identity(), rebased)
 }
 
@@ -741,6 +753,7 @@ pub fn DocumentSession::apply_atomic_batch(
     cancel.check()
     let snap = self.tx.snapshot()
     self.last_changed_ids = ReadOnlyArray::from_array([])
+    self.last_layout_change = None
     return snap.state_identity()
   }
   let alloc = self.clone_id_alloc()
@@ -784,6 +797,7 @@ pub fn DocumentSession::apply_atomic_batch(
   )
   self.commit_id_alloc(alloc)
   self.last_changed_ids = changed_ids
+  self.last_layout_change = layout_change_from_state(outcome.snapshot().state())
   outcome.target_state_identity()
 }
 

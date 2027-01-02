@@ -253,7 +253,8 @@ fn apply_structural_edit_detailed(
     prev_style: None,
     prev_record: None,
     deleted_cells,
-    is_new_cell: false,
+    nodes_delta: 0,
+    bytes_delta: 0,
   }
 }
 

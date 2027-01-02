@@ -59,9 +59,11 @@ pub fn XlsxSession::add_sheet(
   self : XlsxSession,
   name : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
+  let eff_budget = self.effective_budget(budget)
   let (sheet_id, node_id, part_path) = self.allocate_new_sheet_ids()
   ignore(
     self.session.add_sheet(
@@ -70,6 +72,7 @@ pub fn XlsxSession::add_sheet(
       node_id~,
       part_path~,
       permissions~,
+      budget?=eff_budget,
       cancel?,
     ),
   )
@@ -87,9 +90,11 @@ pub fn XlsxSession::rename_sheet(
   old_name : String,
   new_name : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
+  let eff_budget = self.effective_budget(budget)
   self.ensure_all_sheets_loaded()
   let (_, src_sheet) = self.ensure_sheet_loaded(old_name)
   let canon_old = src_sheet.name
@@ -98,6 +103,7 @@ pub fn XlsxSession::rename_sheet(
       old_name=canon_old,
       new_name~,
       permissions~,
+      budget?=eff_budget,
       cancel?,
     ),
   )
@@ -119,9 +125,11 @@ pub fn XlsxSession::copy_sheet(
   source_name : String,
   new_name : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
+  let eff_budget = self.effective_budget(budget)
   let (_, src_sheet) = self.ensure_sheet_loaded(source_name)
   let canon_src = src_sheet.name
   let (sheet_id, node_id, part_path) = self.allocate_new_sheet_ids()
@@ -133,6 +141,7 @@ pub fn XlsxSession::copy_sheet(
       node_id~,
       part_path~,
       permissions~,
+      budget?=eff_budget,
       cancel?,
     ),
   )
@@ -153,13 +162,22 @@ pub fn XlsxSession::delete_sheet(
   self : XlsxSession,
   name : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
+  let eff_budget = self.effective_budget(budget)
   self.ensure_all_sheets_loaded()
   let (_, target_sheet) = self.ensure_sheet_loaded(name)
   let canon_name = target_sheet.name
-  ignore(self.session.delete_sheet(name=canon_name, permissions~, cancel?))
+  ignore(
+    self.session.delete_sheet(
+      name=canon_name,
+      permissions~,
+      budget?=eff_budget,
+      cancel?,
+    ),
+  )
   if self.calc_engine is Some(engine) {
     engine.sync_delete_sheet(canon_name, undo_depth=self.session.undo_depth())
   }
@@ -173,10 +191,20 @@ pub fn XlsxSession::move_sheet(
   from_index : Int32,
   to_index : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
-  ignore(self.session.move_sheet(from_index~, to_index~, permissions~, cancel?))
+  let eff_budget = self.effective_budget(budget)
+  ignore(
+    self.session.move_sheet(
+      from_index~,
+      to_index~,
+      permissions~,
+      budget?=eff_budget,
+      cancel?,
+    ),
+  )
   if self.calc_engine is Some(engine) {
     engine.sync_move_sheet(
       from_index,
@@ -194,6 +222,7 @@ pub fn XlsxSession::reorder_sheet(
   name : String,
   new_index : Int32,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
@@ -201,7 +230,7 @@ pub fn XlsxSession::reorder_sheet(
   guard state.find_sheet(name) is Some((from_index, _)) else {
     raise @base.InvalidTarget(reason="worksheet not found: \{name}")
   }
-  self.move_sheet(from_index, new_index, permissions~, cancel?)
+  self.move_sheet(from_index, new_index, permissions~, budget?, cancel?)
 }
 
 ///|
@@ -214,6 +243,7 @@ pub fn XlsxSession::copy_range(
   dst_sheet : String,
   dst_top_left : String,
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
@@ -224,6 +254,7 @@ pub fn XlsxSession::copy_range(
     @base.Permission::EditContent,
     detail="copy_range requires EditContent permission",
   )
+  let eff_budget = self.effective_budget(budget)
   let parsed_range = parse_a1_range_strict(src_range)
   let parsed_dst = @store.CellCoord::parse_a1(dst_top_left)
   let (_, src_sh) = self.ensure_sheet_loaded(src_sheet)
@@ -243,6 +274,7 @@ pub fn XlsxSession::copy_range(
     dst_sheet=dst_sh.name,
     dst_top_left=parsed_dst,
     permissions~,
+    budget?=eff_budget,
     cancel?,
     allow_derived_edit=allow_derived,
   )
@@ -267,6 +299,7 @@ pub fn XlsxSession::apply_atomic_batch(
   sheet_name : String,
   ops : ReadOnlyArray[(@store.CellCoord, @edit.XlsxBatchOp)],
   permissions~ : @base.PermissionSet = @base.PermissionSet::all(),
+  budget? : @base.Budget,
   cancel? : @base.CancellationToken,
 ) -> Unit raise @base.CoreError {
   self.ensure_open()
@@ -277,6 +310,7 @@ pub fn XlsxSession::apply_atomic_batch(
     @base.Permission::EditContent,
     detail="workbook batch edit requires EditContent permission",
   )
+  let eff_budget = self.effective_budget(budget)
   self.prepare_for_edit(sheet_name)
   let (_, target_sheet) = self.ensure_sheet_loaded(sheet_name)
   let sname = target_sheet.name
@@ -294,6 +328,7 @@ pub fn XlsxSession::apply_atomic_batch(
       sheet_name=sname,
       ops,
       permissions~,
+      budget?=eff_budget,
       cancel?,
       allow_derived_edit=allow_derived,
     ),

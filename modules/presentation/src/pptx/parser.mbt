@@ -18,7 +18,7 @@ pub struct PptxOpenMetrics {
 
 ///|
 /// Opaque opened PPTX container holding lazy OPC package, theme XML, cached slide XMLs,
-/// and a lazily built media-reference index across non-slide and unloaded-slide `.rels`.
+/// and a lazily built bidirectional OPC relationship index + incremental in-session overlay.
 struct PptxContainer {
   opc : @opc.OpcPackage
   main_part : String
@@ -30,11 +30,18 @@ struct PptxContainer {
   mut decoded_slide_parts : Int32
   decoded_media_set : Map[String, Bool]
   mut decoded_media_parts : Int32
-  mut media_ref_index_ready : Bool
-  non_slide_media_refs : Map[String, Int32]
-  non_slide_media_refs_by_part : Map[String, Map[String, Int32]]
-  slide_media_ref_totals : Map[String, Int32]
-  slide_media_refs_by_part : Map[String, Map[String, Int32]]
+  mut rel_index_ready : Bool
+  mut rel_index_builds : Int32
+  mut last_delete_inspected_owners : Int32
+  initial_slide_parts : Map[String, Bool]
+  mut pres_ref_index : PresRefIndex?
+  mut pres_ref_index_builds : Int32
+  inbound_refs_by_target : Map[String, Map[String, Array[(String, String)]]]
+  outbound_rels_by_owner : Map[String, Array[(String, String, String)]]
+  canonical_part_names : Map[String, String]
+  overlay_rels_by_owner : Map[String, (Bytes, Array[(String, String, String)])]
+  overlay_inbound_by_target : Map[String, Map[String, Array[(String, String)]]]
+  overlay_canonical_owners : Map[String, String]
   // Monotonic G01 allocators owned by the container so `undo()` never reuses IDs or part paths.
   mut next_slide_id : UInt64
   mut next_slide_num : Int32
@@ -78,6 +85,26 @@ pub fn PptxContainer::source_id(self : PptxContainer) -> String {
 /// Return the expected source version captured at open time.
 pub fn PptxContainer::source_version(self : PptxContainer) -> UInt64 {
   self.opc.archive().source().expected_version()
+}
+
+///|
+/// Return how many times the baseline bidirectional OPC relationship index was built (`<= 1`).
+pub fn PptxContainer::rel_index_builds(self : PptxContainer) -> Int32 {
+  self.rel_index_builds
+}
+
+///|
+/// Return how many times the baseline `presentation.xml` relationship reference index was built (`<= 1`).
+pub fn PptxContainer::pres_ref_index_builds(self : PptxContainer) -> Int32 {
+  self.pres_ref_index_builds
+}
+
+///|
+/// Return how many owner parts were inspected during the most recent `prepare_delete_slide`.
+pub fn PptxContainer::last_delete_inspected_owners(
+  self : PptxContainer,
+) -> Int32 {
+  self.last_delete_inspected_owners
 }
 
 ///|
@@ -210,6 +237,7 @@ pub fn PptxContainer::open_source(
   let pres_rels = opc.relationships_for(main_part)
   let slides : Array[@model.SlideSlot] = []
   let seen_ids : Map[UInt64, Bool] = Map([])
+  let seen_slide_parts : Map[String, Bool] = Map([])
   if first_child(pres_xml, root.id, P_NS, "sldIdLst") is Some(lst_id) {
     let nodes = pres_xml.nodes()
     for cid in nodes[lst_id].children {
@@ -230,6 +258,14 @@ pub fn PptxContainer::open_source(
       guard opc.has_part(rel.target) else {
         raise @base.InvalidTarget(reason="slide part not found: \{rel.target}")
       }
+      let slide_part_key = norm_part_key(rel.target)
+      guard !seen_slide_parts.contains(slide_part_key) else {
+        raise @base.CorruptFormat(
+          part=main_part,
+          reason="duplicate slide target part in presentation.xml sldIdLst: \{rel.target}",
+        )
+      }
+      seen_slide_parts[slide_part_key] = true
       let numeric_id = match sld_node.attribute("id") {
         Some(raw) =>
           match parse_u32_str(raw) {
@@ -304,11 +340,18 @@ pub fn PptxContainer::open_source(
     decoded_slide_parts: 0,
     decoded_media_set: Map([]),
     decoded_media_parts: 0,
-    media_ref_index_ready: false,
-    non_slide_media_refs: Map([]),
-    non_slide_media_refs_by_part: Map([]),
-    slide_media_ref_totals: Map([]),
-    slide_media_refs_by_part: Map([]),
+    rel_index_ready: false,
+    rel_index_builds: 0,
+    last_delete_inspected_owners: 0,
+    initial_slide_parts: seen_slide_parts,
+    pres_ref_index: None,
+    pres_ref_index_builds: 0,
+    inbound_refs_by_target: Map([]),
+    outbound_rels_by_owner: Map([]),
+    canonical_part_names: Map([]),
+    overlay_rels_by_owner: Map([]),
+    overlay_inbound_by_target: Map([]),
+    overlay_canonical_owners: Map([]),
     next_slide_id: init_next_slide_id,
     next_slide_num: 1,
     next_pres_rel_num: 1,
@@ -447,7 +490,7 @@ fn parse_sp_shape(
 fn parse_pic_shape(
   doc : @xml.XmlDocument,
   pic_id : Int32,
-  slide_rels : ReadOnlyArray[@opc.Relationship],
+  slide_rels : Array[RelInfo],
   media_targets : Array[String],
 ) -> @model.ShapeModel? raise @base.CoreError {
   guard first_child(doc, pic_id, P_NS, "nvPicPr") is Some(nv_id) else {
@@ -469,7 +512,7 @@ fn parse_pic_shape(
     }
     picture_style = Some(parse_picture_style(doc, bf_id, blip_opt))
   }
-  let target_part = match find_rel_by_id(slide_rels, rel_id) {
+  let target_part = match find_rel_info_by_id(slide_rels, rel_id) {
     Some(rel) => {
       if !rel.external && !media_targets.contains(rel.target) {
         media_targets.push(rel.target)
@@ -502,7 +545,7 @@ fn parse_graphic_frame_shape(
   opc : @opc.OpcPackage,
   doc : @xml.XmlDocument,
   gf_id : Int32,
-  slide_rels : ReadOnlyArray[@opc.Relationship],
+  slide_rels : Array[RelInfo],
 ) -> @model.ShapeModel? raise @base.CoreError {
   guard first_child(doc, gf_id, P_NS, "nvGraphicFramePr") is Some(nv_id) else {
     return None
@@ -529,7 +572,7 @@ fn parse_graphic_frame_shape(
       None => ""
     }
     let (chart_part, embedded_xlsx_part, external_link, cache) = match
-      find_rel_by_id(slide_rels, rel_id) {
+      find_rel_info_by_id(slide_rels, rel_id) {
       Some(rel) =>
         if rel.external {
           (rel.target, None, true, None)
@@ -562,7 +605,7 @@ fn parse_graphic_frame_shape(
     if rel_ids_child is Some(rid_id) {
       let rid_node = doc.nodes()[rid_id]
       if attr_ooxml(rid_node, "dm", R_NS) is Some(dm_rid) {
-        if find_rel_by_id(slide_rels, dm_rid) is Some(rel) && !rel.external {
+        if find_rel_info_by_id(slide_rels, dm_rid) is Some(rel) && !rel.external {
           data_part = Some(rel.target)
         }
       }
@@ -779,7 +822,7 @@ fn collect_sptree_shapes(
   container_id : Int32,
   parent_xfrm : GroupTransform,
   supported : Array[String],
-  slide_rels : ReadOnlyArray[@opc.Relationship],
+  slide_rels : Array[RelInfo],
   shapes : Array[@model.ShapeModel],
   media_targets : Array[String],
   effective_pic_ids : Map[Int32, Bool],
@@ -835,17 +878,28 @@ pub fn PptxContainer::load_slide(
   if slot.loaded is Some(existing) {
     return (existing, slot.layout_part)
   }
-  let doc = match self.slide_xml_cache.get(slot.part_path) {
-    Some(cached) => cached
-    None => {
-      let parsed = self.opc.read_xml(slot.part_path)
-      self.slide_xml_cache[slot.part_path] = parsed
+  let doc = match state.pending_part_override(slot.part_path) {
+    Some(override_bytes) => {
+      let parsed = @xml.XmlDocument::parse_bytes(override_bytes)
       if !self.decoded_slide_set.contains(slot.part_path) {
         self.decoded_slide_set[slot.part_path] = true
         self.decoded_slide_parts += 1
       }
       parsed
     }
+    None =>
+      match self.slide_xml_cache.get(slot.part_path) {
+        Some(cached) => cached
+        None => {
+          let parsed = self.opc.read_xml(slot.part_path)
+          self.slide_xml_cache[slot.part_path] = parsed
+          if !self.decoded_slide_set.contains(slot.part_path) {
+            self.decoded_slide_set[slot.part_path] = true
+            self.decoded_slide_parts += 1
+          }
+          parsed
+        }
+      }
   }
   let supported = supported_pptx_namespaces()
   @xml.check_document_must_understand(doc, supported)
@@ -855,7 +909,7 @@ pub fn PptxContainer::load_slide(
       reason="invalid slide root element <\{root.qualified_name}> in \{slot.part_path}",
     )
   }
-  let slide_rels = self.opc.relationships_for(slot.part_path)
+  let slide_rels = collect_part_rels(self.opc, state, slot.part_path)
   let rel_entries : Array[@model.SlideRelEntry] = Array(
     capacity=slide_rels.length(),
   )
@@ -907,53 +961,4 @@ pub fn PptxContainer::load_slide(
     non_pic_rel_ids=ReadOnlyArray::from_array(non_pic_rel_ids),
   )
   (data, layout_part)
-}
-
-///|
-fn PptxContainer::track_media_read(
-  self : PptxContainer,
-  part_path : String,
-) -> Unit {
-  let key = part_path.to_lower()
-  if !self.decoded_media_set.contains(key) {
-    self.decoded_media_set[key] = true
-    self.decoded_media_parts += 1
-  }
-}
-
-///|
-/// Read raw media part bytes (recording `decoded_media_parts` telemetry).
-pub fn PptxContainer::read_media_part(
-  self : PptxContainer,
-  part_path : String,
-) -> Bytes raise @base.CoreError {
-  let bytes = self.opc.read_part(part_path)
-  self.track_media_read(part_path)
-  bytes
-}
-
-///|
-/// Read raw chart XML bytes (preferring staged `pending_part_overrides` when present).
-pub fn PptxContainer::read_chart_bytes(
-  self : PptxContainer,
-  state : @model.PresentationState,
-  chart_part : String,
-) -> Bytes raise @base.CoreError {
-  match state.pending_part_override(chart_part) {
-    Some(bytes) => bytes
-    None => self.opc.read_part(chart_part)
-  }
-}
-
-///|
-/// Read raw embedded workbook bytes (preferring staged `pending_part_overrides` when present).
-pub fn PptxContainer::read_embedded_xlsx_bytes(
-  self : PptxContainer,
-  state : @model.PresentationState,
-  embedded_xlsx_part : String,
-) -> Bytes raise @base.CoreError {
-  match state.pending_part_override(embedded_xlsx_part) {
-    Some(bytes) => bytes
-    None => self.opc.read_part(embedded_xlsx_part)
-  }
 }

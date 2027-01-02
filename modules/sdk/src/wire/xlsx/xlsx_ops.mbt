@@ -6,16 +6,23 @@ fn xlsx_edit_ctx(
   slot : XlsxSlot,
   obj : Map[String, Json],
   cancels : @common.CancelRegistry,
-) -> Result[(@base.PermissionSet, @base.CancellationToken), String] {
+) -> Result[
+  (@base.PermissionSet, @base.Budget?, @base.CancellationToken),
+  (@common.ErrorCode, String),
+] {
   let permissions = match @common.effective_perms(slot.permissions, obj) {
     Ok(p) => p
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
+  }
+  let budget = match @common.effective_budget(slot.budget, obj) {
+    Ok(b) => b
+    Err(msg) => return Err((ResourceLimit, msg))
   }
   let cancel = match @common.opt_cancel(cancels, obj) {
     Ok(c) => c
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
-  Ok((permissions, cancel))
+  Ok((permissions, budget, cancel))
 }
 
 ///|
@@ -95,11 +102,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.add_sheet(name, permissions~, cancel~) catch {
+    session.add_sheet(name, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -113,11 +121,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.rename_sheet(old_name, new_name, permissions~, cancel~) catch {
+    session.rename_sheet(old_name, new_name, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -131,11 +140,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.copy_sheet(source_name, new_name, permissions~, cancel~) catch {
+    session.copy_sheet(source_name, new_name, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -145,11 +155,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.delete_sheet(name, permissions~, cancel~) catch {
+    session.delete_sheet(name, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -163,11 +174,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.move_sheet(from_index, to_index, permissions~, cancel~) catch {
+    session.move_sheet(from_index, to_index, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -189,9 +201,10 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     session.copy_range(
       src_sheet,
@@ -199,6 +212,7 @@ fn dispatch_xlsx_ops(
       dst_sheet,
       dst_top_left,
       permissions~,
+      budget?,
       cancel~,
     ) catch {
       err => return Some(@common.core_error_json(err))
@@ -218,11 +232,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.insert_rows(sheet, at, count, permissions~, cancel~) catch {
+    session.insert_rows(sheet, at, count, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -240,11 +255,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.delete_rows(sheet, at, count, permissions~, cancel~) catch {
+    session.delete_rows(sheet, at, count, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -262,11 +278,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.insert_cols(sheet, at, count, permissions~, cancel~) catch {
+    session.insert_cols(sheet, at, count, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -284,11 +301,12 @@ fn dispatch_xlsx_ops(
       Ok(v) => v
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
-    session.delete_cols(sheet, at, count, permissions~, cancel~) catch {
+    session.delete_cols(sheet, at, count, permissions~, budget?, cancel~) catch {
       err => return Some(@common.core_error_json(err))
     }
     return Some(mutation_state_json(session))
@@ -341,9 +359,10 @@ fn dispatch_xlsx_ops(
       Ok(pair) => pair
       Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
     }
-    let (permissions, cancel) = match xlsx_edit_ctx(slot, obj, cancels) {
+    let (permissions, budget, cancel) = match
+      xlsx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     if has_formula && session.calc_mode() is None {
       session.enable_calculation(mode=@sp_formula.CalcMode::Automatic) catch {
@@ -354,6 +373,7 @@ fn dispatch_xlsx_ops(
       sheet,
       ReadOnlyArray::from_array(ops),
       permissions~,
+      budget?,
       cancel~,
     ) catch {
       err => return Some(@common.core_error_json(err))

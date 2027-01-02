@@ -752,6 +752,7 @@ pub fn add_comment(
   )
   session.next_comment_seq = next_seq_ref.val
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
+  session.last_layout_change = FullResync
   (outcome.snapshot().state(), out_id.val)
 }
 
@@ -791,6 +792,7 @@ pub fn delete_comment(
     .snapshot()
     .state()
     .last_changed_paragraph_ids()
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 
@@ -843,6 +845,7 @@ pub fn add_bookmark(
   )
   session.next_bookmark_seq = next_seq_ref.val
   session.last_changed_ids = ReadOnlyArray::from_array([paragraph_id])
+  session.last_layout_change = FullResync
   (outcome.snapshot().state(), out_id.val)
 }
 
@@ -879,6 +882,7 @@ pub fn accept_revision(
     .snapshot()
     .state()
     .last_changed_paragraph_ids()
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }
 
@@ -917,5 +921,6 @@ pub fn reject_revision(
     .snapshot()
     .state()
     .last_changed_paragraph_ids()
+  session.last_layout_change = FullResync
   outcome.snapshot().state()
 }

@@ -40,29 +40,9 @@ pub fn XlsxContainer::open_package(
 ) -> XlsxContainer raise @base.CoreError {
   let index = parse_workbook_index(opc)
   let initial_sheet_parts : Map[Int32, String] = Map([])
-  let mut initial_max_sheet_id = 0
+  let initial_max_sheet_id = index.max_sheet_id
   for sh in index.sheets {
     initial_sheet_parts[sh.sheet_id] = sh.part_path
-    if sh.sheet_id > initial_max_sheet_id {
-      initial_max_sheet_id = sh.sheet_id
-    }
-  }
-  let wb_doc = opc.read_xml(index.workbook_path)
-  let supported = supported_ooxml_uris()
-  if find_effective_child(wb_doc, wb_doc.root().id, "sheets", supported)
-    is Some(sheets_id) {
-    for cid in @xml.effective_children(wb_doc, sheets_id, supported) {
-      let snode = wb_doc.node(cid).unwrap()
-      if snode.canonical_namespace_uri() == SPREADSHEETML_NS &&
-        snode.local_name == "sheet" {
-        if snode.attribute("sheetId") is Some(sid_raw) {
-          let sid = parse_non_negative_int(sid_raw, "sheetId")
-          if sid > initial_max_sheet_id {
-            initial_max_sheet_id = sid
-          }
-        }
-      }
-    }
   }
   let initial_state = @store.WorkbookState::new(
     sheets=index.sheets,

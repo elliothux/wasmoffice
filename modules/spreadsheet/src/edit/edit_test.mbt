@@ -641,3 +641,189 @@ test "P0-03 & P1: synthetic initial digest distinguishes cells/formulas/merges/s
     @store.CellValue::Text("lazy-s2"),
   )
 }
+
+///|
+test "P1-01 sparse WorkbookSession::copy_range enforces O(delta) budget, protection, and formula guards" {
+  let a1 = @store.CellCoord::parse_a1("A1")
+  let a2 = @store.CellCoord::parse_a1("A2")
+  let a3 = @store.CellCoord::parse_a1("A3")
+  let g1 = @store.CellCoord::parse_a1("G1")
+  let mut cells = @immut_hashmap.HashMap::empty()
+  cells = cells.insert(
+    a1,
+    @store.CellRecord::new(coord=a1, value=@store.CellValue::Number(1.0)),
+  )
+  cells = cells.insert(
+    a2,
+    @store.CellRecord::new(coord=a2, value=@store.CellValue::Number(2.0)),
+  )
+  cells = cells.insert(
+    a3,
+    @store.CellRecord::new(coord=a3, value=@store.CellValue::Number(3.0)),
+  )
+  cells = cells.insert(
+    g1,
+    @store.CellRecord::new(
+      coord=g1,
+      value=@store.CellValue::Number(0.0),
+      formula=Some(
+        @store.FormulaCell::from_xml(
+          expr="SUM(F1:F10)",
+          raw_f_xml="<f>SUM(F1:F10)</f>",
+          cached_value=@store.CellValue::Number(0.0),
+        ),
+      ),
+    ),
+  )
+  let s1 = @store.SheetState::unloaded(
+    id=@base.NodeId::new(1UL),
+    sheet_id=1,
+    name="Sheet1",
+    part_path="xl/worksheets/sheet1.xml",
+  ).with_loaded(cells, is_protected=false)
+  let wb = @store.WorkbookState::new(sheets=ReadOnlyArray::from_array([s1]))
+  let sess = @edit.WorkbookSession::new(
+    doc_id=@base.DocumentId::new(777UL),
+    origin_digest="p1-01-sparse-copy",
+    initial_state=wb,
+  )
+  let big_src = @store.MergeRange::new(
+    @store.CellCoord::parse_a1("A1"),
+    @store.CellCoord::parse_a1("A250000"),
+  )
+  let e1 = @store.CellCoord::parse_a1("E1")
+  let f1 = @store.CellCoord::parse_a1("F1")
+  // Lightweight formula guard catches newly populated F1 referenced by G1=SUM(F1:F10).
+  let guarded : Result[@store.WorkbookState, @base.CoreError] = Ok(
+    sess.copy_range(
+      src_sheet="Sheet1",
+      src_range=big_src,
+      dst_sheet="Sheet1",
+      dst_top_left=f1,
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(guarded is Err(@base.UnsupportedConstruct(..)))
+  // Budget max_nodes=2 rejects copying 3 populated cells across 250k range.
+  let b2 = @base.Budget::new(
+    max_ops=1,
+    max_nodes=2,
+    max_bytes=1024,
+    max_resources=0,
+  )
+  let over_nodes : Result[@store.WorkbookState, @base.CoreError] = Ok(
+    sess.copy_range(
+      src_sheet="Sheet1",
+      src_range=big_src,
+      dst_sheet="Sheet1",
+      dst_top_left=e1,
+      budget=b2,
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(
+    over_nodes is Err(@base.BudgetExceeded(kind="nodes", actual=3, limit=2)),
+  )
+  // Unrelated sparse copy E1:E250000 succeeds under max_nodes=3 in O(delta).
+  let b3 = @base.Budget::new(
+    max_ops=1,
+    max_nodes=3,
+    max_bytes=24,
+    max_resources=0,
+  )
+  let next = sess.copy_range(
+    src_sheet="Sheet1",
+    src_range=big_src,
+    dst_sheet="Sheet1",
+    dst_top_left=e1,
+    budget=b3,
+  )
+  assert_eq(next.sheet_at(0).dirty_coords.length(), 3)
+  assert_eq(next.sheet_at(0).cell_value(e1), @store.CellValue::Number(1.0))
+}
+
+///|
+test "P1-A: sparse SheetState::for_each_range and copy_range on large baseline visit O(delta) cells across point-probe and lazy index" {
+  // Build a 10,000-cell baseline in A1:D2500 plus 1 sparse cell at E5.
+  let mut cells = @immut_hashmap.HashMap::empty()
+  for r in 1..<=2500 {
+    for c in 1..<=4 {
+      let coord = @store.CellCoord::new(row=r, col=c)
+      cells = cells.insert(
+        coord,
+        @store.CellRecord::new(
+          coord~,
+          value=@store.CellValue::Number((r * 10 + c).to_double()),
+        ),
+      )
+    }
+  }
+  let e5 = @store.CellCoord::parse_a1("E5")
+  cells = cells.insert(
+    e5,
+    @store.CellRecord::new(coord=e5, value=@store.CellValue::Text("SparseHit")),
+  )
+  let s1 = @store.SheetState::unloaded(
+    id=@base.NodeId::new(10UL),
+    sheet_id=1,
+    name="Sheet1",
+    part_path="xl/worksheets/sheet1.xml",
+  ).with_loaded(cells, is_protected=false)
+  let wb = @store.WorkbookState::new(sheets=ReadOnlyArray::from_array([s1]))
+  let sess = @edit.WorkbookSession::new(
+    doc_id=@base.DocumentId::new(888UL),
+    origin_digest="p1-a-large-baseline",
+    initial_state=wb,
+  )
+  // 1. E1:N10 (area=100, >64 and <=1024) point-probes sparsely and visits only 1 populated cell.
+  let small_hits : Array[(@store.CellCoord, @store.CellValue)] = []
+  sess
+  .state()
+  .sheet_at(0)
+  .for_each_range(1, 5, 10, 14, (coord, rec) => {
+    small_hits.push((coord, rec.value))
+  })
+  assert_eq(small_hits, [(e5, @store.CellValue::Text("SparseHit"))])
+  // 2. Copy E1:N10 -> P1 succeeds under strict max_nodes=1 budget and copies E5 -> P5.
+  let p5 = @store.CellCoord::parse_a1("P5")
+  let after_copy = sess.copy_range(
+    src_sheet="Sheet1",
+    src_range=@store.MergeRange::new(
+      @store.CellCoord::parse_a1("E1"),
+      @store.CellCoord::parse_a1("N10"),
+    ),
+    dst_sheet="Sheet1",
+    dst_top_left=@store.CellCoord::parse_a1("P1"),
+    budget=@base.Budget::new(
+      max_ops=1,
+      max_nodes=1,
+      max_bytes=1024,
+      max_resources=0,
+    ),
+  )
+  assert_eq(
+    after_copy.sheet_at(0).cell_value(p5),
+    @store.CellValue::Text("SparseHit"),
+  )
+  // 3. Overlay edit on E5 + large-area query (>1024 cells) triggers lazy index and respects overlay without duplicates.
+  let after_edit = sess.set_cell_string("Sheet1", e5, "OverlayUpdated")
+  let large_hits : Array[(@store.CellCoord, @store.CellValue)] = []
+  after_edit
+  .sheet_at(0)
+  .for_each_range(1, 5, 200, 26, (coord, rec) => {
+    large_hits.push((coord, rec.value))
+  })
+  large_hits.sort_by((a, b) => Compare::compare(a.0, b.0))
+  assert_eq(large_hits.length(), 2)
+  assert_eq(large_hits[0], (e5, @store.CellValue::Text("OverlayUpdated")))
+  assert_eq(large_hits[1], (p5, @store.CellValue::Text("SparseHit")))
+  // 4. Row-narrow large-area query (10 rows x 200 cols = 2000 > 1024) exercises by_row lazy index.
+  let row_narrow_hits : Array[@store.CellCoord] = []
+  after_edit
+  .sheet_at(0)
+  .for_each_range(5, 5, 14, 204, (coord, _) => row_narrow_hits.push(coord))
+  row_narrow_hits.sort()
+  assert_eq(row_narrow_hits, [e5, p5])
+}

@@ -767,3 +767,228 @@ test "P58.8B 11 (P0-6): rename_sheet only rewrites cross-sheet dependents and le
   assert_eq(s.get_cell("Unrelated", "B1").value, @store.CellValue::Number(2.0))
   s.close()
 }
+
+///|
+fn assert_budget_exceeded(
+  f : () -> Unit raise @base.CoreError,
+  expected_kind : String,
+) -> Unit raise {
+  let res : Result[Unit, @base.CoreError] = Ok(f()) catch { e => Err(e) }
+  match res {
+    Err(@base.BudgetExceeded(kind~, ..)) => assert_eq(kind, expected_kind)
+    _ => fail("expected BudgetExceeded(\{expected_kind})")
+  }
+}
+
+///|
+test "P58.8B 12 (P1-01): sparse copy_range over 250k empty rows is O(delta) for non-overlapping, overlapping, undo/redo, save, and reopen" {
+  let sheet_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>10</v></c></row><row r=\"2\"><c r=\"A2\" s=\"2\"><v>20</v></c></row><row r=\"50000\"><c r=\"E50000\"><v>999</v></c></row><row r=\"100000\"><c r=\"A100000\" s=\"1\"><f>A1+A2</f><v>30</v></c></row></sheetData></worksheet>"
+  let styles_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cellXfs count=\"3\"><xf/><xf numFmtId=\"1\"/><xf numFmtId=\"2\"/></cellXfs></styleSheet>"
+  let zip = make_p58_8b_xlsx([("Sheet1", sheet_xml)], styles_xml~)
+  let s = XlsxSession::open_bytes(zip, calc_mode=@formula.CalcMode::Automatic)
+  let engine = s.calc_engine.unwrap()
+
+  // Non-overlapping 250,000-row sparse copy: only 3 source cells + 1 cleared dst cell touched!
+  s.copy_range("Sheet1", "A1:A250000", "Sheet1", "E1")
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Number(10.0))
+  assert_eq(s.get_cell("Sheet1", "E1").style_index, Some(1))
+  assert_eq(s.get_cell("Sheet1", "E2").value, @store.CellValue::Number(20.0))
+  assert_eq(s.get_cell("Sheet1", "E2").style_index, Some(2))
+  assert_eq(s.get_cell("Sheet1", "E50000").value, @store.CellValue::Empty)
+  assert_eq(s.get_cell("Sheet1", "E100000").formula_expr, Some("=E1+E2"))
+  assert_eq(
+    s.get_cell("Sheet1", "E100000").value,
+    @store.CellValue::Number(30.0),
+  )
+  // Prove O(delta): only 4 dirty records in SheetState & compact grid/XML (not 250,000!).
+  assert_eq(s.session.state().sheet_at(0).dirty_coords.length(), 4)
+  assert_true(
+    engine.workbook().sheet_grid("Sheet1").unwrap().export_rows().length() <= 8,
+  )
+
+  // Undo restores E50000=999 and clears E1/E2/E100000; redo re-applies cleanly.
+  assert_true(s.undo())
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Empty)
+  assert_eq(s.get_cell("Sheet1", "E100000").value, @store.CellValue::Empty)
+  assert_eq(
+    s.get_cell("Sheet1", "E50000").value,
+    @store.CellValue::Number(999.0),
+  )
+  assert_true(s.redo())
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Number(10.0))
+  assert_eq(s.get_cell("Sheet1", "E50000").value, @store.CellValue::Empty)
+  assert_eq(
+    s.get_cell("Sheet1", "E100000").value,
+    @store.CellValue::Number(30.0),
+  )
+
+  // Overlapping 250,000-row self-copy down by 1 row (A1:A250000 -> A2).
+  s.copy_range("Sheet1", "A1:A250000", "Sheet1", "A2")
+  assert_eq(s.get_cell("Sheet1", "A1").value, @store.CellValue::Number(10.0))
+  assert_eq(s.get_cell("Sheet1", "A2").value, @store.CellValue::Number(10.0))
+  assert_eq(s.get_cell("Sheet1", "A3").value, @store.CellValue::Number(20.0))
+  assert_eq(s.get_cell("Sheet1", "A100000").value, @store.CellValue::Empty)
+  assert_eq(s.get_cell("Sheet1", "A100001").formula_expr, Some("=A2+A3"))
+  assert_eq(
+    s.get_cell("Sheet1", "A100001").value,
+    @store.CellValue::Number(30.0),
+  )
+  assert_true(s.session.state().sheet_at(0).dirty_coords.length() <= 10)
+
+  // Save & reopen verify surgical compact XML and full value/formula persistence.
+  let saved = s
+    .prepare_save(target=@common.SaveTarget::Primary("primary"))
+    .output_bytes()
+  let sh_xml = p58_8b_zip_text(saved, "xl/worksheets/sheet1.xml")
+  assert_true(sh_xml.length() < 4096)
+  let re = XlsxSession::open_bytes(
+    saved,
+    calc_mode=@formula.CalcMode::Automatic,
+  )
+  assert_eq(re.get_cell("Sheet1", "E1").value, @store.CellValue::Number(10.0))
+  assert_eq(re.get_cell("Sheet1", "E100000").formula_expr, Some("=E1+E2"))
+  assert_eq(
+    re.get_cell("Sheet1", "E100000").value,
+    @store.CellValue::Number(30.0),
+  )
+  assert_eq(re.get_cell("Sheet1", "E50000").value, @store.CellValue::Empty)
+  assert_eq(re.get_cell("Sheet1", "A100000").value, @store.CellValue::Empty)
+  assert_eq(re.get_cell("Sheet1", "A100001").formula_expr, Some("=A2+A3"))
+  assert_eq(
+    re.get_cell("Sheet1", "A100001").value,
+    @store.CellValue::Number(30.0),
+  )
+
+  // Also verify sparse copy after structural grid materialization (SheetGrid backend).
+  re.insert_rows("Sheet1", 10, 1)
+  re.copy_range("Sheet1", "E1:E250000", "Sheet1", "G1")
+  assert_eq(re.get_cell("Sheet1", "G1").value, @store.CellValue::Number(10.0))
+  assert_eq(
+    re.get_cell("Sheet1", "G100001").value,
+    @store.CellValue::Number(30.0),
+  )
+  re.close()
+  s.close()
+}
+
+///|
+test "P58.8B 13 (P1-01): copy_range and set_cell_string enforce maxOps=0, maxNodes=1, and maxBytes pre-mutation" {
+  let sheet_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Alpha</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>Beta</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>Gamma</t></is></c></row></sheetData></worksheet>"
+  let zip = make_p58_8b_xlsx([("Sheet1", sheet_xml)])
+
+  // Session default budget with maxOps=0 rejects both set_cell_string and copy_range with zero mutation.
+  let zero_ops = @base.Budget::new(
+    max_ops=0,
+    max_nodes=10000,
+    max_bytes=1048576,
+    max_resources=64,
+  )
+  let s_zero = XlsxSession::open_bytes(
+    zip,
+    calc_mode=@formula.CalcMode::Automatic,
+    budget=zero_ops,
+  )
+  let v0 = s_zero.version_id()
+  let r0 = s_zero.content_revision()
+  assert_budget_exceeded(
+    () => s_zero.set_cell_string("Sheet1", "A1", "Blocked"),
+    "ops",
+  )
+  assert_budget_exceeded(
+    () => s_zero.copy_range("Sheet1", "A1:A3", "Sheet1", "E1"),
+    "ops",
+  )
+  assert_eq(
+    s_zero.get_cell("Sheet1", "A1").value,
+    @store.CellValue::Text("Alpha"),
+  )
+  assert_eq(s_zero.get_cell("Sheet1", "E1").value, @store.CellValue::Empty)
+  assert_true(!s_zero.can_undo())
+  assert_true(!s_zero.is_dirty())
+  assert_eq(s_zero.version_id(), v0)
+  assert_eq(s_zero.content_revision(), r0)
+  s_zero.close()
+
+  // Per-call budgets on copy_range & set_cell_string.
+  let s = XlsxSession::open_bytes(zip, calc_mode=@formula.CalcMode::Automatic)
+  let vb = s.version_id()
+  let rb = s.content_revision()
+  assert_budget_exceeded(
+    () => s.set_cell_string("Sheet1", "B1", "Blocked", budget=zero_ops),
+    "ops",
+  )
+  assert_budget_exceeded(
+    () => s.copy_range("Sheet1", "A1:A3", "Sheet1", "E1", budget=zero_ops),
+    "ops",
+  )
+  // Copying 3 populated cells under maxNodes=1 rejects with zero state mutated.
+  let one_node = @base.Budget::new(
+    max_ops=10,
+    max_nodes=1,
+    max_bytes=65536,
+    max_resources=16,
+  )
+  assert_budget_exceeded(
+    () => s.copy_range("Sheet1", "A1:A3", "Sheet1", "E1", budget=one_node),
+    "nodes",
+  )
+  // Copying 3 text cells (28 UTF-16 bytes) under maxBytes=8 rejects with zero state mutated.
+  let tiny_bytes = @base.Budget::new(
+    max_ops=10,
+    max_nodes=10,
+    max_bytes=8,
+    max_resources=16,
+  )
+  assert_budget_exceeded(
+    () => s.copy_range("Sheet1", "A1:A3", "Sheet1", "E1", budget=tiny_bytes),
+    "bytes",
+  )
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Empty)
+  assert_eq(s.get_cell("Sheet1", "E2").value, @store.CellValue::Empty)
+  assert_eq(s.get_cell("Sheet1", "E3").value, @store.CellValue::Empty)
+  assert_true(!s.can_undo())
+  assert_true(!s.is_dirty())
+  assert_eq(s.version_id(), vb)
+  assert_eq(s.content_revision(), rb)
+
+  // Exact-fit budget (maxOps=1, maxNodes=3, maxBytes=28) succeeds cleanly.
+  let exact = @base.Budget::new(
+    max_ops=1,
+    max_nodes=3,
+    max_bytes=28,
+    max_resources=0,
+  )
+  s.copy_range("Sheet1", "A1:A3", "Sheet1", "E1", budget=exact)
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Text("Alpha"))
+  assert_eq(s.get_cell("Sheet1", "E2").value, @store.CellValue::Text("Beta"))
+  assert_eq(s.get_cell("Sheet1", "E3").value, @store.CellValue::Text("Gamma"))
+  s.close()
+}
+
+///|
+test "P58.8B 14 (P1-01): protected sheet copy_range rejects huge locked range in O(1) and allows fully unlocked targets" {
+  let styles_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cellXfs count=\"2\"><xf><protection locked=\"1\"/></xf><xf><protection locked=\"0\"/></xf></cellXfs></styleSheet>"
+  let sheet_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>10</v></c><c r=\"E1\" s=\"1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\" s=\"1\"><v>20</v></c><c r=\"E2\" s=\"1\"><v>2</v></c></row><row r=\"3\"><c r=\"A3\" s=\"1\"><v>30</v></c></row></sheetData><sheetProtection sheet=\"1\"/></worksheet>"
+  let zip = make_p58_8b_xlsx([("Sheet1", sheet_xml)], styles_xml~)
+  let s = XlsxSession::open_bytes(zip, calc_mode=@formula.CalcMode::Automatic)
+  assert_true(s.is_sheet_protected("Sheet1"))
+  let v_before = s.version_id()
+  let r_before = s.content_revision()
+
+  // Huge empty locked range E1:E250000 rejects immediately with PermissionDenied without scanning 250k cells.
+  assert_perm_denied(() => s.copy_range("Sheet1", "A1:A250000", "Sheet1", "E1"))
+  // Partially unlocked range E1:E3 (E3 empty -> locked) also rejects with PermissionDenied.
+  assert_perm_denied(() => s.copy_range("Sheet1", "A1:A3", "Sheet1", "E1"))
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Number(1.0))
+  assert_eq(s.get_cell("Sheet1", "E2").value, @store.CellValue::Number(2.0))
+  assert_true(!s.can_undo())
+  assert_true(!s.is_dirty())
+  assert_eq(s.version_id(), v_before)
+  assert_eq(s.content_revision(), r_before)
+
+  // Fully unlocked target range E1:E2 succeeds cleanly.
+  s.copy_range("Sheet1", "A1:A2", "Sheet1", "E1")
+  assert_eq(s.get_cell("Sheet1", "E1").value, @store.CellValue::Number(10.0))
+  assert_eq(s.get_cell("Sheet1", "E2").value, @store.CellValue::Number(20.0))
+  s.close()
+}

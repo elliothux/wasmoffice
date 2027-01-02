@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/presentation/pptx"
 
 import {
@@ -42,7 +42,7 @@ pub fn parse_chart_title_text(@xml.XmlDocument, Int32) -> String raise @base.Cor
 
 pub fn serialize_presentation_rels_surgical(@opc.OpcPackage, String, @model.PresentationState) -> (String, Bytes) raise @base.CoreError
 
-pub fn serialize_presentation_xml_surgical(@xml.XmlDocument, @model.PresentationState) -> Bytes raise @base.CoreError
+pub fn serialize_presentation_xml_surgical(@xml.XmlDocument, @model.PresentationState, extra_live_rids? : Map[String, Bool]) -> Bytes raise @base.CoreError
 
 pub fn serialize_slide_xml_surgical(@xml.XmlDocument, @model.SlideData) -> Bytes raise @base.CoreError
 
@@ -54,8 +54,10 @@ pub fn PptxContainer::available_layouts(Self) -> ReadOnlyArray[String]
 pub fn PptxContainer::chart_parts_for_embedded_xlsx(Self, String) -> ReadOnlyArray[String] raise @base.CoreError
 pub fn PptxContainer::chart_parts_for_embedded_xlsx_in_state(Self, @model.PresentationState, String) -> ReadOnlyArray[String] raise @base.CoreError
 pub fn PptxContainer::count_media_references(Self, @model.PresentationState, String, exclude_slide_id? : @base.NodeId?, exclude_shape_id? : UInt32?) -> Int32 raise @base.CoreError
+pub fn PptxContainer::delete_slide(Self, @edit.PresentationSession, @base.NodeId, permissions? : @base.PermissionSet, budget? : @base.Budget, cancel? : @base.CancellationToken) -> @model.PresentationState raise @base.CoreError
 pub fn PptxContainer::external_media_references(Self, @model.PresentationState, String, excluding_part? : String?) -> Int32 raise @base.CoreError
 pub fn PptxContainer::find_slides_referencing_parts(Self, @model.PresentationState, ReadOnlyArray[String]) -> ReadOnlyArray[Int32] raise @base.CoreError
+pub fn PptxContainer::last_delete_inspected_owners(Self) -> Int32
 pub fn PptxContainer::load_slide(Self, @model.PresentationState, Int32) -> (@model.SlideData, String?) raise @base.CoreError
 pub fn PptxContainer::main_part(Self) -> String
 pub fn PptxContainer::master_part_for_layout(Self, String) -> String? raise @base.CoreError
@@ -67,9 +69,11 @@ pub fn PptxContainer::origin_digest(Self) -> String
 pub fn PptxContainer::prepare_add_slide(Self, @model.PresentationState, layout_part? : String?, insert_at? : Int32?, cancel? : @base.CancellationToken) -> PreparedSlideCreate raise @base.CoreError
 pub fn PptxContainer::prepare_delete_slide(Self, @model.PresentationState, @base.NodeId, cancel? : @base.CancellationToken) -> PreparedSlideDelete raise @base.CoreError
 pub fn PptxContainer::prepare_duplicate_slide(Self, @model.PresentationState, @base.NodeId, insert_at? : Int32?, cancel? : @base.CancellationToken) -> PreparedSlideCreate raise @base.CoreError
+pub fn PptxContainer::pres_ref_index_builds(Self) -> Int32
 pub fn PptxContainer::read_chart_bytes(Self, @model.PresentationState, String) -> Bytes raise @base.CoreError
 pub fn PptxContainer::read_embedded_xlsx_bytes(Self, @model.PresentationState, String) -> Bytes raise @base.CoreError
 pub fn PptxContainer::read_media_part(Self, String) -> Bytes raise @base.CoreError
+pub fn PptxContainer::rel_index_builds(Self) -> Int32
 pub fn PptxContainer::save(Self, @model.PresentationState, cancel? : @base.CancellationToken) -> (Bytes, PptxSaveMetrics) raise @base.CoreError
 pub fn PptxContainer::source_id(Self) -> String
 pub fn PptxContainer::source_version(Self) -> UInt64
@@ -104,6 +108,9 @@ pub(all) struct PreparedSlideDelete {
   slide_id : @base.NodeId
   deleted_parts : ReadOnlyArray[String]
   media_external_refs : ReadOnlyArray[(String, Int32)]
+  part_overrides : ReadOnlyArray[(String, Bytes)]
+  removed_slide_rels : ReadOnlyArray[(@base.NodeId, ReadOnlyArray[String])]
+  hydrated_affected_slides : ReadOnlyArray[(@base.NodeId, @model.SlideData, String?, String?)]
 }
 
 // Type aliases

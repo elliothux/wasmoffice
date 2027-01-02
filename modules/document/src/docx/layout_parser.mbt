@@ -121,13 +121,11 @@ fn parse_paragraph_layout_meta(
 }
 
 ///|
-fn parse_table_meta(
+fn parse_table_col_widths_pt(
   doc : @xml.XmlDocument,
   tbl_node : @xml.XmlNode,
-  table_id : @base.NodeId,
-) -> @model.DocTableMeta {
+) -> ReadOnlyArray[Double] {
   let col_widths : Array[Double] = []
-  let rows : Array[@model.DocTableRowMeta] = []
   for cid in tbl_node.children {
     let child = doc.nodes()[cid]
     if is_w(child, "tblGrid") {
@@ -140,7 +138,22 @@ fn parse_table_meta(
           }
         }
       }
-    } else if is_w(child, "tr") {
+    }
+  }
+  ReadOnlyArray::from_array(col_widths)
+}
+
+///|
+fn parse_table_meta(
+  doc : @xml.XmlDocument,
+  tbl_node : @xml.XmlNode,
+  table_id : @base.NodeId,
+) -> @model.DocTableMeta {
+  let col_widths_pt = parse_table_col_widths_pt(doc, tbl_node)
+  let rows : Array[@model.DocTableRowMeta] = []
+  for cid in tbl_node.children {
+    let child = doc.nodes()[cid]
+    if is_w(child, "tr") {
       let mut is_header = false
       let cells : Array[@model.DocTableCellMeta] = []
       for tcid in child.children {
@@ -189,9 +202,32 @@ fn parse_table_meta(
   }
   {
     id: table_id,
-    col_widths_pt: ReadOnlyArray::from_array(col_widths),
+    col_widths_pt,
     rows: ReadOnlyArray::from_array(rows),
     revision: 1UL,
+  }
+}
+
+///|
+fn resolve_table_meta(
+  doc : @xml.XmlDocument,
+  tbl_node : @xml.XmlNode,
+  table_id : @base.NodeId,
+  live_tables : Map[@base.NodeId, @model.TableModel],
+) -> @model.DocTableMeta {
+  match live_tables.get(table_id) {
+    Some(live_tbl) => {
+      let live_meta = live_tbl.to_layout_meta()
+      if !live_tbl.struct_dirty {
+        let parsed_col_widths = parse_table_col_widths_pt(doc, tbl_node)
+        if parsed_col_widths.is_empty() ||
+          parsed_col_widths.length() == live_meta.col_widths_pt.length() {
+          return { ..live_meta, col_widths_pt: parsed_col_widths, }
+        }
+      }
+      live_meta
+    }
+    None => parse_table_meta(doc, tbl_node, table_id)
   }
 }
 
@@ -219,6 +255,7 @@ fn walk_body_layout(
   parent_id : Int32,
   supported_uris : Array[String],
   para_id_by_xml_node : Map[Int32, @base.NodeId],
+  live_tables : Map[@base.NodeId, @model.TableModel],
   styles : StyleTable,
   acc : LayoutExtractAcc,
 ) -> Unit raise @base.CoreError {
@@ -253,7 +290,9 @@ fn walk_body_layout(
         SYNTH_TABLE_ID_BASE + acc.next_table_ord.val,
       )
       acc.next_table_ord.val += 1UL
-      acc.raw_items.push(ItemTable(parse_table_meta(doc, child, tbl_id)))
+      acc.raw_items.push(
+        ItemTable(resolve_table_meta(doc, child, tbl_id, live_tables)),
+      )
     } else if is_w(child, "sdt") {
       for scid in child.children {
         let sub = doc.nodes()[scid]
@@ -263,6 +302,7 @@ fn walk_body_layout(
             sub.id,
             supported_uris,
             para_id_by_xml_node,
+            live_tables,
             styles,
             acc,
           )
@@ -272,7 +312,8 @@ fn walk_body_layout(
       if @xml.select_alternate_content_branch(doc, child.id, supported_uris)
         is Some(branch_id) {
         walk_body_layout(
-          doc, branch_id, supported_uris, para_id_by_xml_node, styles, acc,
+          doc, branch_id, supported_uris, para_id_by_xml_node, live_tables, styles,
+          acc,
         )
       }
     } else if is_w(child, "sectPr") {
@@ -286,6 +327,7 @@ fn extract_layout_from_document_xml(
   document_xml : @xml.XmlDocument,
   supported_uris : Array[String],
   para_id_by_xml_node : Map[Int32, @base.NodeId],
+  live_tables : Map[@base.NodeId, @model.TableModel],
   styles : StyleTable,
 ) -> (
   Array[RawBodyItem],
@@ -316,6 +358,7 @@ fn extract_layout_from_document_xml(
         node.id,
         supported_uris,
         para_id_by_xml_node,
+        live_tables,
         styles,
         acc,
       )
@@ -382,6 +425,7 @@ fn extract_document_only_layout_snapshot(
     document_xml,
     supported_uris,
     id_map,
+    Map([]),
     StyleTable::empty(),
   )
   let resolved : Array[@model.DocSectionMeta] = []
@@ -460,10 +504,15 @@ pub fn DocxContainer::extract_full_layout_snapshot(
       id_map[p.xml_node_id] = p.id
     }
   }
+  let live_tables : Map[@base.NodeId, @model.TableModel] = Map([])
+  for tbl in state.tables() {
+    live_tables[tbl.id] = tbl
+  }
   let (raw_items, para_meta, raw_sections, saw_footnote_ref) = extract_layout_from_document_xml(
     self.document_xml,
     supported_uris,
     id_map,
+    live_tables,
     styles,
   )
   let footnotes : Map[String, @model.DocFootnoteMeta] = if saw_footnote_ref {

@@ -9,20 +9,19 @@ fn pptx_edit_ctx(
   cancels : @common.CancelRegistry,
 ) -> Result[
   (@base.PermissionSet, @base.Budget?, @base.CancellationToken),
-  String,
+  (@common.ErrorCode, String),
 ] {
   let permissions = match @common.effective_perms(slot.permissions, obj) {
     Ok(p) => p
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
-  let budget = match @common.opt_budget(obj, "budget") {
-    Ok(Some(b)) => Some(b)
-    Ok(None) => slot.budget
-    Err(msg) => return Err(msg)
+  let budget = match @common.effective_budget(slot.budget, obj) {
+    Ok(b) => b
+    Err(msg) => return Err((ResourceLimit, msg))
   }
   let cancel = match @common.opt_cancel(cancels, obj) {
     Ok(c) => c
-    Err(msg) => return Err(msg)
+    Err(msg) => return Err((InvalidTarget, msg))
   }
   Ok((permissions, budget, cancel))
 }
@@ -32,9 +31,13 @@ fn pptx_mutation_json(
   session : @sdk_pptx.PptxSession,
   ver : @base.VersionId,
 ) -> String {
+  let crev = session.content_revision() catch {
+    err => return @common.core_error_json(err)
+  }
   @common.ok_json(
     Json::object({
       "versionId": @common.u64_json(ver.value()),
+      "docVersion": @common.u64_json(crev.value()),
       "isDirty": Json::boolean(session.is_dirty()),
       "canUndo": Json::boolean(session.can_undo()),
       "canRedo": Json::boolean(session.can_redo()),
@@ -113,7 +116,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let slide_id = session.add_slide(
       layout_part~,
@@ -155,7 +158,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let slide_id = session.duplicate_slide(
       @base.NodeId::new(source_id),
@@ -197,7 +200,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.move_slide(
       @base.NodeId::new(slide_id),
@@ -218,7 +221,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.delete_slide(
       @base.NodeId::new(slide_id),
@@ -271,7 +274,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.edit_shape_bounds(
       @base.NodeId::new(slide_id),
@@ -320,7 +323,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.edit_picture_style(
       @base.NodeId::new(slide_id),
@@ -362,7 +365,7 @@ fn dispatch_pptx_ops(
     let (permissions, budget, cancel) = match
       pptx_edit_ctx(slot, obj, cancels) {
       Ok(ctx) => ctx
-      Err(msg) => return Some(@common.err_json(InvalidTarget, msg))
+      Err((code, msg)) => return Some(@common.err_json(code, msg))
     }
     let ver = session.edit_table_cell_text(
       @base.NodeId::new(slide_id),

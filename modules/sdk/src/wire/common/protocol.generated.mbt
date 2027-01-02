@@ -65,6 +65,9 @@ pub const CMD_DOCX_PARAGRAPH_IDS : String = "paragraph_ids"
 pub const CMD_DOCX_PARAGRAPH_TEXT : String = "paragraph_text"
 
 ///|
+pub const CMD_DOCX_REPLACE_TEXT : String = "replace_text"
+
+///|
 pub const CMD_DOCX_REPLACE_PARAGRAPH_TEXT : String = "replace_paragraph_text"
 
 ///|
@@ -332,6 +335,9 @@ pub const CMD_PDF_SET_FORM_FIELD : String = "set_form_field"
 pub const CMD_PDF_APPLY_REDACTIONS : String = "apply_redactions"
 
 ///|
+pub const CMD_PDF_CANCEL_PENDING_REDACTION : String = "cancel_pending_redaction"
+
+///|
 pub const CMD_PDF_CONFIRM_REDACTION_REPLACEMENT : String = "confirm_redaction_replacement"
 
 ///|
@@ -380,6 +386,21 @@ pub const CMD_VIEW_DOCX_REDO : String = "redo"
 pub const CMD_VIEW_DOCX_HIT_TEST : String = "hit_test"
 
 ///|
+pub const CMD_VIEW_DOCX_SELECTION_GEOMETRY : String = "selection_geometry"
+
+///|
+pub const CMD_VIEW_DOCX_SAVE : String = "save"
+
+///|
+pub const CMD_VIEW_DOCX_CONFIRM_SAVE : String = "confirm_save"
+
+///|
+pub const CMD_VIEW_DOCX_CANCEL_SAVE : String = "cancel_save"
+
+///|
+pub const CMD_VIEW_DOCX_SAVE_STATUS : String = "save_status"
+
+///|
 pub const CMD_VIEW_DOCX_RESET : String = "reset"
 
 ///|
@@ -410,6 +431,21 @@ pub const CMD_VIEW_XLSX_REDO : String = "redo"
 pub const CMD_VIEW_XLSX_HIT_TEST : String = "hit_test"
 
 ///|
+pub const CMD_VIEW_XLSX_SELECTION_GEOMETRY : String = "selection_geometry"
+
+///|
+pub const CMD_VIEW_XLSX_SAVE : String = "save"
+
+///|
+pub const CMD_VIEW_XLSX_CONFIRM_SAVE : String = "confirm_save"
+
+///|
+pub const CMD_VIEW_XLSX_CANCEL_SAVE : String = "cancel_save"
+
+///|
+pub const CMD_VIEW_XLSX_SAVE_STATUS : String = "save_status"
+
+///|
 pub const CMD_VIEW_XLSX_RESET : String = "reset"
 
 ///|
@@ -432,6 +468,21 @@ pub const CMD_VIEW_PPTX_REDO : String = "redo"
 
 ///|
 pub const CMD_VIEW_PPTX_HIT_TEST : String = "hit_test"
+
+///|
+pub const CMD_VIEW_PPTX_SELECTION_GEOMETRY : String = "selection_geometry"
+
+///|
+pub const CMD_VIEW_PPTX_SAVE : String = "save"
+
+///|
+pub const CMD_VIEW_PPTX_CONFIRM_SAVE : String = "confirm_save"
+
+///|
+pub const CMD_VIEW_PPTX_CANCEL_SAVE : String = "cancel_save"
+
+///|
+pub const CMD_VIEW_PPTX_SAVE_STATUS : String = "save_status"
 
 ///|
 pub const CMD_VIEW_PPTX_RESET : String = "reset"
@@ -459,6 +510,21 @@ pub const CMD_VIEW_PDF_REDO : String = "redo"
 
 ///|
 pub const CMD_VIEW_PDF_HIT_TEST : String = "hit_test"
+
+///|
+pub const CMD_VIEW_PDF_SELECTION_GEOMETRY : String = "selection_geometry"
+
+///|
+pub const CMD_VIEW_PDF_SAVE : String = "save"
+
+///|
+pub const CMD_VIEW_PDF_CONFIRM_SAVE : String = "confirm_save"
+
+///|
+pub const CMD_VIEW_PDF_CANCEL_SAVE : String = "cancel_save"
+
+///|
+pub const CMD_VIEW_PDF_SAVE_STATUS : String = "save_status"
 
 ///|
 pub const CMD_VIEW_PDF_RESET : String = "reset"

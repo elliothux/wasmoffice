@@ -12,6 +12,16 @@ priv struct PendingRedaction {
   redaction_id : UInt64
   redacted_bytes : Bytes
   verified_zero_residue : Bool
+  expected_source_version : @base.VersionId
+  expected_state_identity : @transaction.StateIdentity
+}
+
+///|
+priv enum RedactionPhase {
+  Idle
+  Pending(PendingRedaction)
+  ReplacedAwaitingCleanup(redaction_id~ : UInt64, reason~ : String)
+  ReplacementFailed(reason~ : String)
 }
 
 ///|
@@ -19,14 +29,11 @@ priv struct PendingRedaction {
 struct PdfSdkSession {
   mut container : @reader.PdfContainer
   editor : @edit.PdfEditor
-  mut coordinator : @common.SaveCoordinator
+  coordinator : @common.SaveCoordinator
   source_id : String
-  primary_target_id_val : String
   mut last_save_metrics : @model.PdfSaveMetrics?
-  mut pending_redaction : PendingRedaction?
+  mut redaction_phase : RedactionPhase
   mut next_redaction_id : UInt64
-  mut redaction_cleanup_failed : Bool
-  mut last_redaction_error : String?
   mut closed : Bool
 }
 
@@ -78,12 +85,9 @@ pub fn PdfSdkSession::open_bytes(
     editor,
     coordinator,
     source_id,
-    primary_target_id_val: target_id,
     last_save_metrics: None,
-    pending_redaction: None,
+    redaction_phase: Idle,
     next_redaction_id: 1UL,
-    redaction_cleanup_failed: false,
-    last_redaction_error: None,
     closed: false,
   }
 }
@@ -94,6 +98,20 @@ fn PdfSdkSession::ensure_open(
 ) -> Unit raise @model.PdfError {
   if self.closed || self.editor.is_closed() || self.coordinator.is_closed() {
     raise @model.ClosedSession(reason="PDF session is closed")
+  }
+}
+
+///|
+fn PdfSdkSession::ensure_redaction_ready(
+  self : PdfSdkSession,
+) -> Unit raise @model.PdfError {
+  match self.redaction_phase {
+    Idle | ReplacementFailed(..) => ()
+    Pending(_) =>
+      raise @model.InvalidTarget(
+        reason="pending_redaction_active: confirm or cancel pending redaction before editing",
+      )
+    ReplacedAwaitingCleanup(reason~, ..) => raise @model.IoError(reason~)
   }
 }
 
@@ -131,6 +149,15 @@ pub fn PdfSdkSession::source_version(self : PdfSdkSession) -> @base.VersionId {
 /// Return whether this session has been closed.
 pub fn PdfSdkSession::is_closed(self : PdfSdkSession) -> Bool {
   self.closed
+}
+
+///|
+/// Return the live `PdfContainer` backing this session for read-only rendering.
+pub fn PdfSdkSession::container(
+  self : PdfSdkSession,
+) -> @reader.PdfContainer raise @model.PdfError {
+  self.ensure_open()
+  self.container
 }
 
 ///|
@@ -196,6 +223,15 @@ pub fn PdfSdkSession::state_snapshot(
 ) -> @transaction.DomainSnapshot[@model.PdfState] raise @model.PdfError {
   self.ensure_open()
   self.editor.snapshot()
+}
+
+///|
+/// Return the current authoritative transaction `StateIdentity`.
+pub fn PdfSdkSession::state_identity(
+  self : PdfSdkSession,
+) -> @transaction.StateIdentity raise @model.PdfError {
+  self.ensure_open()
+  self.editor.snapshot().state_identity()
 }
 
 ///|
@@ -314,6 +350,7 @@ pub fn PdfSdkSession::rotate_page(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -354,6 +391,7 @@ pub fn PdfSdkSession::rotate_page_by(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -393,6 +431,7 @@ pub fn PdfSdkSession::reorder_pages(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -431,6 +470,7 @@ pub fn PdfSdkSession::move_page(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -470,6 +510,7 @@ pub fn PdfSdkSession::delete_page(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -523,6 +564,7 @@ pub fn PdfSdkSession::add_annotation(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> UInt32 raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   let (_, annot_id) = match budget {
     Some(b) =>
       self.editor.add_annotation(
@@ -568,6 +610,7 @@ pub fn PdfSdkSession::move_annotation(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -610,6 +653,7 @@ pub fn PdfSdkSession::delete_annotation(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -659,6 +703,7 @@ pub fn PdfSdkSession::set_form_field(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -698,6 +743,7 @@ pub fn PdfSdkSession::apply_batch(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @base.VersionId raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   ignore(
     match budget {
       Some(b) =>
@@ -727,6 +773,7 @@ pub fn PdfSdkSession::apply_batch(
 /// Undo the most recent atomic commit. Returns `true` if a step was undone.
 pub fn PdfSdkSession::undo(self : PdfSdkSession) -> Bool raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   match self.editor.undo() {
     Some(_) => {
       self.sync_coordinator()
@@ -740,6 +787,7 @@ pub fn PdfSdkSession::undo(self : PdfSdkSession) -> Bool raise @model.PdfError {
 /// Redo the most recently undone atomic commit. Returns `true` if a step was redone.
 pub fn PdfSdkSession::redo(self : PdfSdkSession) -> Bool raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   match self.editor.redo() {
     Some(_) => {
       self.sync_coordinator()
@@ -784,6 +832,7 @@ pub fn PdfSdkSession::save_incremental_suffix(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> Bytes raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   let src = self.container.to_incremental_source_ext()
   let (suffix, metrics) = @writer.write_incremental_edits_suffix(
     src,
@@ -803,6 +852,7 @@ pub fn PdfSdkSession::save_incremental_bytes(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> Bytes raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   let src = self.container.to_incremental_source_ext()
   let (out_bytes, metrics) = @writer.write_incremental_edits_pdf(
     src,
@@ -824,6 +874,7 @@ pub fn PdfSdkSession::begin_save(
   cancel~ : @base.CancellationToken = @base.CancellationToken::new(),
 ) -> @common.SaveRequest raise @model.PdfError {
   self.ensure_open()
+  self.ensure_redaction_ready()
   let exp_ver = match current_source_version {
     Some(v) => Some(@base.VersionId::new(v))
     None => None
@@ -891,7 +942,7 @@ pub fn PdfSdkSession::close(self : PdfSdkSession) -> Unit {
     return
   }
   self.closed = true
-  self.pending_redaction = None
+  self.redaction_phase = Idle
   self.container.clear_caches()
   self.editor.close()
   self.coordinator.close()
